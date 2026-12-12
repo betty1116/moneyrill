@@ -8,9 +8,25 @@ struct AmountText: View {
   var size: CGFloat = 44
 
   var body: some View {
+    if money.isPrivate { mask } else { amount }
+  }
+
+  /// Small quiet dots after the currency sign, in place of the figure.
+  private var mask: some View {
+    HStack(spacing: size * 0.1) {
+      Text("$").font(.serif(size, relativeTo: .largeTitle)).foregroundStyle(.textColor)
+      ForEach(0..<5, id: \.self) { _ in
+        Circle().fill(.mutedText.opacity(0.45)).frame(width: size * 0.16, height: size * 0.16)
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Amount hidden")
+  }
+
+  private var amount: some View {
     let text = money.cash(value)
-    let dot = money.isPrivate ? nil : text.lastIndex(of: ".")
-    Text(
+    let dot = text.lastIndex(of: ".")
+    return Text(
       "\(Text(dot.map { String(text[..<$0]) } ?? text))\(Text(dot.map { String(text[$0...]) } ?? "").foregroundStyle(.mutedText))"
     )
     .font(.serif(size, relativeTo: .largeTitle))
@@ -18,7 +34,7 @@ struct AmountText: View {
     .foregroundStyle(.textColor)
     .lineLimit(1)
     .minimumScaleFactor(0.4)
-    .accessibilityLabel(money.isPrivate ? "Amount hidden" : text)
+    .accessibilityLabel(text)
   }
 }
 

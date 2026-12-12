@@ -38,14 +38,19 @@ struct LineAreaChart: View {
     let low = marks.map(\.value).min() ?? 0
     let high = marks.map(\.value).max() ?? 1
     let padding = max((high - low) * 0.12, abs(high) * 0.01, 1)
+    // The hero keeps its line above the card that overlaps the bottom of the chart.
+    let floor = low - (bare ? max((high - low) * 0.45, padding) : padding)
     let chosen = selected.flatMap { day in
       marks.min { abs($0.date.timeIntervalSince(day)) < abs($1.date.timeIntervalSince(day)) }
     }
     Chart {
-      ForEach(marks) { mark in series(mark, base: low - padding) }
+      // One fill under everything, so a day without a balance does not punch a hole in the chart.
+      ForEach(marks) { mark in fill(mark, base: floor) }
+      ForEach(bridges(marks)) { mark in bridge(mark) }
+      ForEach(marks) { mark in line(mark) }
       if let chosen { pointer(chosen) }
     }
-    .chartYScale(domain: (low - padding)...(high + padding))
+    .chartYScale(domain: floor...(high + padding))
     .chartXAxis { if !bare { dateAxis } }
     .chartYAxis { if !bare { amountAxis } }
     .chartXSelection(value: $selected)
@@ -57,21 +62,36 @@ struct LineAreaChart: View {
     .accessibilityLabel(summary(marks))
   }
 
-  @ChartContentBuilder
-  private func series(_ mark: Mark, base: Double) -> some ChartContent {
-    let fill = LinearGradient(
+  private func fill(_ mark: Mark, base: Double) -> some ChartContent {
+    let gradient = LinearGradient(
       colors: [Color.zen(.chartFill), Color.zen(.chartFill).opacity(0)], startPoint: .top, endPoint: .bottom)
-    let stroke = StrokeStyle(lineWidth: bare ? 2.5 : 2, lineCap: .round, lineJoin: .round)
-    AreaMark(
-      x: .value("Date", mark.date), yStart: .value("Base", base), yEnd: .value("Balance", mark.value),
-      series: .value("Run", mark.segment)
+    return AreaMark(x: .value("Date", mark.date), yStart: .value("Base", base), yEnd: .value("Balance", mark.value))
+      .interpolationMethod(.monotone)
+      .foregroundStyle(gradient)
+  }
+
+  private func line(_ mark: Mark) -> some ChartContent {
+    LineMark(
+      x: .value("Date", mark.date), y: .value("Balance", mark.value), series: .value("Run", "run \(mark.segment)")
     )
     .interpolationMethod(.monotone)
-    .foregroundStyle(fill)
-    LineMark(x: .value("Date", mark.date), y: .value("Balance", mark.value), series: .value("Run", mark.segment))
-      .interpolationMethod(.monotone)
-      .foregroundStyle(Color.zen(.chartLine))
-      .lineStyle(stroke)
+    .foregroundStyle(Color.zen(.chartLine))
+    .lineStyle(StrokeStyle(lineWidth: bare ? 2.5 : 2, lineCap: .round, lineJoin: .round))
+  }
+
+  /// The two ends of each gap, joined by a dashed line: no balance was recorded there. `segment` numbers the gap.
+  private func bridges(_ marks: [Mark]) -> [Mark] {
+    zip(marks, marks.dropFirst()).filter { $0.segment != $1.segment }.enumerated().flatMap { gap, ends in
+      [ends.0, ends.1].enumerated().map { end, mark in
+        Mark(id: "gap \(gap).\(end)", date: mark.date, value: mark.value, segment: gap)
+      }
+    }
+  }
+
+  private func bridge(_ mark: Mark) -> some ChartContent {
+    LineMark(x: .value("Date", mark.date), y: .value("Balance", mark.value), series: .value("Run", "gap \(mark.segment)"))
+      .foregroundStyle(Color.zen(.chartLine).opacity(0.5))
+      .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 5]))
   }
 
   @ChartContentBuilder

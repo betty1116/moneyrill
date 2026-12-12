@@ -3,6 +3,7 @@ import SwiftUI
 
 /// A card: 22pt corners, a soft shadow, no border.
 struct ZenCard<Content: View>: View {
+  @Environment(\.colorScheme) private var scheme
   var spacing: CGFloat = 12
   @ViewBuilder let content: Content
 
@@ -11,6 +12,12 @@ struct ZenCard<Content: View>: View {
       .padding(20)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+      // A shadow does not show on a dark page, so the edge is drawn there instead.
+      .overlay {
+        if scheme == .dark {
+          RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.hairline)
+        }
+      }
       .shadow(color: .black.opacity(0.08), radius: 14, y: 8)
   }
 }
