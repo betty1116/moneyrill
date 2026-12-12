@@ -10,7 +10,7 @@
 
     private let points: [SeriesPoint] = (1...24).map(Gallery.point)
 
-    /// Day 14 has no balance, to show the gap.
+    /// Day 14 has no balance: the line must run on unbroken.
     nonisolated private static func point(_ day: Int) -> SeriesPoint {
       let growth = Double(day * day) * 40
       let wobble = Double(day % 5) * 900

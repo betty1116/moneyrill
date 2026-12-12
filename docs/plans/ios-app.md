@@ -49,6 +49,8 @@ menus, system button styles, `ContentUnavailableView`, Swift Charts) and write a
 controls may differ from the web; what a page shows and what you can do on it must not. This wins over any step below that
 names a web measurement or a hand-made control.
 
+The net worth line is unbroken: a day with no recorded balance is passed over, where the web leaves a gap.
+
 | Topic             | Decision                                                                                                                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Platform          | iPhone, iOS 26.0 and later, Swift 6, SwiftUI, Swift Charts. No third-party packages. iPad and Mac come later.                                                                                                  |

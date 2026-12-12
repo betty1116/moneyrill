@@ -2,7 +2,8 @@ import Charts
 import MoneyrillKit
 import SwiftUI
 
-/// The balance line with its fill. A day with no value is a gap, not a drop. Drag to read a day.
+/// The balance line with its fill. A day with no value is passed over: the line runs on to the next recorded one, and
+/// dragging only ever reads recorded days. (The web leaves a gap; the owner prefers an unbroken line here.)
 struct LineAreaChart: View {
   @Environment(\.money) private var money
   let points: [SeriesPoint]
@@ -15,7 +16,6 @@ struct LineAreaChart: View {
     let id: String
     let date: Date
     let value: Double
-    let segment: Int
   }
 
   private static func date(_ iso: String) -> Date {
@@ -23,13 +23,8 @@ struct LineAreaChart: View {
   }
 
   private var marks: [Mark] {
-    var segment = 0
-    return points.compactMap { point in
-      guard let value = point.value else {
-        segment += 1
-        return nil
-      }
-      return Mark(id: point.date, date: Self.date(point.date), value: value, segment: segment)
+    points.compactMap { point in
+      point.value.map { Mark(id: point.date, date: Self.date(point.date), value: $0) }
     }
   }
 
@@ -44,9 +39,7 @@ struct LineAreaChart: View {
       marks.min { abs($0.date.timeIntervalSince(day)) < abs($1.date.timeIntervalSince(day)) }
     }
     Chart {
-      // One fill under everything, so a day without a balance does not punch a hole in the chart.
       ForEach(marks) { mark in fill(mark, base: floor) }
-      ForEach(bridges(marks)) { mark in bridge(mark) }
       ForEach(marks) { mark in line(mark) }
       if let chosen { pointer(chosen) }
     }
@@ -71,27 +64,10 @@ struct LineAreaChart: View {
   }
 
   private func line(_ mark: Mark) -> some ChartContent {
-    LineMark(
-      x: .value("Date", mark.date), y: .value("Balance", mark.value), series: .value("Run", "run \(mark.segment)")
-    )
-    .interpolationMethod(.monotone)
-    .foregroundStyle(Color.zen(.chartLine))
-    .lineStyle(StrokeStyle(lineWidth: bare ? 2.5 : 2, lineCap: .round, lineJoin: .round))
-  }
-
-  /// The two ends of each gap, joined by a dashed line: no balance was recorded there. `segment` numbers the gap.
-  private func bridges(_ marks: [Mark]) -> [Mark] {
-    zip(marks, marks.dropFirst()).filter { $0.segment != $1.segment }.enumerated().flatMap { gap, ends in
-      [ends.0, ends.1].enumerated().map { end, mark in
-        Mark(id: "gap \(gap).\(end)", date: mark.date, value: mark.value, segment: gap)
-      }
-    }
-  }
-
-  private func bridge(_ mark: Mark) -> some ChartContent {
-    LineMark(x: .value("Date", mark.date), y: .value("Balance", mark.value), series: .value("Run", "gap \(mark.segment)"))
-      .foregroundStyle(Color.zen(.chartLine).opacity(0.5))
-      .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 5]))
+    LineMark(x: .value("Date", mark.date), y: .value("Balance", mark.value))
+      .interpolationMethod(.monotone)
+      .foregroundStyle(Color.zen(.chartLine))
+      .lineStyle(StrokeStyle(lineWidth: bare ? 2.5 : 2, lineCap: .round, lineJoin: .round))
   }
 
   @ChartContentBuilder
