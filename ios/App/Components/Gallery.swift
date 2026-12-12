@@ -39,7 +39,7 @@
               .accountsSentence(count: 10, problems: 1, syncedHoursAgo: 2))
           AmountText(value: 303_390.40, size: 64)
           Pill(text: "+\(format.cash(4812.27)) this month", systemImage: "arrow.up.right")
-          SegmentedPills(label: "Chart range", options: ["1W", "1M", "3M", "YTD", "1Y", "ALL", "CUSTOM"], selection: $range)
+          RangePicker(label: "Chart range", options: ["1W", "1M", "3M", "YTD", "1Y", "ALL", "CUSTOM"], selection: $range)
           LineAreaChart(points: points)
           ZenCard {
             CardTitle("This month")
@@ -61,7 +61,7 @@
           }
           ErrorBanner(message: "The server could not be reached.") {}
           EmptyNote(text: "Add an investment account or choose a different dataset.")
-          Button("Sign in") {}.buttonStyle(PrimaryButtonStyle())
+          PrimaryButton("Sign in") {}
         }
         .padding(16)
       }

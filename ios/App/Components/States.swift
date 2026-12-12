@@ -5,14 +5,7 @@ struct EmptyNote: View {
   var title = "No data here yet"
 
   var body: some View {
-    VStack(spacing: 10) {
-      Image(systemName: "square.3.layers.3d").font(.title2)
-      Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.textColor)
-      Text(text).font(.caption).multilineTextAlignment(.center)
-    }
-    .foregroundStyle(.mutedText)
-    .frame(maxWidth: .infinity)
-    .padding(.vertical, 40)
+    ContentUnavailableView(title, systemImage: "square.3.layers.3d", description: Text(text))
   }
 }
 
@@ -45,16 +38,22 @@ struct LoadingView: View {
   }
 }
 
-/// The web's primary button: ink on cream, a pill.
-struct PrimaryButtonStyle: ButtonStyle {
-  @Environment(\.isEnabled) private var enabled
+/// The main action of a screen: the system's prominent button in the theme's ink.
+struct PrimaryButton: View {
+  let title: String
+  let action: () -> Void
 
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .font(.subheadline.weight(.medium))
-      .foregroundStyle(.onInk)
-      .frame(maxWidth: .infinity, minHeight: 48)
-      .background(.ink, in: Capsule())
-      .opacity(!enabled ? 0.5 : configuration.isPressed ? 0.85 : 1)
+  init(_ title: String, action: @escaping () -> Void) {
+    self.title = title
+    self.action = action
+  }
+
+  var body: some View {
+    Button(action: action) {
+      Text(title).fontWeight(.medium).foregroundStyle(.onInk).frame(maxWidth: .infinity)
+    }
+    .buttonStyle(.borderedProminent)
+    .controlSize(.large)
+    .tint(.ink)
   }
 }

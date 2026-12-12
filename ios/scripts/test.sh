@@ -19,5 +19,5 @@ if [ "${1:-}" = "--ui" ]; then
   fi
 fi
 xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -destination "platform=iOS Simulator,name=$device" \
-  -derivedDataPath build -quiet "$action"
+  -derivedDataPath build -collect-test-diagnostics never -quiet "$action"
 echo "iOS: passed."

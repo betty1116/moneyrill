@@ -46,39 +46,26 @@ struct Badge: View {
   }
 }
 
-/// A row of options of which one is chosen, for things like the chart range.
-struct SegmentedPills: View {
+/// The chart range and the like: the system's segmented control.
+struct RangePicker: View {
   let label: String
   let options: [String]
   @Binding var selection: String
-  var title: (String) -> String = { $0 == "ALL" ? "All" : $0 == "CUSTOM" ? "Custom" : $0 }
+  var title: (String) -> String = { $0 == "ALL" ? "All" : $0 }
 
   var body: some View {
-    ScrollView(.horizontal) {
-      HStack(spacing: 2) {
-        ForEach(options, id: \.self) { option in
-          let chosen = option == selection
-          Button(title(option)) { selection = option }
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(chosen ? .textColor : .mutedText)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background {
-              if chosen {
-                Capsule().fill(.surface).shadow(color: .black.opacity(0.08), radius: 6, y: 3).padding(.vertical, 7)
-              }
-            }
-            .contentShape(Rectangle())
-            .accessibilityAddTraits(chosen ? .isSelected : [])
+    Picker(label, selection: $selection) {
+      ForEach(options, id: \.self) { option in
+        // "Custom" does not fit beside six ranges.
+        if option == "CUSTOM" {
+          Image(systemName: "calendar").accessibilityLabel("Custom dates").tag(option)
+        } else {
+          Text(title(option)).tag(option)
         }
       }
-      .padding(.horizontal, 4)
     }
-    .scrollIndicators(.hidden)
-    .scrollBounceBehavior(.basedOnSize)
-    .sensoryFeedback(.selection, trigger: selection)
-    .accessibilityElement(children: .contain)
-    .accessibilityLabel(label)
+    .pickerStyle(.segmented)
+    .labelsHidden()
   }
 }
 
@@ -88,13 +75,9 @@ struct Meter: View {
   var debtTrack = false
 
   var body: some View {
-    GeometryReader { proxy in
-      ZStack(alignment: .leading) {
-        Capsule().fill(debtTrack ? Color.clay.opacity(0.28) : Color.soft)
-        Capsule().fill(.sage).frame(width: proxy.size.width * max(0, min(1, fraction)))
-      }
-    }
-    .frame(height: 8)
-    .accessibilityHidden(true)
+    ProgressView(value: max(0, min(1, fraction)))
+      .tint(.sage)
+      .background(debtTrack ? Color.clay.opacity(0.28) : Color.clear, in: Capsule())
+      .accessibilityHidden(true)
   }
 }

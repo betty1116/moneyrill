@@ -1,0 +1,213 @@
+// The counterpart of src/state/useAppModel.ts: who is signed in, what was loaded, and the choices kept on this device.
+import MoneyrillKit
+import Observation
+import SwiftUI
+
+enum Appearance: String, CaseIterable {
+  case system, light, dark
+
+  var title: String { self == .system ? "Match device" : rawValue.capitalized }
+  var colorScheme: ColorScheme? { self == .light ? .light : self == .dark ? .dark : nil }
+}
+
+@MainActor @Observable
+final class AppModel {
+  enum Phase: Equatable {
+    /// No server chosen yet.
+    case server
+    /// Asking the saved server who we are.
+    case connecting
+    /// The saved server did not answer.
+    case unreachable(String)
+    case signIn(configured: Bool)
+    case signedIn
+  }
+
+  private enum Key {
+    static let server = "moneyrill.server"
+    static let privacy = "moneyrill.private"
+    static let appearance = "moneyrill.theme"
+  }
+
+  #if DEBUG
+    static let allowsProduction = false
+    static let suggestedServer = "http://localhost:3002"
+  #else
+    static let allowsProduction = true
+    static let suggestedServer = ""
+  #endif
+
+  private(set) var phase: Phase = .server
+  private(set) var health: Health?
+  private(set) var overview: Overview?
+  private(set) var cashFlows: CashFlows?
+  private(set) var derived: Derived?
+  private(set) var loading = false
+  /// Why the last load failed; the page keeps what it already showed.
+  var error: String?
+
+  var isPrivate: Bool { didSet { defaults.set(isPrivate, forKey: Key.privacy) } }
+  var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) } }
+  var input = DerivedInput() { didSet { recompute() } }
+
+  private let defaults: UserDefaults
+  private let store: any SessionStore
+  private(set) var client: APIClient?
+  /// Raised whenever what is being shown changes hands, so an older answer is dropped.
+  private var generation = 0
+
+  var money: MoneyFormat { MoneyFormat(isPrivate: isPrivate) }
+  var serverOrigin: String? { client?.server.origin }
+  var isStaging: Bool { health.map { $0.mode != "production" } ?? false }
+
+  init(defaults: UserDefaults = .standard, store: any SessionStore = KeychainSessionStore()) {
+    self.defaults = defaults
+    self.store = store
+    #if DEBUG
+      Self.applyLaunchArguments(defaults, store)
+    #endif
+    isPrivate = defaults.bool(forKey: Key.privacy)
+    appearance = Appearance(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
+    if let saved = defaults.string(forKey: Key.server), let address = try? ServerAddress(saved) {
+      client = APIClient(server: address, store: store)
+      phase = .connecting
+    }
+  }
+
+  #if DEBUG
+    /// For UI tests: `-ui-reset` starts as a fresh install, `-ui-server <address>` chooses the server.
+    private static func applyLaunchArguments(_ defaults: UserDefaults, _ store: any SessionStore) {
+      let arguments = ProcessInfo.processInfo.arguments
+      if arguments.contains("-ui-reset") {
+        if let saved = defaults.string(forKey: Key.server) { store.delete(for: saved) }
+        [Key.server, Key.privacy, Key.appearance].forEach(defaults.removeObject(forKey:))
+      }
+      if let at = arguments.firstIndex(of: "-ui-server"), arguments.indices.contains(at + 1) {
+        store.delete(for: arguments[at + 1])
+        defaults.set(arguments[at + 1], forKey: Key.server)
+      }
+    }
+  #endif
+
+  // MARK: Server and sign-in
+
+  /// The server screen's Connect. Throws what to tell the user.
+  func connect(to text: String) async throws {
+    let address = try ServerAddress(text)
+    let candidate = APIClient(server: address, store: store)
+    health = try await candidate.verifyServer(allowsProduction: Self.allowsProduction)
+    let auth = try await candidate.authStatus()
+    client = candidate
+    defaults.set(address.origin, forKey: Key.server)
+    await enter(auth)
+  }
+
+  /// At launch and on Retry: ask the saved server whether we are still signed in.
+  func start() async {
+    guard let client else { return }
+    phase = .connecting
+    do {
+      health = try await client.verifyServer(allowsProduction: Self.allowsProduction)
+      await enter(try await client.authStatus())
+    } catch is CancellationError {
+    } catch {
+      phase = .unreachable(error.localizedDescription)
+    }
+  }
+
+  private func enter(_ auth: AuthStatus) async {
+    clearData()
+    if auth.authenticated {
+      phase = .signedIn
+      await load()
+    } else {
+      phase = .signIn(configured: auth.configured)
+    }
+  }
+
+  /// Sign in, or create the first passphrase. The passphrase is sent and not kept.
+  func signIn(passphrase: String, creating: Bool) async throws {
+    guard let client else { return }
+    if creating {
+      try await client.createPassphrase(passphrase)
+    } else {
+      try await client.signIn(passphrase: passphrase)
+    }
+    clearData()
+    phase = .signedIn
+    await load()
+  }
+
+  func signOut() async {
+    guard let client else { return }
+    // Signed out on this device even when the server cannot be told.
+    try? await client.signOut()
+    await client.forgetSession()
+    clearData()
+    phase = .signIn(configured: true)
+  }
+
+  func changeServer() async {
+    await client?.forgetSession()
+    clearData()
+    client = nil
+    health = nil
+    defaults.removeObject(forKey: Key.server)
+    phase = .server
+  }
+
+  private func clearData() {
+    generation += 1
+    overview = nil
+    cashFlows = nil
+    derived = nil
+    error = nil
+    loading = false
+    input = DerivedInput()
+  }
+
+  // MARK: Data
+
+  /// The overview, then the investment cash flows. Without the flows the pages still show; returns are just unknown.
+  func load() async {
+    guard let client else { return }
+    generation += 1
+    let mine = generation
+    loading = true
+    defer { if mine == generation { loading = false } }
+    do {
+      let overview = try await client.overview()
+      guard mine == generation else { return }
+      self.overview = overview
+      error = nil
+      recompute()
+      let flows: CashFlows?
+      do {
+        flows = try await client.cashFlows()
+      } catch let failure as APIError where !failure.signedOut {
+        flows = nil
+      }
+      guard mine == generation else { return }
+      cashFlows = flows
+      recompute()
+    } catch {
+      guard mine == generation else { return }
+      handle(error)
+    }
+  }
+
+  /// Any request's failure: a refused session goes back to sign-in and drops what was loaded.
+  func handle(_ failure: any Error) {
+    if failure is CancellationError { return }
+    if (failure as? APIError)?.signedOut == true {
+      clearData()
+      phase = .signIn(configured: true)
+    } else {
+      error = failure.localizedDescription
+    }
+  }
+
+  private func recompute() {
+    derived = overview.map { Derived.compute($0, cashFlows, input) }
+  }
+}

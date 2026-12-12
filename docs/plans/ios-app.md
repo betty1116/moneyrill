@@ -3,8 +3,8 @@
 Status: in progress. Branch: `feature/ios-app`. Written for a coding agent (Sonnet) to follow step by step, and for a reviewer
 to check against staging.
 
-**Goal.** A SwiftUI iPhone app with the same pages, figures, wording and Zen look as the web app on a phone, using
-native navigation, sheets, pickers, charts and gestures. It is a second client of the existing API. **The server, the
+**Goal.** A SwiftUI iPhone app with the same features, figures and wording as the web app, built from native iOS components.
+It keeps the Zen colours and serif headings, but need not look like the web where a native control does the job. It is a second client of the existing API. **The server, the
 database and the web UI do not change.**
 
 ## How to work through this plan
@@ -29,7 +29,7 @@ database and the web UI do not change.**
 - [x] 4 Calculations, part 1 (with golden values)
 - [x] 5 Calculations, part 2
 - [x] 6 Theme and shared components
-- [ ] 7 Sign-in and app shell · **GATE A**
+- [x] 7 Sign-in and app shell · **GATE A**
 - [ ] 8 Home
 - [ ] 9 Accounts
 - [ ] 10 Transactions: list, filters, detail
@@ -43,6 +43,11 @@ database and the web UI do not change.**
 ## Decisions
 
 Already made; do not reopen them while building. The owner can change them.
+
+**Native first (the owner, 2026-12-11).** Use the system component (`Form`, `List`, `Picker`, `Toggle`, `ProgressView`, sheets,
+menus, system button styles, `ContentUnavailableView`, Swift Charts) and write a custom one only where there is none. Layout and
+controls may differ from the web; what a page shows and what you can do on it must not. This wins over any step below that
+names a web measurement or a hand-made control.
 
 | Topic             | Decision                                                                                                                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -135,7 +140,7 @@ naming the file it mirrors. Use `@Observable` models on the main actor and `asyn
 | Popovers (date range, filters, accounts) | `Menu` for short lists, a sheet for the rest                                        |
 | Date picker                              | `DatePicker` (graphical) bound to a `Day`                                           |
 | Category select                          | A searchable, grouped list in a sheet                                               |
-| Segmented ranges                         | A shared `SegmentedPills` component                                                 |
+| Segmented ranges                         | `Picker` with the segmented style                                                   |
 | Recharts                                 | Swift Charts, with `chartXSelection` for the figure under a finger                  |
 | Hover tooltip                            | Drag on the chart, with a light haptic on each new point                            |
 | Load more / infinite paging              | Load the next page when the last row appears                                        |
@@ -278,9 +283,9 @@ wrap-around on UTF-16 units.
    be written anywhere else.** A test compares them with the colours in `golden.json`.
 2. Text styles that scale with the phone's text size: page title 44, sentence 19, hero 64 (44 when masked), card sentence, eyebrow,
    body. Amounts use `.monospacedDigit()`.
-3. Components: `ZenCard` (22pt corners, soft shadow, no border), `PageHeading`, `SentenceView` (from `Sentence` parts: `money`, `figure` in
-   italic sage, `warn` in clay), `Pill`, `SegmentedPills`, `Meter`, `Figures`, `TrendLabel`, `Badge`, `EmojiCircle`, `InstitutionCircle`,
-   `AmountText`, `LineAreaChart`, `EmptyNote`, `ErrorBanner`, `LoadingView`.
+3. Components: `ZenCard` (a titled group on the theme surface), `PageHeading`, `SentenceView` (from `Sentence` parts: `money`, `figure` in
+   italic sage, `warn` in clay), `Pill`, `RangePicker` (a segmented `Picker`), `Meter` (a `ProgressView`), `Figures`, `TrendLabel`, `Badge`, `EmojiCircle`, `InstitutionCircle`,
+   `AmountText`, `LineAreaChart`, `EmptyNote` (a `ContentUnavailableView`), `ErrorBanner`, `LoadingView`.
 4. A Debug-only gallery page showing every component in light, dark and Private mode.
 
 **Done when:** the colour test passes; gallery screenshots in light and dark sit beside the mockups in your report; nothing
