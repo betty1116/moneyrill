@@ -35,3 +35,9 @@ Schema changes are numbered SQL files in `server/db/migrations/` (`001_baseline.
 All saved views/manual updates work offline after installation. New syncs and Link need internet. Remote hosting, HTTPS and multi-user authentication are separate future features.
 
 Plaid references: [update mode](https://plaid.com/docs/link/update-mode/), [Item removal](https://plaid.com/docs/api/items/#itemremove), [OAuth redirects](https://plaid.com/docs/link/oauth/).
+
+## iPhone app
+
+The app is in [`ios/`](../../ios/README.md), with its own build and test commands there. `npm run check` does not build it:
+after changing an API shape or a calculation in `src/lib`, also run `./ios/scripts/test.sh --ui`. Golden values come from
+`npx tsx ios/scripts/golden.ts` and its siblings.

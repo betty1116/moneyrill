@@ -192,6 +192,7 @@ struct ReportsScreen: View {
       .chartYAxis(.hidden)
       .chartXSelection(value: $barDate)
       .frame(height: 220)
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
       .accessibilityIdentifier("cashFlowChart")
       .onChange(of: barDate) { _, label in
         guard let row = rows.first(where: { $0.label == label }) else { return }

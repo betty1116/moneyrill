@@ -8,6 +8,11 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 
 - [x] **Tailscale** for private phone/laptop access: `TAILSCALE_HOST` + `tailscale serve` (HTTPS on the tailnet, the app stays on localhost; see `docs/development/OPERATIONS.md`). Still open: check Plaid Link/Reconnect from a phone through it (OAuth banks may need `PLAID_REDIRECT_URI` on the ts.net name).
 
+## iPhone app (`ios/`)
+
+- [ ] Owner check on staging: app and web side by side (acceptance checks in `docs/specs/11-ios-app.md`), then on a real iPhone over Tailscale.
+- [ ] Later: Plaid Link and Reconnect in the app (Plaid's iOS SDK), a demo/connected data switch, iPad and Mac, scroll performance with a few thousand transactions (not measured).
+
 ## Transactions
 
 - [ ] Manual transactions do not move account balances. If you want a 401(k) or equity-awards balance to follow what you record (contributions, vests), that needs a rule for how a transaction changes a manual account's balance; today you enter the balance yourself.

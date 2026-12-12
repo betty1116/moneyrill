@@ -24,6 +24,7 @@ struct AccountsScreen: View {
 
   @Environment(AppModel.self) private var model
   @Environment(\.money) private var money
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var collapsed: Set<AccountKind> = []
   @State private var byName = false
   @State private var adding = false
@@ -172,6 +173,8 @@ struct AccountsScreen: View {
         Spacer()
         Text(change).font(.caption2)
         Text(money.cash(total)).fontWeight(.medium).monospacedDigit().foregroundStyle(.textColor)
+          .lineLimit(1)
+          .minimumScaleFactor(0.6)
       }
       .foregroundStyle(.mutedText)
       .contentShape(Rectangle())
@@ -187,15 +190,15 @@ struct AccountsScreen: View {
   }
 
   private func row(_ account: Account) -> some View {
-    HStack(spacing: 12) {
+    SideBySide {
       InstitutionCircle(name: account.institution.isEmpty ? account.name : account.institution)
       VStack(alignment: .leading, spacing: 2) {
         Text(account.name).lineLimit(2)
         if AccountText.isFailing(account) { Badge(text: "Reconnect", kind: .warning) }
         Text(detail(account)).font(.caption).foregroundStyle(.mutedText).lineLimit(2)
       }
-      Spacer(minLength: 8)
-      VStack(alignment: .trailing, spacing: 2) {
+      if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+      VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
         Text(balanceText(account, money)).fontWeight(.medium).monospacedDigit()
         Text(AccountText.rowStatus(account))
           .font(.caption2)

@@ -4,6 +4,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+
+- **An iPhone app** (`ios/`), built in SwiftUI with system controls: the web app's pages over your own server's API. Connecting and reconnecting banks stays in the web app. You build and install it with Xcode; see `ios/README.md`.
+
 ### Fixed
 
 - **Chart ranges that start in January were a month short**: 1M seen in February, 2M in March, 3M in April and 6M in July started in February instead of January, so 1M in February covered no days at all. Home, Accounts and Investments now start them in January.

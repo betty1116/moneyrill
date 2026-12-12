@@ -94,6 +94,7 @@ struct HistoryScreen: View {
         ForEach(rows, id: \.start) { row in
           BarMark(x: .value("Period", row.label), y: .value(name, row.amount))
             .foregroundStyle(color.opacity(row.start == chosen.start ? 1 : 0.5))
+            .accessibilityLabel(row.label)
             .accessibilityValue(money.cash(row.amount))
         }
         if let average, rows.count > 1 {
@@ -117,6 +118,7 @@ struct HistoryScreen: View {
       .chartYAxis(.hidden)
       .chartXSelection(value: $barLabel)
       .frame(height: 220)
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
       .onChange(of: barLabel) { _, label in
         if let row = rows.first(where: { $0.label == label }) { target.period = row.start }
       }

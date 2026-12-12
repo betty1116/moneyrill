@@ -37,7 +37,7 @@ database and the web UI do not change.**
 - [x] 12 Investments
 - [x] 13 Reports · **GATE C**
 - [x] 14 Settings
-- [ ] 15 Polish and docs
+- [x] 15 Polish and docs
 - [ ] 16 Final check on staging · **GATE D**
 
 ## Decisions

@@ -8,10 +8,12 @@ struct MoneyrillApp: App {
         if ProcessInfo.processInfo.arguments.contains("-gallery") {
           Gallery()
         } else {
-          RootView()
+          RootView().dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
       #else
         RootView()
+          // Beyond this the figures no longer fit a phone's width.
+          .dynamicTypeSize(...DynamicTypeSize.accessibility2)
       #endif
     }
   }

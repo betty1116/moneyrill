@@ -95,6 +95,8 @@ struct HomeScreen: View {
         .buttonStyle(.bordered)
         .accessibilityLabel("Custom dates")
       }
+      // A segmented control cannot wrap: larger text here pushes the whole page sideways.
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
       if let custom {
         Text(ReportDates.rangeLabel(custom.from, custom.to)).font(.caption).foregroundStyle(.mutedText)
           .accessibilityIdentifier("customRange")

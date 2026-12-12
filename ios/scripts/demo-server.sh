@@ -28,7 +28,7 @@ start() {
   echo "Starting a disposable PostgreSQL and the app..."
   docker network create "$net" >/dev/null
   docker run -d --name "$db" --network "$net" \
-    -e POSTGRES_USER=moneyrill -e POSTGRES_PASSWORD=demo-only -e POSTGRES_DB=moneyrill postgres:17-alpine >/dev/null
+    -e POSTGRES_USER=moneyrill -e POSTGRES_PASSWORD=password -e POSTGRES_DB=moneyrill postgres:17-alpine >/dev/null
   ready=0
   for _ in $(seq 1 30); do
     if docker exec "$db" psql -U moneyrill -d moneyrill -c 'SELECT 1' >/dev/null 2>&1; then ready=1; break; fi
@@ -36,7 +36,7 @@ start() {
   done
   [ "$ready" = 1 ] || { echo "PostgreSQL did not become ready." >&2; exit 1; }
   docker run -d --name "$app" --network "$net" -p "127.0.0.1:$port:3002" \
-    -e DATABASE_URL="postgres://moneyrill:demo-only@$db:5432/moneyrill" \
+    -e DATABASE_URL="postgres://moneyrill:password@$db:5432/moneyrill" \
     -e APP_ENV=staging -e PLAID_ENV=sandbox -e MARKET_DATA=off "$image" >/dev/null
   healthy=0
   for _ in $(seq 1 60); do

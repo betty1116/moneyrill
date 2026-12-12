@@ -6,11 +6,12 @@ struct TransactionRow: View {
   @Environment(\.money) private var money
   let transaction: MoneyrillKit.Transaction
   var showsAccount = true
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     let t = transaction
     VStack(spacing: 8) {
-      HStack(spacing: 12) {
+      SideBySide {
         EmojiCircle(emoji: TransactionText.emoji(t), tint: .muted)
         VStack(alignment: .leading, spacing: 2) {
           HStack(spacing: 6) {
@@ -22,7 +23,7 @@ struct TransactionRow: View {
             .font(.caption).foregroundStyle(.mutedText).lineLimit(2)
           if !t.splits.isEmpty && !t.splitBalanced { Badge(text: "Amount changed", kind: .warning) }
         }
-        Spacer(minLength: 8)
+        if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
         if let shares = TransactionText.shares(t, isPrivate: money.isPrivate) {
           Text(shares).foregroundStyle(.mutedText)
         } else {
@@ -59,5 +60,19 @@ struct SignedAmount: View {
     Text(value < 0 ? "+\(money.cash(-value))" : money.cash(value))
       .monospacedDigit()
       .foregroundStyle(value < 0 ? Color.positive : Color.textColor)
+  }
+}
+
+/// A row that stacks at the accessibility text sizes, where a name and its amount no longer fit side by side.
+struct SideBySide<Content: View>: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  var spacing: CGFloat = 12
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    let layout =
+      typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: spacing))
+    layout { content }.frame(maxWidth: .infinity, alignment: .leading)
   }
 }
