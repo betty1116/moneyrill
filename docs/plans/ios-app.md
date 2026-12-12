@@ -33,7 +33,7 @@ database and the web UI do not change.**
 - [x] 8 Home
 - [x] 9 Accounts
 - [x] 10 Transactions: list, filters, detail
-- [ ] 11 Transactions: add, manual edits, splits · **GATE B**
+- [x] 11 Transactions: add, manual edits, splits · **GATE B**
 - [ ] 12 Investments
 - [ ] 13 Reports · **GATE C**
 - [ ] 14 Settings

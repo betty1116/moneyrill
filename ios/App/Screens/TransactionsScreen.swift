@@ -14,6 +14,7 @@ struct TransactionsScreen: View {
   @State private var open: MoneyrillKit.Transaction?
   @State private var picking: MoneyrillKit.Transaction?
   @State private var sentence: Sentence = []
+  @State private var adding = false
 
   var body: some View {
     let groups = Transactions.groupByDate(store.paging.rows, skipInvestments: true)
@@ -87,9 +88,32 @@ struct TransactionsScreen: View {
     .onChange(of: model.tab) { _, tab in
       if tab != .transactions { store.filters.showInvestments(false, accounts: model.derived?.base ?? []) }
     }
+    .overlay(alignment: .bottomTrailing) {
+      Button {
+        adding = true
+      } label: {
+        Image(systemName: "plus").font(.title2).frame(width: 36, height: 36)
+      }
+      .buttonStyle(.glassProminent)
+      .buttonBorderShape(.circle)
+      .padding(20)
+      .accessibilityLabel("Add transaction")
+    }
+    .sheet(isPresented: $adding) {
+      AddTransactionSheet(categories: store.categories) { added in
+        // Something added to an investment account would otherwise vanish from the list.
+        if added.accountKind == .investment { store.filters.investments = true }
+        Task {
+          await model.load()
+          await store.load(model, debounce: false)
+        }
+      }
+    }
     .sheet(isPresented: $filtering) { TransactionFiltersSheet(store: store) }
     .sheet(item: $open) { transaction in
-      TransactionDetailSheet(transaction: transaction, categories: store.categories) { store.replace($0) }
+      TransactionDetailSheet(
+        transaction: transaction, categories: store.categories, onSaved: { store.replace($0) },
+        onDeleted: { store.remove($0) })
     }
     .sheet(item: $picking) { transaction in
       CategorySheet(categories: store.categories, transaction: transaction) { id in

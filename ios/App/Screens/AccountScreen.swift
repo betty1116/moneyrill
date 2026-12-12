@@ -88,9 +88,10 @@ struct AccountScreen: View {
       }
     }
     .sheet(item: $open) { transaction in
-      TransactionDetailSheet(transaction: transaction, categories: categories) { saved in
-        transactions = transactions.map { list in list.map { $0.id == saved.id ? saved : $0 } }
-      }
+      TransactionDetailSheet(
+        transaction: transaction, categories: categories,
+        onSaved: { saved in transactions = transactions.map { list in list.map { $0.id == saved.id ? saved : $0 } } },
+        onDeleted: { gone in transactions?.removeAll { $0.id == gone } })
     }
   }
 

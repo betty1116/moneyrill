@@ -48,6 +48,8 @@ final class TransactionStore {
 
   func replace(_ transaction: MoneyrillKit.Transaction) { paging.replace(transaction) }
 
+  func remove(_ id: String) { paging.remove(id) }
+
   private func fail(_ failure: any Error, _ model: AppModel) {
     if failure is CancellationError || Task.isCancelled { return }
     if let api = failure as? APIError, api.signedOut { model.handle(api) } else { error = failure.localizedDescription }

@@ -75,9 +75,46 @@ public struct TransactionPaging: Sendable {
     cursor = page.nextCursor
   }
 
+  public mutating func remove(_ id: String) { rows.removeAll { $0.id == id } }
+
   /// The server's copy of one row; its date may have moved it.
   public mutating func replace(_ transaction: Transaction) {
     rows = Transactions.sortTransactions(rows.map { $0.id == transaction.id ? transaction : $0 })
+  }
+}
+
+/// What you enter for a transaction of your own.
+public enum ManualEntry {
+  /// A positive amount with at most two decimals, like 12500 or 40.50.
+  public static func validAmount(_ text: String) -> Bool {
+    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return t.wholeMatch(of: /[0-9]{1,12}(\.[0-9]{1,2})?/) != nil && (Double(t) ?? 0) > 0
+  }
+
+  /// "12.50": the size of an amount, whichever way the money went.
+  public static func magnitude(_ t: Transaction) -> String {
+    Splits.formatCents(Int((abs(t.amount.double) * 100).rounded()))
+  }
+
+  public static func direction(_ t: Transaction) -> Direction { t.amount.double < 0 ? .moneyIn : .moneyOut }
+
+  /// Only what differs from the transaction; nil when nothing does.
+  public static func change(
+    _ t: Transaction, name: String, direction: Direction, amount: String, accountID: String
+  ) -> TransactionChange? {
+    var change = TransactionChange()
+    let typed = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+    let renamed = name.trimmingCharacters(in: .whitespacesAndNewlines) != t.name
+    let moved = accountID != t.accountID
+    let repriced = direction != self.direction(t) || typed != magnitude(t)
+    guard renamed || moved || repriced else { return nil }
+    if renamed { change.name = name }
+    if moved { change.accountID = accountID }
+    if repriced {
+      change.direction = direction
+      change.amount = typed
+    }
+    return change
   }
 }
 

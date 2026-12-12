@@ -8,6 +8,7 @@ struct TransactionDetailSheet: View {
   @Environment(\.dismiss) private var dismiss
   let categories: [MoneyrillKit.Category]
   let onSaved: (MoneyrillKit.Transaction) -> Void
+  let onDeleted: (String) -> Void
   @State private var transaction: MoneyrillKit.Transaction
   @State private var notes: NotesDraft
   @State private var error: String?
@@ -15,14 +16,17 @@ struct TransactionDetailSheet: View {
   @State private var count: Int?
   @State private var picking = false
   @State private var changed = false
+  @State private var splitting = false
+  @State private var deleting = false
   @FocusState private var writing: Bool
 
   init(
     transaction: MoneyrillKit.Transaction, categories: [MoneyrillKit.Category],
-    onSaved: @escaping (MoneyrillKit.Transaction) -> Void
+    onSaved: @escaping (MoneyrillKit.Transaction) -> Void, onDeleted: @escaping (String) -> Void
   ) {
     self.categories = categories
     self.onSaved = onSaved
+    self.onDeleted = onDeleted
     _transaction = State(initialValue: transaction)
     _notes = State(initialValue: NotesDraft(transaction.notes))
   }
@@ -37,8 +41,19 @@ struct TransactionDetailSheet: View {
         if t.pending {
           Section { Text("This transaction is pending, so it can't be edited until it posts.").font(.footnote) }
         }
+        if t.source == .manual && !t.pending { ManualFields(transaction: t) { await save($0) } }
         editable
         notesSection
+        if t.source == .manual {
+          Section {
+            Button("Delete transaction", role: .destructive) { deleting = true }
+              .confirmationDialog(
+                "Delete \"\(t.name)\"? This cannot be undone.", isPresented: $deleting, titleVisibility: .visible
+              ) {
+                Button("Delete", role: .destructive) { Task { await delete() } }
+              }
+          }
+        }
       }
       .navigationTitle(Transactions.merchantOf(t))
       .navigationBarTitleDisplayMode(.inline)
@@ -68,6 +83,9 @@ struct TransactionDetailSheet: View {
         change.categoryID = id.map { .set($0) } ?? .clear
         Task { await save(change) }
       }
+    }
+    .sheet(isPresented: $splitting) {
+      SplitEditorSheet(transaction: t, categories: categories) { apply($0) }
     }
     // Home and the headings read these figures.
     .onDisappear { if changed { Task { await model.load() } } }
@@ -174,6 +192,9 @@ struct TransactionDetailSheet: View {
         Text("Activity in a brokerage counts in Reports only once it has a category, yours or a rule's.")
       }
     }
+    if !t.pending && t.splits.isEmpty && t.activity != .investment && t.amount.value != 0 && !money.isPrivate {
+      Section { Button("Split") { splitting = true } }
+    }
     if !t.splits.isEmpty {
       Section("Split into \(t.splits.count) parts") {
         if !t.splitBalanced { Badge(text: "Amount changed", kind: .warning) }
@@ -185,6 +206,7 @@ struct TransactionDetailSheet: View {
             if !part.notes.isEmpty { Text(part.notes) }
           }
         }
+        if !t.pending && !money.isPrivate { Button("Edit split") { splitting = true } }
       }
     }
   }
@@ -216,6 +238,18 @@ struct TransactionDetailSheet: View {
     do {
       apply(try await client.updateTransaction(transaction.id, change))
       error = nil
+    } catch {
+      fail(error)
+    }
+  }
+
+  private func delete() async {
+    guard let client = model.client else { return }
+    do {
+      try await client.deleteTransaction(transaction.id)
+      changed = true
+      onDeleted(transaction.id)
+      dismiss()
     } catch {
       fail(error)
     }
