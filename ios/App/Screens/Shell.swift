@@ -21,6 +21,7 @@ struct Shell: View {
               switch item.tab {
               case .home: HomeScreen()
               case .accounts: AccountsScreen()
+              case .transactions: TransactionsScreen()
               default: PageScreen(tab: item.tab)
               }
             }

@@ -15,6 +15,8 @@ struct AccountScreen: View {
   @State private var saving = false
   @State private var editingHoldings = false
   @State private var reconnecting = false
+  @State private var open: MoneyrillKit.Transaction?
+  @State private var categories: [MoneyrillKit.Category] = []
 
   var body: some View {
     Group {
@@ -80,7 +82,15 @@ struct AccountScreen: View {
     .refreshable { await model.load() }
     .task(id: model.loaded) {
       balance = account.balance.map { "\($0.value)" } ?? "0"
-      if account.kind != .investment { await loadTransactions(more: false) }
+      if account.kind != .investment {
+        await loadTransactions(more: false)
+        categories = (try? await model.client?.categories().categories) ?? []
+      }
+    }
+    .sheet(item: $open) { transaction in
+      TransactionDetailSheet(transaction: transaction, categories: categories) { saved in
+        transactions = transactions.map { list in list.map { $0.id == saved.id ? saved : $0 } }
+      }
     }
   }
 
@@ -136,7 +146,13 @@ struct AccountScreen: View {
         }
         ForEach(Transactions.groupByDate(transactions)) { day in
           Text(Transactions.longDate(day.date)).font(.caption).foregroundStyle(.mutedText)
-          ForEach(day.rows) { TransactionRow(transaction: $0, showsAccount: false) }
+          ForEach(day.rows) { row in
+            Button {
+              open = row
+            } label: {
+              TransactionRow(transaction: row, showsAccount: false)
+            }
+          }
         }
         if cursor != nil {
           Button("Load more") { Task { await loadTransactions(more: true) } }
