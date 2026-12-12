@@ -23,7 +23,8 @@ struct Shell: View {
               case .accounts: AccountsScreen()
               case .transactions: TransactionsScreen()
               case .investments: InvestmentsScreen()
-              default: PageScreen(tab: item.tab)
+              case .reports: ReportsScreen()
+              case .settings: EmptyView()
               }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -80,38 +81,5 @@ struct Shell: View {
       }
       .accessibilityLabel("Settings")
     }
-  }
-}
-
-/// A page's heading and, until its step is built, a note.
-private struct PageScreen: View {
-  @Environment(AppModel.self) private var model
-  let tab: MoneyrillKit.Tab
-
-  var body: some View {
-    Group {
-      if model.overview == nil && model.loading {
-        LoadingView()
-      } else {
-        ScrollView {
-          VStack(spacing: 20) {
-            heading
-            if let error = model.error {
-              ErrorBanner(message: error) { Task { await model.load() } }
-            }
-            if model.overview != nil {
-              EmptyNote(text: "This page arrives in a later step.", title: "Not built yet")
-            }
-          }
-          .padding(16)
-        }
-        .refreshable { await model.load() }
-      }
-    }
-    .background(.page)
-  }
-
-  private var heading: some View {
-    PageHeading(title: Summary.pageTitle(tab, Calendar.current.component(.hour, from: Date())), sentence: [])
   }
 }

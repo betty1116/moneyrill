@@ -7,6 +7,8 @@ struct HomeCard<Content: View>: View {
   @Environment(AppModel.self) private var model
   let title: String
   var link: (label: String, tab: MoneyrillKit.Tab)?
+  /// Where the link goes, when it is more than a tab.
+  var follow: (() -> Void)?
   @ViewBuilder let content: Content
 
   var body: some View {
@@ -14,7 +16,7 @@ struct HomeCard<Content: View>: View {
       CardTitle(title: title) {
         if let link {
           Button {
-            model.tab = link.tab
+            if let follow { follow() } else { model.tab = link.tab }
           } label: {
             HStack(spacing: 3) {
               Text(link.label)
@@ -39,10 +41,13 @@ private struct Note: View {
 
 struct MonthCard: View {
   @Environment(\.money) private var money
+  @Environment(AppModel.self) private var model
   let report: CashFlowReport?
 
   var body: some View {
-    HomeCard(title: "This month", link: ("Cash flow", .reports)) {
+    HomeCard(
+      title: "This month", link: ("Cash flow", .reports), follow: { model.openReport(.cashFlow, date: .thisMonth) }
+    ) {
       if let totals = report?.breakdown.totals {
         SentenceView(
           sentence: Summary(format: money).monthSentence(
@@ -143,13 +148,17 @@ struct InvestmentsCard: View {
 private let categoryColors: [ThemeColor] = [.cat1, .cat2, .cat3, .cat4, .cat5]
 
 struct CategoriesCard: View {
+  @Environment(AppModel.self) private var model
   @Environment(\.money) private var money
   let report: CashFlowReport?
 
   var body: some View {
     let spending = Array((report?.breakdown.expenses ?? []).prefix(5))
     let top = spending.map(\.amount.double).max() ?? 0
-    HomeCard(title: "Where it went this month", link: ("Spending", .reports)) {
+    HomeCard(
+      title: "Where it went this month", link: ("Spending", .reports),
+      follow: { model.openReport(.spending, date: .thisMonth) }
+    ) {
       if report == nil {
         Note(text: "Loading…")
       } else if spending.isEmpty {
@@ -157,6 +166,12 @@ struct CategoriesCard: View {
       }
       ForEach(Array(spending.enumerated()), id: \.element.category.id) { index, slice in
         let color = categoryColors[index % categoryColors.count]
+        Button {
+          // Over this year with this month chosen, so the other months stay in view.
+          model.openReport(.spending, date: .default)
+          model.historyTarget = HistoryTarget(
+            categoryID: slice.category.id, type: .expense, period: String(CalendarMath.todayIso().prefix(8)) + "01")
+        } label: {
         HStack(spacing: 12) {
           EmojiCircle(emoji: slice.category.emoji ?? "•", tint: color)
           VStack(alignment: .leading, spacing: 6) {
@@ -173,6 +188,8 @@ struct CategoriesCard: View {
         .font(.subheadline)
         .foregroundStyle(.textColor)
         .accessibilityElement(children: .combine)
+        }
+        .accessibilityIdentifier("category \(slice.category.name)")
       }
     }
   }
@@ -181,13 +198,18 @@ struct CategoriesCard: View {
 struct RecentCard: View {
   @Environment(\.money) private var money
   let transactions: [MoneyrillKit.Transaction]?
+  let open: (MoneyrillKit.Transaction) -> Void
 
   var body: some View {
     HomeCard(title: "Recent transactions", link: ("Transactions", .transactions)) {
       if let transactions {
         if transactions.isEmpty { Note(text: "No transactions yet.") }
         ForEach(transactions) { transaction in
-          row(transaction)
+          Button {
+            open(transaction)
+          } label: {
+            row(transaction)
+          }
         }
       } else {
         Note(text: "Loading…")
@@ -235,7 +257,9 @@ struct SpendingCard: View {
   var body: some View {
     @Bindable var model = model
     let mode = model.homeLayout.compare
-    HomeCard(title: "Spending", link: ("Spending", .reports)) {
+    HomeCard(
+      title: "Spending", link: ("Spending", .reports), follow: { model.openReport(.spending, date: .thisMonth) }
+    ) {
       Picker("Compare spending", selection: $model.homeLayout.compare) {
         ForEach(CompareMode.allCases, id: \.self) { Text($0.label).tag($0) }
       }

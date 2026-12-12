@@ -1,0 +1,389 @@
+import Charts
+import MoneyrillKit
+import SwiftUI
+
+struct ReportsScreen: View {
+  private struct Key: Equatable {
+    let query: ReportQuery
+    let page: ReportPage
+    let loaded: Int
+  }
+
+  private static let intervals = [("month", "Monthly"), ("quarter", "Quarterly"), ("year", "Yearly")]
+  private static let top = 6
+
+  @Environment(AppModel.self) private var model
+  @Environment(\.money) private var money
+  @State private var categories: [MoneyrillKit.Category] = []
+  @State private var cashFlow: CashFlowReport?
+  @State private var breakdown: CategoryReport?
+  @State private var interval = "month"
+  @State private var choice = BreakdownChoice.automatic
+  @State private var expanded: Set<CategoryType> = []
+  @State private var allLegend = false
+  @State private var error: String?
+  @State private var barDate: String?
+  @State private var list = ReportList()
+
+  private var today: String { CalendarMath.todayIso() }
+  private var type: CategoryType { model.reportPage == .income ? .income : .expense }
+
+  private var query: ReportQuery {
+    var query = model.reportScope.query(today: today)
+    if model.reportPage == .cashFlow {
+      query.interval = interval
+      choice.apply(to: &query, today: today, interval: interval)
+    } else {
+      query.type = type
+    }
+    return query
+  }
+
+  var body: some View {
+    @Bindable var model = model
+    List {
+      Section {
+        PageHeading(title: "Reports", sentence: sentence)
+          .listRowBackground(Color.clear)
+          .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+        VStack(spacing: 12) {
+          Picker("Reports", selection: $model.reportPage) {
+            ForEach(ReportPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+          }
+          .pickerStyle(.segmented)
+          ReportControls(scope: $model.reportScope, categories: categories)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
+      }
+      if let error {
+        ErrorBanner(message: error) { Task { await load() } }
+          .listRowBackground(Color.clear)
+          .listRowInsets(EdgeInsets())
+      }
+      if model.reportPage == .cashFlow { cashFlowSections } else { categorySections }
+    }
+    .scrollContentBackground(.hidden)
+    .background(.page)
+    .reportList(
+      list,
+      model.reportPage == .cashFlow ? nil : reportFilter(model.reportScope.query(today: today), type: type),
+      categories: categories)
+    .navigationTitle("Reports")
+    .toolbar { ToolbarItem(placement: .principal) { Text("") } }
+    .navigationDestination(item: $model.historyTarget) { HistoryScreen(target: $0, categories: categories) }
+    .refreshable {
+      await model.load()
+      await load()
+    }
+    .task(id: Key(query: query, page: model.reportPage, loaded: model.loaded)) { await load() }
+    .task(id: model.loaded) {
+      if let list = try? await model.client?.categories() { categories = list.categories }
+    }
+    .onChange(of: model.reportScope) { choice = .automatic; allLegend = false; expanded = [] }
+    .onChange(of: interval) { choice = .automatic }
+    .onChange(of: model.reportPage) { breakdown = nil; allLegend = false }
+  }
+
+  private var sentence: Sentence {
+    guard let totals = cashFlow?.totals else { return [] }
+    return Summary(format: money).reportsSentence(
+      lead: Summary.reportLead(model.reportScope.date), income: totals.income.double,
+      spending: totals.expenses.double, rate: totals.savingsRate, filtered: model.reportScope.filterCount > 0)
+  }
+
+  private func load() async {
+    guard let client = model.client, model.loaded > 0 else { return }
+    let request = query
+    let page = model.reportPage
+    do {
+      if page == .cashFlow {
+        let report = try await client.cashFlowReport(request)
+        if !Task.isCancelled { cashFlow = report }
+      } else {
+        let report = try await client.categoryReport(request)
+        // The heading's totals are the same on all three pages.
+        var whole = model.reportScope.query(today: today)
+        whole.interval = "year"
+        let totals = try await client.cashFlowReport(whole)
+        if !Task.isCancelled { (breakdown, cashFlow) = (report, totals) }
+      }
+      error = nil
+    } catch let failure as APIError where failure.signedOut {
+      model.handle(failure)
+    } catch {
+      if !Task.isCancelled { self.error = error.localizedDescription }
+    }
+  }
+
+  private func open(_ category: CategoryRef, _ type: CategoryType) {
+    let picked = model.reportPage == .cashFlow
+      ? choice.bounds(
+        today: today, interval: interval, from: query.from?.iso, to: query.to?.iso)?.start : nil
+    model.historyTarget = HistoryTarget(
+      categoryID: category.id, type: type, interval: model.reportPage == .cashFlow ? interval : "month",
+      period: picked, scope: model.reportScope)
+  }
+
+  private func emptyText(_ noun: String) -> String {
+    let scope = model.reportScope
+    if scope.filterCount > 0 { return "No \(noun) matches these filters." }
+    if scope.date != .all { return "No \(noun) in this date range. Choose another range (All time shows everything)." }
+    return model.derived?.production == true
+      ? "No \(noun) yet. It appears after a bank or card account syncs, or after the Monarch import."
+      : "No transactions yet. Load the sandbox samples in Settings, then sync."
+  }
+
+  // MARK: Cash flow
+
+  @ViewBuilder private var cashFlowSections: some View {
+    if let data = cashFlow {
+      if data.firstDate == nil {
+        Text(emptyText("income or spending")).font(.caption).foregroundStyle(.mutedText)
+      } else {
+        trend(data)
+        totals(data)
+        breakdownSections(data)
+      }
+    } else {
+      ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+    }
+  }
+
+  private func trend(_ data: CashFlowReport) -> some View {
+    let rows = Reports.chartRows(data.series, interval)
+    let picked = choice.bounds(today: today, interval: interval, from: query.from?.iso, to: query.to?.iso)?.start
+    return Section {
+      HStack {
+        Picker("Interval", selection: $interval) {
+          ForEach(Self.intervals, id: \.0) { Text($0.1).tag($0.0) }
+        }
+        .labelsHidden()
+        Spacer()
+        csvLink(
+          "cash-flow.csv", ["Period start", "Period end", "Income", "Expenses", "Net"],
+          data.series.map {
+            [$0.start.iso, $0.end.iso, "\($0.income.value)", "\($0.expenses.value)", "\($0.net.value)"]
+          })
+      }
+      .buttonStyle(.borderless)
+      Chart {
+        ForEach(rows, id: \.start) { row in
+          ForEach([("Income", row.income), ("Expenses", abs(row.expenses))], id: \.0) { kind, value in
+            BarMark(x: .value("Period", row.label), y: .value(kind, value))
+              .position(by: .value("Kind", kind))
+              .foregroundStyle(by: .value("Kind", kind))
+              .opacity((picked.map { $0 == row.start } ?? (row.start == rows.last?.start)) ? 1 : 0.5)
+              .accessibilityLabel("\(row.label), \(kind)")
+              .accessibilityValue(money.cash(value))
+          }
+        }
+      }
+      .chartForegroundStyleScale(["Income": Color.positive, "Expenses": Color.clay])
+      .chartXAxis {
+        let shown = periodAxis(rows.map(\.label))
+        AxisMarks { value in
+          if let label = value.as(String.self), shown.contains(label) {
+            AxisValueLabel(collisionResolution: .disabled) { Text(label).fixedSize() }
+          }
+        }
+      }
+      .chartYAxis(.hidden)
+      .chartXSelection(value: $barDate)
+      .frame(height: 220)
+      .accessibilityIdentifier("cashFlowChart")
+      .onChange(of: barDate) { _, label in
+        guard let row = rows.first(where: { $0.label == label }) else { return }
+        choice = picked == row.start ? .whole : .period(row.start, row.end)
+      }
+    } header: {
+      Text("Income and expenses")
+    }
+    .listRowBackground(Color.surface)
+  }
+
+  private func totals(_ data: CashFlowReport) -> some View {
+    Section {
+      Figures(items: [
+        ("Total income", money.cash(data.totals.income.double)),
+        ("Total expenses", money.cash(data.totals.expenses.double)),
+      ])
+      Figures(items: [
+        ("Total net income", money.cash(data.totals.net.double)),
+        ("Savings rate", data.totals.savingsRate.map { "\($0.formatted())%" } ?? "—"),
+      ])
+    }
+    .listRowBackground(Color.surface)
+  }
+
+  @ViewBuilder private func breakdownSections(_ data: CashFlowReport) -> some View {
+    let bounds = choice.bounds(today: today, interval: interval, from: query.from?.iso, to: query.to?.iso)
+    let unit = interval
+    let when =
+      bounds.map {
+        $0.start == Reports.periodOf(today, interval).start
+          ? " this \(unit)" : " in \(Reports.periodLabel($0.start, interval, long: true))"
+      } ?? ""
+    Section {
+      Picker(
+        "Breakdown period",
+        selection: Binding(
+          get: { bounds?.start ?? "" },
+          set: { start in
+            choice = data.series.first { $0.start.iso == start }.map { .period($0.start.iso, $0.end.iso) } ?? .whole
+          })
+      ) {
+        Text("Whole range").tag("")
+        ForEach(data.series, id: \.start) {
+          Text(Reports.periodLabel($0.start.iso, interval, long: true)).tag($0.start.iso)
+        }
+      }
+    } footer: {
+      Text(ReportDates.rangeLabel(data.breakdown.from?.iso, data.breakdown.to?.iso))
+    }
+    .listRowBackground(Color.surface)
+    bars("Where it went\(when)", data.breakdown.expenses, .expense, open: .spending)
+    bars("Where it came from\(when)", data.breakdown.income, .income, open: .income)
+    Section {
+      let best = data.series.filter { !$0.partial }.max { $0.net.double < $1.net.double }
+      if let best {
+        let name =
+          interval == "month"
+          ? String(Reports.periodTitle(best.start.iso, "month").dropLast(5))
+          : Reports.periodLabel(best.start.iso, interval, long: true)
+        let sentence = Summary(format: money).bestPeriodSentence((unit, name, best.net.double))
+        if !sentence.isEmpty { SentenceView(sentence: sentence, size: 20) }
+      }
+      if data.skippedNonUSD > 0 {
+        Text(
+          "\(data.skippedNonUSD) transaction\(data.skippedNonUSD == 1 ? "" : "s") in another currency \(data.skippedNonUSD == 1 ? "is" : "are") not included."
+        )
+        .font(.caption).foregroundStyle(.mutedText)
+      }
+    }
+    .listRowBackground(Color.clear)
+  }
+
+  private func bars(_ title: String, _ slices: [ReportSlice], _ type: CategoryType, open page: ReportPage) -> some View {
+    let all = expanded.contains(type)
+    let shown = all ? slices : Array(slices.prefix(Self.top))
+    let max = slices.map(\.amount.double).max() ?? 0
+    return Section {
+      if slices.isEmpty {
+        Text(type == .expense ? "No expenses in this period." : "No income in this period.")
+          .font(.caption).foregroundStyle(.mutedText)
+      }
+      ForEach(shown, id: \.category.id) { slice in
+        Button {
+          open(slice.category, type)
+        } label: {
+          HStack(spacing: 12) {
+            EmojiCircle(emoji: slice.category.emoji ?? "•", tint: type == .income ? .sage : .clay)
+            VStack(alignment: .leading, spacing: 6) {
+              Text(slice.category.name).lineLimit(1)
+              ProgressView(value: max > 0 ? Swift.max(0, min(1, slice.amount.double / max)) : 0)
+                .tint(type == .income ? Color.positive : Color.clay)
+                .accessibilityHidden(true)
+            }
+            VStack(alignment: .trailing, spacing: 2) {
+              Text(money.cash(slice.amount.double)).monospacedDigit()
+              Text("\(slice.share.formatted())%").font(.caption2).foregroundStyle(.mutedText)
+            }
+          }
+          .font(.subheadline)
+          .foregroundStyle(.textColor)
+          .accessibilityElement(children: .combine)
+        }
+        .accessibilityIdentifier("slice")
+      }
+      if slices.count > Self.top {
+        Button(all ? "Show fewer" : "Show all \(slices.count)") { expanded.formSymmetricDifference([type]) }
+      }
+      Button("Open \(page.rawValue)") { model.reportPage = page }
+    } header: {
+      Text(title).textCase(nil)
+    }
+    .listRowBackground(Color.surface)
+  }
+
+  // MARK: Spending and income
+
+  @ViewBuilder private var categorySections: some View {
+    let noun = type == .expense ? "spending" : "income"
+    if let data = breakdown, data.type == type {
+      let legend = Reports.legend(data.slices)
+      let bounds = ReportDates.resolveSpec(model.reportScope.date, today)
+      Section {
+        if legend.all.isEmpty {
+          Text(emptyText(noun)).font(.caption).foregroundStyle(.mutedText)
+        } else {
+          donut(data, legend.items)
+          ForEach(allLegend ? legend.all : legend.items) { item in legendRow(data, item) }
+          if legend.all.count > legend.items.count {
+            Button(allLegend ? "Show fewer categories" : "Show all categories") { allLegend.toggle() }
+          }
+        }
+      } header: {
+        HStack {
+          Text(
+            ReportDates.rangeLabel(
+              bounds.from ?? data.summary.firstDate?.iso, bounds.to ?? data.summary.lastDate?.iso))
+          Spacer()
+          csvLink(
+            "\(noun)-by-category.csv", ["Category", "Group", "Amount", "Share (%)"],
+            data.slices.map { [$0.category.name, $0.category.group, "\($0.amount.value)", "\($0.share)"] })
+        }
+        .textCase(nil)
+      }
+      .listRowBackground(Color.surface)
+      ReportTransactions(list: list, filter: reportFilter(model.reportScope.query(today: today), type: type))
+      ReportSummary(type: type, report: data)
+    } else {
+      ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+    }
+  }
+
+  private func color(_ name: String) -> Color {
+    let themes: [ThemeColor] = [
+      .cat1, .cat2, .cat3, .cat4, .cat5, .cat6, .cat7, .cat8, .cat9, .cat10, .cat11, .cat12,
+    ]
+    if let at = Reports.sliceColors.firstIndex(of: name) { return .zen(themes[at]) }
+    return .zen(.muted)
+  }
+
+  private func donut(_ data: CategoryReport, _ items: [LegendItem]) -> some View {
+    Chart(items) { item in
+      SectorMark(angle: .value("Amount", Double(item.amount) ?? 0), innerRadius: .ratio(0.78), angularInset: 1)
+        .foregroundStyle(color(item.color))
+        .accessibilityLabel(item.label)
+        .accessibilityValue("\(money.cash(Double(item.amount))), \(item.share.formatted()) percent")
+    }
+    .chartBackground { _ in
+      VStack {
+        Text(money.cash(data.total.double)).font(.headline).monospacedDigit()
+        Text("Total").font(.caption2).foregroundStyle(.mutedText)
+      }
+    }
+    .frame(height: 220)
+  }
+
+  private func legendRow(_ data: CategoryReport, _ item: LegendItem) -> some View {
+    Button {
+      if let slice = data.slices.first(where: { $0.category.id == item.categoryID }) { open(slice.category, type) }
+    } label: {
+      HStack(spacing: 10) {
+        Circle().fill(color(item.color)).frame(width: 10, height: 10)
+        Text(item.label).lineLimit(1)
+        Spacer()
+        Text("\(money.cash(Double(item.amount))) (\(item.share.formatted())%)")
+          .font(.caption).foregroundStyle(.mutedText)
+      }
+      .font(.subheadline)
+      .foregroundStyle(.textColor)
+      .accessibilityElement(children: .combine)
+    }
+    .disabled(item.categoryID == nil)
+    .accessibilityIdentifier("slice")
+  }
+}

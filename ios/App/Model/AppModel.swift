@@ -25,6 +25,7 @@ final class AppModel {
 
   private enum Key {
     static let server = "moneyrill.server"
+    static let report = "moneyrill.report"
     static let privacy = "moneyrill.private"
     static let appearance = "moneyrill.theme"
     static let home = HomeLayout.key
@@ -54,6 +55,11 @@ final class AppModel {
   var tab = MoneyrillKit.Tab.home {
     didSet {
       input.page = tab
+      // Reports opens on its last page over the default range.
+      if oldValue == .reports && tab != .reports {
+        reportScope = ReportScope()
+        historyTarget = nil
+      }
       // A search belongs to the page it was typed on.
       input.search = ""
     }
@@ -61,6 +67,10 @@ final class AppModel {
   var homeLayout: HomeLayout { didSet { save(homeLayout) } }
   /// Raised after each load, so pages that ask for more (reports, transactions) ask again.
   private(set) var loaded = 0
+  var reportPage = ReportPage.cashFlow { didSet { defaults.set(reportPage.rawValue, forKey: Key.report) } }
+  var reportScope = ReportScope()
+  /// The category or merchant history open over Reports.
+  var historyTarget: HistoryTarget?
   /// What the last change did, shown briefly.
   var notice: String?
 
@@ -83,6 +93,7 @@ final class AppModel {
     isPrivate = defaults.bool(forKey: Key.privacy)
     appearance = Appearance(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
     homeLayout = HomeLayout.parse(defaults.string(forKey: Key.home))
+    reportPage = ReportPage(rawValue: defaults.string(forKey: Key.report) ?? "") ?? .cashFlow
     if let saved = defaults.string(forKey: Key.server), let address = try? ServerAddress(saved) {
       client = APIClient(server: address, store: store)
       phase = .connecting
@@ -96,7 +107,7 @@ final class AppModel {
       let arguments = ProcessInfo.processInfo.arguments
       if arguments.contains("-ui-reset") {
         if let saved = defaults.string(forKey: Key.server) { store.delete(for: saved) }
-        [Key.server, Key.privacy, Key.appearance, Key.home].forEach(defaults.removeObject(forKey:))
+        [Key.server, Key.privacy, Key.appearance, Key.home, Key.report].forEach(defaults.removeObject(forKey:))
       }
       if let server = launchValue("-ui-server") {
         store.delete(for: server)
@@ -192,6 +203,13 @@ final class AppModel {
     notice = done
     AccessibilityNotification.Announcement(done).post()
     return true
+  }
+
+  func openReport(_ page: ReportPage, date: DateSpec) {
+    tab = .reports
+    reportPage = page
+    reportScope = ReportScope(date: date)
+    historyTarget = nil
   }
 
   private func clearData() {

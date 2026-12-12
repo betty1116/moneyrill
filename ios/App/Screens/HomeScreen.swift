@@ -12,6 +12,8 @@ struct HomeScreen: View {
   private static let ranges = ["1W", "1M", "3M", "YTD", "1Y", "ALL"]
 
   @Environment(AppModel.self) private var model
+  @State private var opened: MoneyrillKit.Transaction?
+  @State private var categories: [MoneyrillKit.Category] = []
   @Environment(\.money) private var money
   @State private var data = HomeData()
   @State private var choosingDates = false
@@ -30,6 +32,12 @@ struct HomeScreen: View {
       }
     }
     .background(.page)
+    .sheet(item: $opened) { transaction in
+      TransactionDetailSheet(transaction: transaction, categories: categories, onSaved: { _ in }, onDeleted: { _ in })
+    }
+    .task(id: model.loaded) {
+      if let list = try? await model.client?.categories() { categories = list.categories }
+    }
     .task(id: model.loaded) { await loadMonthAndRecent() }
     .task(id: "\(model.loaded) \(model.homeLayout.compare.rawValue)") { await loadComparison() }
     .sheet(isPresented: $choosingDates) { DateRangeSheet() }
@@ -101,7 +109,7 @@ struct HomeScreen: View {
     case .accounts: AccountsCard(derived: derived)
     case .investments: InvestmentsCard(derived: derived)
     case .categories: CategoriesCard(report: data.month)
-    case .transactions: RecentCard(transactions: data.recent)
+    case .transactions: RecentCard(transactions: data.recent) { opened = $0 }
     case .spending: SpendingCard(comparison: data.comparison)
     }
   }

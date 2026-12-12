@@ -35,7 +35,7 @@ database and the web UI do not change.**
 - [x] 10 Transactions: list, filters, detail
 - [x] 11 Transactions: add, manual edits, splits · **GATE B**
 - [x] 12 Investments
-- [ ] 13 Reports · **GATE C**
+- [x] 13 Reports · **GATE C**
 - [ ] 14 Settings
 - [ ] 15 Polish and docs
 - [ ] 16 Final check on staging · **GATE D**
@@ -359,9 +359,6 @@ show "Saved" before the server answers.
 
 **Done when:** tests cover day totals with and without investment rows, every row label, paging with no duplicates, a stale
 search answer being ignored, and a failed save. UI tests change a category, a date and a note, relaunch, and find them saved.
-
-**Carried forward:** until Reports has its merchant page, **View N transactions** lists that merchant's transactions inside the
-detail sheet (`MerchantTransactions`). Point it at the merchant report when that page is built.
 
 ## Step 11 · Transactions: add, manual edits, splits
 

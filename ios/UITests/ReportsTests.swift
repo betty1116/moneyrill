@@ -1,0 +1,56 @@
+import XCTest
+
+final class ReportsTests: XCTestCase {
+  @MainActor
+  func testHomeToCategoryToTransactionAndTheReportFollowsTheChange() throws {
+    let app = try Demo.open(tab: "Home")
+    let category = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "category ")).firstMatch
+    Demo.reach(category, in: app, tries: 20)
+    category.tap()
+
+    let row = app.buttons.matching(identifier: "transaction").matching(
+      NSPredicate(format: "NOT label CONTAINS %@", "Pending")
+    ).firstMatch
+    Demo.reach(row, in: app)
+    XCTAssertTrue(row.exists)
+    let label = row.label
+    row.tap()
+    let button = app.buttons["category"]
+    Demo.reach(button, in: app)
+    button.tap()
+    let search = app.searchFields["Find a category"]
+    XCTAssertTrue(search.waitForExistence(timeout: 5))
+    search.tap()
+    search.typeText("Gifts")
+    app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Gifts")).firstMatch.tap()
+    XCTAssertTrue(
+      app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "category", "Gifts")).firstMatch
+        .waitForExistence(timeout: 15))
+    app.buttons["Done"].firstMatch.tap()
+    // It belongs to another category now, so this one's list no longer has it.
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+      .waitForNonExistence(timeout: 20))
+  }
+
+  @MainActor
+  func testThePagesAndTheirDateRange() throws {
+    let app = try Demo.open(tab: "Reports")
+    func text(_ value: String) -> XCUIElement {
+      app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", value)).firstMatch
+    }
+    XCTAssertTrue(app.buttons["reportDate"].waitForExistence(timeout: 20))
+    Demo.reach(text("Total income"), in: app)
+    XCTAssertTrue(text("Total income").exists)
+    Demo.reach(app.buttons["Spending"].firstMatch, in: app, down: true)
+    app.buttons["Spending"].firstMatch.tap()
+    let slice = app.buttons.matching(identifier: "slice").firstMatch
+    XCTAssertTrue(slice.waitForExistence(timeout: 20))
+    app.buttons["reportDate"].tap()
+    app.buttons["All time"].firstMatch.tap()
+    app.buttons["Apply"].tap()
+    XCTAssertTrue(app.buttons["reportDate"].waitForExistence(timeout: 10))
+    Demo.reach(slice, in: app)
+    slice.tap()
+    XCTAssertTrue(app.buttons["Quarterly"].waitForExistence(timeout: 20))
+  }
+}

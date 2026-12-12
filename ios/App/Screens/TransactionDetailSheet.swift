@@ -111,7 +111,11 @@ struct TransactionDetailSheet: View {
       }
       if let count {
         NavigationLink("View \(count) transaction\(count == 1 ? "" : "s")") {
-          MerchantTransactions(merchant: merchant)
+          // Money in opens the merchant as income, money out as spending.
+          HistoryScreen(
+            target: HistoryTarget(
+              merchant: merchant, type: t.amount.double < 0 ? .income : .expense, scope: ReportScope(date: .all)),
+            categories: categories)
         }
       }
     }
@@ -283,42 +287,5 @@ struct TransactionDetailSheet: View {
 
   private func fail(_ failure: any Error) {
     if let api = failure as? APIError, api.signedOut { model.handle(api) } else { error = failure.localizedDescription }
-  }
-}
-
-/// Every transaction of one merchant. The Reports step replaces this with the merchant's report.
-private struct MerchantTransactions: View {
-  @Environment(AppModel.self) private var model
-  let merchant: String
-  @State private var paging = TransactionPaging()
-  @State private var error: String?
-
-  var body: some View {
-    List {
-      if let error { Text(error).font(.caption) }
-      ForEach(paging.rows) { TransactionRow(transaction: $0) }
-      if paging.cursor != nil { Button("Load more") { Task { await load(more: true) } } }
-    }
-    .navigationTitle(merchant)
-    .task { await load(more: false) }
-  }
-
-  private func load(more: Bool) async {
-    guard let client = model.client else { return }
-    let ticket = more ? paging.ticket : paging.begin()
-    var filter = TransactionFilter()
-    filter.merchant = merchant
-    if more { filter.cursor = paging.cursor }
-    do {
-      let page = try await client.transactions(filter)
-      if more, let cursor = filter.cursor {
-        paging.more(page, ticket: ticket, after: cursor)
-      } else {
-        paging.first(page, ticket: ticket)
-      }
-      error = nil
-    } catch {
-      self.error = error.localizedDescription
-    }
   }
 }
