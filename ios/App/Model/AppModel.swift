@@ -171,6 +171,12 @@ final class AppModel {
     await load()
   }
 
+  /// Other devices are signed out; this one gets a new session, which the client keeps.
+  func changePassphrase(current: String, new: String) async throws {
+    guard let client else { return }
+    try await client.changePassphrase(current: current, new: new)
+  }
+
   func signOut() async {
     guard let client else { return }
     // Signed out on this device even when the server cannot be told.

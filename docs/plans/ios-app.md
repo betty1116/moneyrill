@@ -36,7 +36,7 @@ database and the web UI do not change.**
 - [x] 11 Transactions: add, manual edits, splits · **GATE B**
 - [x] 12 Investments
 - [x] 13 Reports · **GATE C**
-- [ ] 14 Settings
+- [x] 14 Settings
 - [ ] 15 Polish and docs
 - [ ] 16 Final check on staging · **GATE D**
 

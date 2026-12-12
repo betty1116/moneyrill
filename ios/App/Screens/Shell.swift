@@ -35,23 +35,7 @@ struct Shell: View {
     }
     .tint(.sage)
     .sheet(isPresented: $settings) { SettingsSheet() }
-    .overlay(alignment: .bottom) {
-      if let notice = model.notice {
-        Text(notice)
-          .font(.footnote.weight(.medium))
-          .foregroundStyle(.onInk)
-          .padding(.horizontal, 16)
-          .padding(.vertical, 10)
-          .background(.ink, in: Capsule())
-          .padding(.bottom, 90)
-          .transition(.opacity)
-          .task(id: notice) {
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { model.notice = nil }
-          }
-      }
-    }
-    .animation(.default, value: model.notice)
+    .modifier(NoticeToast(bottom: 90))
   }
 
   /// Home has the wordmark, and its eye beside the net worth; the other pages keep an eye up here.
@@ -81,5 +65,32 @@ struct Shell: View {
       }
       .accessibilityLabel("Settings")
     }
+  }
+}
+
+/// What the last change did, shown briefly at the foot of the screen.
+struct NoticeToast: ViewModifier {
+  @Environment(AppModel.self) private var model
+  var bottom: CGFloat = 16
+
+  func body(content: Content) -> some View {
+    content
+      .overlay(alignment: .bottom) {
+        if let notice = model.notice {
+          Text(notice)
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(.onInk)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.ink, in: Capsule())
+            .padding(.bottom, bottom)
+            .transition(.opacity)
+            .task(id: notice) {
+              try? await Task.sleep(for: .seconds(3))
+              if !Task.isCancelled { model.notice = nil }
+            }
+        }
+      }
+      .animation(.default, value: model.notice)
   }
 }

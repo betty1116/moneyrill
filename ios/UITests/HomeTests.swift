@@ -56,6 +56,7 @@ final class HomeTests: XCTestCase {
   func testHidingAndReorderingCardsIsRemembered() throws {
     let app = try signedIn()
     app.buttons["Settings"].firstMatch.tap()
+    app.buttons["Display"].tap()
     app.buttons["Customize Home"].tap()
     let month = app.switches["This month"].firstMatch
     XCTAssertTrue(month.waitForExistence(timeout: 10))
@@ -65,6 +66,7 @@ final class HomeTests: XCTestCase {
     let first = app.cells.element(boundBy: 0)
     handle.press(forDuration: 0.5, thenDragTo: first)
     app.buttons["Done"].firstMatch.tap()
+    app.navigationBars.buttons.element(boundBy: 0).tap()
     app.buttons["Done"].firstMatch.tap()
 
     app.terminate()
@@ -81,11 +83,13 @@ final class HomeTests: XCTestCase {
   func testTheSpendingTrendOffersEveryComparison() throws {
     let app = try signedIn()
     app.buttons["Settings"].firstMatch.tap()
+    app.buttons["Display"].tap()
     app.buttons["Customize Home"].tap()
     let spending = app.switches["Spending trend"].firstMatch
     for _ in 0..<3 where !spending.exists { app.swipeUp() }
     spending.switches.firstMatch.tap()
     app.buttons["Done"].firstMatch.tap()
+    app.navigationBars.buttons.element(boundBy: 0).tap()
     app.buttons["Done"].firstMatch.tap()
 
     var current = "This month vs. last month"
