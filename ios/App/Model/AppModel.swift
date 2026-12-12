@@ -51,10 +51,18 @@ final class AppModel {
   var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) } }
   var input = DerivedInput() { didSet { recompute() } }
   /// The open tab. Each page keeps its own chart range, so the derived figures follow it.
-  var tab = MoneyrillKit.Tab.home { didSet { input.page = tab } }
+  var tab = MoneyrillKit.Tab.home {
+    didSet {
+      input.page = tab
+      // A search belongs to the page it was typed on.
+      input.search = ""
+    }
+  }
   var homeLayout: HomeLayout { didSet { save(homeLayout) } }
   /// Raised after each load, so pages that ask for more (reports, transactions) ask again.
   private(set) var loaded = 0
+  /// What the last change did, shown briefly.
+  var notice: String?
 
   private let defaults: UserDefaults
   private let store: any SessionStore
@@ -82,17 +90,24 @@ final class AppModel {
   }
 
   #if DEBUG
-    /// For UI tests: `-ui-reset` starts as a fresh install, `-ui-server <address>` chooses the server.
+    /// For UI tests: `-ui-reset` starts as a fresh install, `-ui-server <address>` chooses the server and
+    /// `-ui-dataset connected` shows the accounts that are not sample data.
     private static func applyLaunchArguments(_ defaults: UserDefaults, _ store: any SessionStore) {
       let arguments = ProcessInfo.processInfo.arguments
       if arguments.contains("-ui-reset") {
         if let saved = defaults.string(forKey: Key.server) { store.delete(for: saved) }
         [Key.server, Key.privacy, Key.appearance, Key.home].forEach(defaults.removeObject(forKey:))
       }
-      if let at = arguments.firstIndex(of: "-ui-server"), arguments.indices.contains(at + 1) {
-        store.delete(for: arguments[at + 1])
-        defaults.set(arguments[at + 1], forKey: Key.server)
+      if let server = launchValue("-ui-server") {
+        store.delete(for: server)
+        defaults.set(server, forKey: Key.server)
       }
+    }
+
+    private static func launchValue(_ name: String) -> String? {
+      let arguments = ProcessInfo.processInfo.arguments
+      guard let at = arguments.firstIndex(of: name), arguments.indices.contains(at + 1) else { return nil }
+      return arguments[at + 1]
     }
   #endif
 
@@ -163,6 +178,22 @@ final class AppModel {
     phase = .server
   }
 
+  /// A change on the server, then everything again. False when it was refused; `error` says why.
+  @discardableResult
+  func perform(_ done: String, _ work: (APIClient) async throws -> Void) async -> Bool {
+    guard let client else { return false }
+    do {
+      try await work(client)
+    } catch {
+      handle(error)
+      return false
+    }
+    await load()
+    notice = done
+    AccessibilityNotification.Announcement(done).post()
+    return true
+  }
+
   private func clearData() {
     generation += 1
     overview = nil
@@ -171,6 +202,9 @@ final class AppModel {
     error = nil
     loading = false
     input = DerivedInput()
+    #if DEBUG
+      if let dataset = Self.launchValue("-ui-dataset") { input.dataset = dataset }
+    #endif
     tab = .home
   }
 

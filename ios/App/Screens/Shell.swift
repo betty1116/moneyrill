@@ -18,7 +18,11 @@ struct Shell: View {
         SwiftUI.Tab(item.tab.rawValue, systemImage: item.icon, value: item.tab) {
           NavigationStack {
             Group {
-              if item.tab == .home { HomeScreen() } else { PageScreen(tab: item.tab) }
+              switch item.tab {
+              case .home: HomeScreen()
+              case .accounts: AccountsScreen()
+              default: PageScreen(tab: item.tab)
+              }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar(item.tab) }
@@ -28,6 +32,23 @@ struct Shell: View {
     }
     .tint(.sage)
     .sheet(isPresented: $settings) { SettingsSheet() }
+    .overlay(alignment: .bottom) {
+      if let notice = model.notice {
+        Text(notice)
+          .font(.footnote.weight(.medium))
+          .foregroundStyle(.onInk)
+          .padding(.horizontal, 16)
+          .padding(.vertical, 10)
+          .background(.ink, in: Capsule())
+          .padding(.bottom, 90)
+          .transition(.opacity)
+          .task(id: notice) {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { model.notice = nil }
+          }
+      }
+    }
+    .animation(.default, value: model.notice)
   }
 
   /// Home has the wordmark, and its eye beside the net worth; the other pages keep an eye up here.
@@ -97,13 +118,6 @@ private struct PageScreen: View {
     guard let derived = model.derived else { return [] }
     let summary = Summary(format: model.money)
     switch tab {
-    case .accounts:
-      let style = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-      let synced = derived.base.filter { $0.source != .manual }
-        .compactMap { $0.lastSynced.flatMap { try? Date($0, strategy: style) } }
-      return summary.accountsSentence(
-        count: derived.base.count, problems: derived.base.filter { $0.lastError?.isEmpty == false }.count,
-        syncedHoursAgo: synced.min().map { Date().timeIntervalSince($0) / 3600 })
     case .investments:
       let change: Double? =
         if let returns = derived.returns {

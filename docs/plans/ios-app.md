@@ -31,7 +31,7 @@ database and the web UI do not change.**
 - [x] 6 Theme and shared components
 - [x] 7 Sign-in and app shell · **GATE A**
 - [x] 8 Home
-- [ ] 9 Accounts
+- [x] 9 Accounts
 - [ ] 10 Transactions: list, filters, detail
 - [ ] 11 Transactions: add, manual edits, splits · **GATE B**
 - [ ] 12 Investments
