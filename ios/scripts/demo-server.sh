@@ -1,0 +1,62 @@
+#!/bin/sh
+# A throwaway Moneyrill with made-up data, for developing and testing the iOS app.
+#   ./ios/scripts/demo-server.sh start|stop|reset
+# Runs the app and its own PostgreSQL in Docker, published on 127.0.0.1:3012 only, with a random passphrase kept in
+# ios/.demo/passphrase (never printed). It never touches staging or production: everything is named moneyrill-iosdemo-*.
+set -eu
+cd "$(dirname "$0")/../.."
+PATH="$HOME/.orbstack/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
+
+net=moneyrill-iosdemo-net; db=moneyrill-iosdemo-db; app=moneyrill-iosdemo-app; image=moneyrill-iosdemo
+port=3012; url="http://127.0.0.1:$port"; secret=ios/.demo/passphrase
+
+stop() {
+  docker rm -f -v "$app" "$db" >/dev/null 2>&1 || true
+  docker network rm "$net" >/dev/null 2>&1 || true
+  docker rmi "$image" >/dev/null 2>&1 || true
+  rm -rf ios/.demo
+}
+
+start() {
+  if curl -sf "$url/api/health" >/dev/null 2>&1 && [ -r "$secret" ]; then
+    echo "Demo server already running at http://localhost:$port"
+    return
+  fi
+  stop
+  echo "Building the app image..."
+  docker build -q -t "$image" . >/dev/null
+  echo "Starting a disposable PostgreSQL and the app..."
+  docker network create "$net" >/dev/null
+  docker run -d --name "$db" --network "$net" \
+    -e POSTGRES_USER=moneyrill -e POSTGRES_PASSWORD=demo-only -e POSTGRES_DB=moneyrill postgres:17-alpine >/dev/null
+  ready=0
+  for _ in $(seq 1 30); do
+    if docker exec "$db" psql -U moneyrill -d moneyrill -c 'SELECT 1' >/dev/null 2>&1; then ready=1; break; fi
+    sleep 1
+  done
+  [ "$ready" = 1 ] || { echo "PostgreSQL did not become ready." >&2; exit 1; }
+  docker run -d --name "$app" --network "$net" -p "127.0.0.1:$port:3002" \
+    -e DATABASE_URL="postgres://moneyrill:demo-only@$db:5432/moneyrill" \
+    -e APP_ENV=staging -e PLAID_ENV=sandbox -e MARKET_DATA=off "$image" >/dev/null
+  healthy=0
+  for _ in $(seq 1 60); do
+    if curl -sf "$url/api/health" >/dev/null; then healthy=1; break; fi
+    sleep 1
+  done
+  [ "$healthy" = 1 ] || { echo "The app did not start:" >&2; docker logs --tail 30 "$app" >&2; exit 1; }
+
+  mkdir -p ios/.demo
+  (umask 077; openssl rand -hex 24 | tr -d '\n' > "$secret")
+  # The passphrase travels on standard input, never as an argument.
+  status="$(printf '{"passphrase":"%s"}' "$(cat "$secret")" |
+    curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @- "$url/api/auth/setup")"
+  [ "$status" = 200 ] || { echo "Could not create the passphrase (HTTP $status)." >&2; exit 1; }
+  echo "Demo server ready at http://localhost:$port (passphrase in $secret)"
+}
+
+case "${1:-}" in
+  start) start ;;
+  stop) stop; echo "Demo server removed." ;;
+  reset) stop; start ;;
+  *) echo "Usage: $0 start|stop|reset" >&2; exit 2 ;;
+esac

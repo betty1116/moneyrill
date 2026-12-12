@@ -24,7 +24,7 @@ database and the web UI do not change.**
 ### Progress
 
 - [x] 1 Project scaffold
-- [ ] 2 Demo server and JSON samples
+- [x] 2 Demo server and JSON samples
 - [ ] 3 Models and API client
 - [ ] 4 Calculations, part 1 (with golden values)
 - [ ] 5 Calculations, part 2
@@ -103,7 +103,7 @@ Things that will trip you up:
 ios/
   project.yml              XcodeGen definition (the .xcodeproj is generated, not committed)
   README.md                how to build, run and test
-  scripts/                 demo-server.sh, fonts.py, test.sh
+  scripts/                 demo-server.sh, samples.py, fonts.py, icon.swift, test.sh
   MoneyrillKit/            Swift package with no UI, tested with `swift test`
     Sources/MoneyrillKit/
       Models/              one file per area, mirrors src/types.ts
@@ -183,7 +183,7 @@ the serif; `npm run check` passes; `git status` shows no generated files.
   `ios/.demo/passphrase` (mode 600). It never prints it.
 - `stop` removes everything it created and nothing else.
 
-`ios/scripts/samples.sh` signs in to the demo server and saves one response per endpoint to `TestData/samples/`: auth status,
+`ios/scripts/samples.py` signs in to the demo server and saves one response per endpoint to `TestData/samples/`: auth status,
 health, overview, transactions (one page with a split, a pending row and a brokerage row; one with a cursor), categories,
 rules, both reports, cash flows, sync schedule. Create one rule and one manual transaction first, so those shapes are
 covered. Trim the overview to about 60 days so the file stays small. The seed data is made up, so it is safe to commit.

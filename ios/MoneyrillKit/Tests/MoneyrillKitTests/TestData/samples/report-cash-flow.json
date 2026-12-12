@@ -1,0 +1,263 @@
+{
+ "range": {
+  "from": null,
+  "to": null
+ },
+ "totals": {
+  "income": "173412.98",
+  "expenses": "71444.44",
+  "net": "101968.54",
+  "savings_rate": 58.8
+ },
+ "series": [
+  {
+   "start": "2024-10-01",
+   "end": "2024-12-31",
+   "income": "14521.69",
+   "expenses": "6201.06",
+   "net": "8320.63",
+   "partial": false
+  },
+  {
+   "start": "2025-01-01",
+   "end": "2025-03-31",
+   "income": "20681.61",
+   "expenses": "7756.26",
+   "net": "12925.35",
+   "partial": false
+  },
+  {
+   "start": "2025-04-01",
+   "end": "2025-06-30",
+   "income": "20862.68",
+   "expenses": "8638.01",
+   "net": "12224.67",
+   "partial": false
+  },
+  {
+   "start": "2025-07-01",
+   "end": "2025-09-30",
+   "income": "21042.40",
+   "expenses": "8126.18",
+   "net": "12916.22",
+   "partial": false
+  },
+  {
+   "start": "2025-10-01",
+   "end": "2025-12-31",
+   "income": "21221.57",
+   "expenses": "8802.38",
+   "net": "12419.19",
+   "partial": false
+  },
+  {
+   "start": "2026-01-01",
+   "end": "2026-03-31",
+   "income": "21402.95",
+   "expenses": "8520.94",
+   "net": "12882.01",
+   "partial": false
+  },
+  {
+   "start": "2026-04-01",
+   "end": "2026-06-30",
+   "income": "21657.66",
+   "expenses": "9403.49",
+   "net": "12254.17",
+   "partial": false
+  },
+  {
+   "start": "2026-07-01",
+   "end": "2026-09-30",
+   "income": "19221.40",
+   "expenses": "7888.59",
+   "net": "11332.81",
+   "partial": false
+  },
+  {
+   "start": "2026-10-01",
+   "end": "2026-12-31",
+   "income": "12801.02",
+   "expenses": "6107.53",
+   "net": "6693.49",
+   "partial": true
+  }
+ ],
+ "breakdown": {
+  "from": "2024-11-01",
+  "to": "2026-12-12",
+  "totals": {
+   "income": "173412.98",
+   "expenses": "71444.44",
+   "net": "101968.54",
+   "savings_rate": 58.8
+  },
+  "income": [
+   {
+    "category": {
+     "id": 1,
+     "name": "Paychecks",
+     "emoji": "💵",
+     "group": "Income"
+    },
+    "amount": "155820.00",
+    "share": 89.9
+   },
+   {
+    "category": {
+     "id": 3,
+     "name": "Other Income",
+     "emoji": "💰",
+     "group": "Income"
+    },
+    "amount": "17500.00",
+    "share": 10.1
+   },
+   {
+    "category": {
+     "id": 21,
+     "name": "Uncategorized",
+     "emoji": "❓",
+     "group": "Other"
+    },
+    "amount": "75.00",
+    "share": 0
+   },
+   {
+    "category": {
+     "id": 2,
+     "name": "Interest",
+     "emoji": "🪙",
+     "group": "Income"
+    },
+    "amount": "17.98",
+    "share": 0
+   }
+  ],
+  "expenses": [
+   {
+    "category": {
+     "id": 9,
+     "name": "Rent",
+     "emoji": "🏠",
+     "group": "Housing"
+    },
+    "amount": "44950.00",
+    "share": 62.9
+   },
+   {
+    "category": {
+     "id": 6,
+     "name": "Groceries",
+     "emoji": "🥑",
+     "group": "Food & Dining"
+    },
+    "amount": "10363.87",
+    "share": 14.5
+   },
+   {
+    "category": {
+     "id": 8,
+     "name": "Shopping",
+     "emoji": "🛍️",
+     "group": "Shopping"
+    },
+    "amount": "3738.85",
+    "share": 5.2
+   },
+   {
+    "category": {
+     "id": 7,
+     "name": "Restaurants & Bars",
+     "emoji": "🍽️",
+     "group": "Food & Dining"
+    },
+    "amount": "3700.01",
+    "share": 5.2
+   },
+   {
+    "category": {
+     "id": 14,
+     "name": "Travel",
+     "emoji": "✈️",
+     "group": "Travel & Lifestyle"
+    },
+    "amount": "2560.00",
+    "share": 3.6
+   },
+   {
+    "category": {
+     "id": 11,
+     "name": "Utilities",
+     "emoji": "💡",
+     "group": "Bills & Utilities"
+    },
+    "amount": "2509.53",
+    "share": 3.5
+   },
+   {
+    "category": {
+     "id": 12,
+     "name": "Insurance",
+     "emoji": "☂️",
+     "group": "Bills & Utilities"
+    },
+    "amount": "1175.00",
+    "share": 1.6
+   },
+   {
+    "category": {
+     "id": 17,
+     "name": "Medical",
+     "emoji": "🩺",
+     "group": "Health"
+    },
+    "amount": "1080.00",
+    "share": 1.5
+   },
+   {
+    "category": {
+     "id": 32,
+     "name": "Coffee Shops",
+     "emoji": "☕",
+     "group": "Food & Dining"
+    },
+    "amount": "915.49",
+    "share": 1.3
+   },
+   {
+    "category": {
+     "id": 15,
+     "name": "Entertainment",
+     "emoji": "🎬",
+     "group": "Travel & Lifestyle"
+    },
+    "amount": "324.75",
+    "share": 0.5
+   },
+   {
+    "category": {
+     "id": 28,
+     "name": "Gas & EV Charging",
+     "emoji": "⛽",
+     "group": "Auto & Transport"
+    },
+    "amount": "114.60",
+    "share": 0.2
+   },
+   {
+    "category": {
+     "id": 21,
+     "name": "Uncategorized",
+     "emoji": "❓",
+     "group": "Other"
+    },
+    "amount": "12.34",
+    "share": 0
+   }
+  ]
+ },
+ "first_date": "2024-11-01",
+ "last_date": "2026-12-12",
+ "skipped_non_usd": 0
+}

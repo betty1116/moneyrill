@@ -1,0 +1,133 @@
+{
+ "type": "expense",
+ "total": "71444.44",
+ "slices": [
+  {
+   "category": {
+    "id": 9,
+    "name": "Rent",
+    "emoji": "🏠",
+    "group": "Housing"
+   },
+   "amount": "44950.00",
+   "share": 62.9
+  },
+  {
+   "category": {
+    "id": 6,
+    "name": "Groceries",
+    "emoji": "🥑",
+    "group": "Food & Dining"
+   },
+   "amount": "10363.87",
+   "share": 14.5
+  },
+  {
+   "category": {
+    "id": 8,
+    "name": "Shopping",
+    "emoji": "🛍️",
+    "group": "Shopping"
+   },
+   "amount": "3738.85",
+   "share": 5.2
+  },
+  {
+   "category": {
+    "id": 7,
+    "name": "Restaurants & Bars",
+    "emoji": "🍽️",
+    "group": "Food & Dining"
+   },
+   "amount": "3700.01",
+   "share": 5.2
+  },
+  {
+   "category": {
+    "id": 14,
+    "name": "Travel",
+    "emoji": "✈️",
+    "group": "Travel & Lifestyle"
+   },
+   "amount": "2560.00",
+   "share": 3.6
+  },
+  {
+   "category": {
+    "id": 11,
+    "name": "Utilities",
+    "emoji": "💡",
+    "group": "Bills & Utilities"
+   },
+   "amount": "2509.53",
+   "share": 3.5
+  },
+  {
+   "category": {
+    "id": 12,
+    "name": "Insurance",
+    "emoji": "☂️",
+    "group": "Bills & Utilities"
+   },
+   "amount": "1175.00",
+   "share": 1.6
+  },
+  {
+   "category": {
+    "id": 17,
+    "name": "Medical",
+    "emoji": "🩺",
+    "group": "Health"
+   },
+   "amount": "1080.00",
+   "share": 1.5
+  },
+  {
+   "category": {
+    "id": 32,
+    "name": "Coffee Shops",
+    "emoji": "☕",
+    "group": "Food & Dining"
+   },
+   "amount": "915.49",
+   "share": 1.3
+  },
+  {
+   "category": {
+    "id": 15,
+    "name": "Entertainment",
+    "emoji": "🎬",
+    "group": "Travel & Lifestyle"
+   },
+   "amount": "324.75",
+   "share": 0.5
+  },
+  {
+   "category": {
+    "id": 28,
+    "name": "Gas & EV Charging",
+    "emoji": "⛽",
+    "group": "Auto & Transport"
+   },
+   "amount": "114.60",
+   "share": 0.2
+  },
+  {
+   "category": {
+    "id": 21,
+    "name": "Uncategorized",
+    "emoji": "❓",
+    "group": "Other"
+   },
+   "amount": "12.34",
+   "share": 0
+  }
+ ],
+ "summary": {
+  "count": 544,
+  "largest": "1850.00",
+  "average": "131.33",
+  "first_date": "2024-11-01",
+  "last_date": "2026-12-12"
+ }
+}
