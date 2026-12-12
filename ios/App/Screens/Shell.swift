@@ -22,6 +22,7 @@ struct Shell: View {
               case .home: HomeScreen()
               case .accounts: AccountsScreen()
               case .transactions: TransactionsScreen()
+              case .investments: InvestmentsScreen()
               default: PageScreen(tab: item.tab)
               }
             }
@@ -111,26 +112,6 @@ private struct PageScreen: View {
   }
 
   private var heading: some View {
-    PageHeading(title: Summary.pageTitle(tab, Calendar.current.component(.hour, from: Date())), sentence: sentence)
-  }
-
-  /// Transactions and Reports need their own requests; their sentences come with those pages.
-  private var sentence: Sentence {
-    guard let derived = model.derived else { return [] }
-    let summary = Summary(format: model.money)
-    switch tab {
-    case .investments:
-      let change: Double? =
-        if let returns = derived.returns {
-          returns.ret.map { $0 * 100 }
-        } else {
-          MoneyFormat.pct(derived.portfolio, derived.portfolioStart)
-        }
-      return summary.investmentsSentence(
-        hasAccounts: !derived.investmentAccounts.isEmpty, value: derived.portfolio, change: change,
-        kind: derived.returns == nil ? .value : .return, period: derived.activePeriod)
-    default:
-      return []
-    }
+    PageHeading(title: Summary.pageTitle(tab, Calendar.current.component(.hour, from: Date())), sentence: [])
   }
 }
