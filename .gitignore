@@ -25,3 +25,12 @@ __pycache__/
 # The maintainer's own agent instructions and notes: personal, never committed
 CLAUDE.local.md
 private/
+
+# iOS app: generated files, and anything personal (bundle id, team, demo passphrase)
+ios/*.xcodeproj/
+ios/Generated/
+ios/build/
+ios/.demo/
+ios/Local.xcconfig
+.build/
+.swiftpm/

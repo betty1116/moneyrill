@@ -1,6 +1,6 @@
 # iOS app: the phone web UI, rebuilt with native components
 
-Status: planned. Branch: `feature/ios-app`. Written for a coding agent (Sonnet) to follow step by step, and for a reviewer
+Status: in progress. Branch: `feature/ios-app`. Written for a coding agent (Sonnet) to follow step by step, and for a reviewer
 to check against staging.
 
 **Goal.** A SwiftUI iPhone app with the same pages, figures, wording and Zen look as the web app on a phone, using
@@ -23,7 +23,7 @@ database and the web UI do not change.**
 
 ### Progress
 
-- [ ] 1 Project scaffold
+- [x] 1 Project scaffold
 - [ ] 2 Demo server and JSON samples
 - [ ] 3 Models and API client
 - [ ] 4 Calculations, part 1 (with golden values)

@@ -1,0 +1,7 @@
+// Shared build settings. Put your own bundle id and Apple team in Local.xcconfig (ignored by git), for example:
+//   APP_BUNDLE_ID = com.yourname.moneyrill
+//   DEVELOPMENT_TEAM = XXXXXXXXXX
+APP_BUNDLE_ID = org.example.moneyrill
+// Ad-hoc signing is enough for the Simulator, and the Keychain needs a signed app.
+CODE_SIGN_IDENTITY = -
+#include? "Local.xcconfig"
