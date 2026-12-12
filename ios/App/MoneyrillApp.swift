@@ -4,17 +4,15 @@ import SwiftUI
 struct MoneyrillApp: App {
   var body: some Scene {
     WindowGroup {
-      Wordmark()
+      #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-gallery") {
+          Gallery()
+        } else {
+          Wordmark(size: 44)
+        }
+      #else
+        Wordmark(size: 44)
+      #endif
     }
-  }
-}
-
-/// `money` + italic `rill`, as in the web's top bar.
-struct Wordmark: View {
-  var body: some View {
-    Text(
-      "\(Text("money").font(.custom("InstrumentSerif-Regular", size: 44)))\(Text("rill").font(.custom("InstrumentSerif-Italic", size: 44)))"
-    )
-    .accessibilityLabel("Moneyrill")
   }
 }

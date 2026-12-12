@@ -28,7 +28,7 @@ database and the web UI do not change.**
 - [x] 3 Models and API client
 - [x] 4 Calculations, part 1 (with golden values)
 - [x] 5 Calculations, part 2
-- [ ] 6 Theme and shared components
+- [x] 6 Theme and shared components
 - [ ] 7 Sign-in and app shell · **GATE A**
 - [ ] 8 Home
 - [ ] 9 Accounts

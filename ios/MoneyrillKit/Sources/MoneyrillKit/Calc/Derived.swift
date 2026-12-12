@@ -34,6 +34,11 @@ public struct SeriesPoint: Sendable, Equatable {
   public let date: String
   public let value: Double?
   public let missing: Int
+  public init(date: String, value: Double?, missing: Int) {
+    self.date = date
+    self.value = value
+    self.missing = missing
+  }
 }
 
 public struct Derived: Sendable {
