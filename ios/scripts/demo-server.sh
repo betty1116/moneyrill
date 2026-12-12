@@ -37,7 +37,7 @@ start() {
   [ "$ready" = 1 ] || { echo "PostgreSQL did not become ready." >&2; exit 1; }
   docker run -d --name "$app" --network "$net" -p "127.0.0.1:$port:3002" \
     -e DATABASE_URL="postgres://moneyrill:password@$db:5432/moneyrill" \
-    -e APP_ENV=staging -e PLAID_ENV=sandbox -e MARKET_DATA=off "$image" >/dev/null
+    -e APP_ENV=staging -e PLAID_ENV=sandbox -e MARKET_DATA=off -e PUBLIC_ORIGIN="http://localhost:$port" "$image" >/dev/null
   healthy=0
   for _ in $(seq 1 60); do
     if curl -sf "$url/api/health" >/dev/null; then healthy=1; break; fi
