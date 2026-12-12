@@ -46,6 +46,16 @@ test('startDate maps each period to a window start', () => {
   assert.equal(startDate('2026-10-03', '1W'), '2026-09-26');
 });
 
+test('startDate counts back into January, in every range that can land there', () => {
+  assert.equal(startDate('2026-02-15', '1M'), '2026-01-15');
+  assert.equal(startDate('2026-03-15', '2M'), '2026-01-15');
+  assert.equal(startDate('2026-04-15', '3M'), '2026-01-15');
+  assert.equal(startDate('2026-07-15', '6M'), '2026-01-15');
+  assert.equal(startDate('2027-01-15', '1Y'), '2026-01-15');
+  // and past January into the year before
+  assert.equal(startDate('2026-01-15', '1M'), '2025-12-15');
+});
+
 test('short and custom ranges open on the last snapshot on or before their first day', () => {
   const dates = ['2026-10-03', '2026-09-20', '2026-09-28', '2026-10-05'];
   // no snapshot on Sep 27: 1W opens on Sep 20, the last one before it

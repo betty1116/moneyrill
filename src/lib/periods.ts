@@ -14,10 +14,10 @@ export function startDate(end: string, period: string) {
   if (period === 'ALL') return '1900-01-01';
   if (period === 'YTD') return `${d.getUTCFullYear()}-01-01`;
   if (period === '1W') return addDays(end, -7);
-  d.setUTCMonth(
-    d.getUTCMonth() -
-      ({ '1M': 1, '2M': 2, '3M': 3, '6M': 6, '1Y': 12 } as Record<string, number>)[period] || 1,
-  );
+  // The fallback belongs to the number of months: month 0 (January) is a valid result of the subtraction.
+  const months =
+    ({ '1M': 1, '2M': 2, '3M': 3, '6M': 6, '1Y': 12 } as Record<string, number>)[period] || 1;
+  d.setUTCMonth(d.getUTCMonth() - months);
   return d.toISOString().slice(0, 10);
 }
 
