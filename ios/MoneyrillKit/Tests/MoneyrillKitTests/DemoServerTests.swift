@@ -39,3 +39,20 @@ func demoServerAnswersEveryRead() async throws {
   try await api.signOut()
   #expect(await api.hasSession == false)
 }
+
+/// The plan's speed limit for the whole page model on the full demo data, measured in a release build.
+@Test(.enabled(if: demoPassphrase != nil, "demo server not running"))
+func derivesTheFullOverviewQuickly() async throws {
+  let api = APIClient(server: try ServerAddress("http://localhost:3012"), store: MemorySessionStore())
+  try await api.signIn(passphrase: try #require(demoPassphrase))
+  let overview = try await api.overview()
+  let flows = try await api.cashFlows()
+  var input = DerivedInput()
+  input.homePeriod = "ALL"
+  let clock = ContinuousClock()
+  let time = clock.measure { _ = Derived.compute(overview, flows, input) }
+  print("Derived.compute on \(overview.balances.count) balances and \(overview.holdings.count) holdings: \(time)")
+  #if !DEBUG
+    #expect(time < .milliseconds(100))
+  #endif
+}

@@ -3,14 +3,20 @@ import Foundation
 /// A decimal value the API sends as a string ("12840.00000000"): money, prices, quantities. Never passes through Double.
 public struct Money: Codable, Sendable, Hashable, Comparable {
   public let value: Decimal
+  /// The same amount for percentages and charts: the closest Double to the text, as JavaScript's Number() gives it.
+  public let double: Double
 
-  public init(_ value: Decimal) { self.value = value }
+  public init(_ value: Decimal) {
+    self.value = value
+    double = Double(value.description) ?? .nan
+  }
 
   public init?(_ text: String) {
     guard text.wholeMatch(of: /-?\d+(\.\d+)?([eE]-?\d+)?/) != nil,
       let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX"))
     else { return nil }
     self.value = value
+    double = Double(text) ?? .nan
   }
 
   public init(from decoder: any Decoder) throws {

@@ -27,7 +27,7 @@ database and the web UI do not change.**
 - [x] 2 Demo server and JSON samples
 - [x] 3 Models and API client
 - [x] 4 Calculations, part 1 (with golden values)
-- [ ] 5 Calculations, part 2
+- [x] 5 Calculations, part 2
 - [ ] 6 Theme and shared components
 - [ ] 7 Sign-in and app shell · **GATE A**
 - [ ] 8 Home

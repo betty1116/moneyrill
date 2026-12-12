@@ -11,6 +11,7 @@ import * as layout from '../src/lib/homeLayout.ts';
 import * as periods from '../src/lib/periods.ts';
 import * as dates from '../src/lib/reportDates.ts';
 import * as summary from '../src/lib/summary.ts';
+import { part2 } from './ios-golden-part2.ts';
 
 export const GOLDEN_PATH = fileURLToPath(
   new URL('../ios/MoneyrillKit/Tests/MoneyrillKitTests/TestData/golden.json', import.meta.url),
@@ -534,6 +535,8 @@ record(
     { mode: 'range', from: '2026-02-30', to: '2026-03-01' },
   ].map((v) => [v]),
 );
+
+part2(record, people);
 
 /** The colours of both themes, from the stylesheet itself. */
 function theme() {

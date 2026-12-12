@@ -58,8 +58,21 @@ public enum CalendarMath {
   public static func toIso(_ y: Int, _ m: Int, _ d: Int) -> String { "\(y)-\(pad(m))-\(pad(d))" }
 
   public static func parseIso(_ text: String) -> DateParts? {
-    guard text.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil else { return nil }
-    let numbers = text.split(separator: "-").compactMap { Int($0) }
+    // By hand: a regular expression here costs most of the page model's time.
+    var numbers = [0, 0, 0]
+    var field = 0
+    var index = 0
+    for byte in text.utf8 {
+      if index == 4 || index == 7 {
+        guard byte == UInt8(ascii: "-") else { return nil }
+        field += 1
+      } else {
+        guard index < 10, byte >= UInt8(ascii: "0"), byte <= UInt8(ascii: "9") else { return nil }
+        numbers[field] = numbers[field] * 10 + Int(byte - UInt8(ascii: "0"))
+      }
+      index += 1
+    }
+    guard index == 10 else { return nil }
     let (y, m, d) = (numbers[0], numbers[1], numbers[2])
     guard (1...12).contains(m), d >= 1, d <= daysInMonth(y, m) else { return nil }
     return DateParts(y: y, m: m, d: d)

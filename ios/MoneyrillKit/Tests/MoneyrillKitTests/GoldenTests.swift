@@ -19,7 +19,9 @@ private let golden: Golden = {
   return try! JSONDecoder().decode(Golden.self, from: Data(contentsOf: url))
 }()
 
-extension JSONValue {
+extension JSONValue: Equatable {
+  public static func == (a: JSONValue, b: JSONValue) -> Bool { a.matches(b) }
+
   func read<T: Decodable>(_ type: T.Type = T.self) throws -> T {
     try JSONDecoder().decode(T.self, from: JSONEncoder().encode(self))
   }
@@ -193,6 +195,7 @@ private func answer(_ name: String, _ a: [JSONValue]) throws -> JSONValue {
     return try .of(try first.read(DateSpec.self))
 
   default:
+    if let value = try answerPart2(name, a) { return value }
     Issue.record("no Swift port for \(name)")
     return .null
   }
