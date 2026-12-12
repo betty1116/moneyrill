@@ -4,7 +4,6 @@ import SwiftUI
 /// Five tabs, each with its own navigation.
 struct Shell: View {
   @Environment(AppModel.self) private var model
-  @State private var selection = MoneyrillKit.Tab.home
   @State private var settings = false
 
   private static let tabs: [(tab: MoneyrillKit.Tab, icon: String)] = [
@@ -13,12 +12,16 @@ struct Shell: View {
   ]
 
   var body: some View {
-    TabView(selection: $selection) {
+    @Bindable var model = model
+    return TabView(selection: $model.tab) {
       ForEach(Self.tabs, id: \.tab) { item in
         SwiftUI.Tab(item.tab.rawValue, systemImage: item.icon, value: item.tab) {
           NavigationStack {
-            PageScreen(tab: item.tab)
-              .toolbar { toolbar }
+            Group {
+              if item.tab == .home { HomeScreen() } else { PageScreen(tab: item.tab) }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { toolbar(item.tab) }
           }
         }
       }
@@ -27,20 +30,26 @@ struct Shell: View {
     .sheet(isPresented: $settings) { SettingsSheet() }
   }
 
-  @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+  /// Home has the wordmark, and its eye beside the net worth; the other pages keep an eye up here.
+  @ToolbarContentBuilder private func toolbar(_ tab: MoneyrillKit.Tab) -> some ToolbarContent {
+    if tab == .home {
+      ToolbarItem(placement: .topBarLeading) { Wordmark().fixedSize() }.sharedBackgroundVisibility(.hidden)
+    }
     if model.isStaging {
-      ToolbarItem(placement: .topBarLeading) {
+      ToolbarItem(placement: tab == .home ? .topBarTrailing : .topBarLeading) {
         Badge(text: "STAGING", kind: .warning).accessibilityIdentifier("staging")
       }
       .sharedBackgroundVisibility(.hidden)
     }
     ToolbarItemGroup(placement: .topBarTrailing) {
-      Button {
-        model.isPrivate.toggle()
-      } label: {
-        Image(systemName: model.isPrivate ? "eye.slash" : "eye")
+      if tab != .home {
+        Button {
+          model.isPrivate.toggle()
+        } label: {
+          Image(systemName: model.isPrivate ? "eye.slash" : "eye")
+        }
+        .accessibilityLabel(model.isPrivate ? "Private mode on" : "Private mode")
       }
-      .accessibilityLabel(model.isPrivate ? "Private mode on" : "Private mode")
       Button {
         settings = true
       } label: {
@@ -77,23 +86,10 @@ private struct PageScreen: View {
       }
     }
     .background(.page)
-    .navigationBarTitleDisplayMode(.inline)
   }
 
-  @ViewBuilder private var heading: some View {
-    let hour = Calendar.current.component(.hour, from: Date())
-    let title = Summary.pageTitle(tab, hour)
-    if tab == .home {
-      VStack(spacing: 4) {
-        Wordmark().frame(maxWidth: .infinity, alignment: .leading)
-        Text("\(title) \(Summary().homeSentence().map(\.text).joined())")
-          .font(.subheadline)
-          .foregroundStyle(.mutedText)
-          .multilineTextAlignment(.center)
-      }
-    } else {
-      PageHeading(title: title, sentence: sentence)
-    }
+  private var heading: some View {
+    PageHeading(title: Summary.pageTitle(tab, Calendar.current.component(.hour, from: Date())), sentence: sentence)
   }
 
   /// Transactions and Reports need their own requests; their sentences come with those pages.

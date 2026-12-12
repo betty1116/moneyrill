@@ -29,13 +29,16 @@ final class SignInTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["staging"].exists || app.otherElements["staging"].exists)
 
     // Private mode and the session both survive a relaunch.
-    app.buttons["Private mode"].firstMatch.tap()
-    XCTAssertTrue(app.buttons["Private mode on"].firstMatch.waitForExistence(timeout: 5))
+    let net = app.buttons["netWorth"]
+    XCTAssertTrue(net.waitForExistence(timeout: 20))
+    net.tap()
+    XCTAssertTrue(net.label.contains("Amount hidden"))
     app.terminate()
     app.launchArguments = []
     app.launch()
     XCTAssertTrue(accounts.waitForExistence(timeout: 30), "still signed in")
-    XCTAssertTrue(app.buttons["Private mode on"].firstMatch.exists)
+    XCTAssertTrue(net.waitForExistence(timeout: 20))
+    XCTAssertTrue(net.label.contains("Amount hidden"), "Private mode is remembered")
 
     app.buttons["Settings"].firstMatch.tap()
     let signOut = app.buttons["Sign out"]

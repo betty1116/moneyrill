@@ -67,6 +67,9 @@ struct Figures: View {
   var body: some View {
     ViewThatFits(in: .horizontal) {
       HStack(alignment: .top, spacing: 24) { cells }
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), alignment: .leading)], alignment: .leading, spacing: 10) {
+        cells
+      }
       VStack(alignment: .leading, spacing: 8) { cells }
     }
   }

@@ -27,6 +27,7 @@ final class AppModel {
     static let server = "moneyrill.server"
     static let privacy = "moneyrill.private"
     static let appearance = "moneyrill.theme"
+    static let home = HomeLayout.key
   }
 
   #if DEBUG
@@ -49,6 +50,11 @@ final class AppModel {
   var isPrivate: Bool { didSet { defaults.set(isPrivate, forKey: Key.privacy) } }
   var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) } }
   var input = DerivedInput() { didSet { recompute() } }
+  /// The open tab. Each page keeps its own chart range, so the derived figures follow it.
+  var tab = MoneyrillKit.Tab.home { didSet { input.page = tab } }
+  var homeLayout: HomeLayout { didSet { save(homeLayout) } }
+  /// Raised after each load, so pages that ask for more (reports, transactions) ask again.
+  private(set) var loaded = 0
 
   private let defaults: UserDefaults
   private let store: any SessionStore
@@ -68,6 +74,7 @@ final class AppModel {
     #endif
     isPrivate = defaults.bool(forKey: Key.privacy)
     appearance = Appearance(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
+    homeLayout = HomeLayout.parse(defaults.string(forKey: Key.home))
     if let saved = defaults.string(forKey: Key.server), let address = try? ServerAddress(saved) {
       client = APIClient(server: address, store: store)
       phase = .connecting
@@ -80,7 +87,7 @@ final class AppModel {
       let arguments = ProcessInfo.processInfo.arguments
       if arguments.contains("-ui-reset") {
         if let saved = defaults.string(forKey: Key.server) { store.delete(for: saved) }
-        [Key.server, Key.privacy, Key.appearance].forEach(defaults.removeObject(forKey:))
+        [Key.server, Key.privacy, Key.appearance, Key.home].forEach(defaults.removeObject(forKey:))
       }
       if let at = arguments.firstIndex(of: "-ui-server"), arguments.indices.contains(at + 1) {
         store.delete(for: arguments[at + 1])
@@ -164,6 +171,7 @@ final class AppModel {
     error = nil
     loading = false
     input = DerivedInput()
+    tab = .home
   }
 
   // MARK: Data
@@ -181,6 +189,7 @@ final class AppModel {
       self.overview = overview
       error = nil
       recompute()
+      loaded += 1
       let flows: CashFlows?
       do {
         flows = try await client.cashFlows()
@@ -205,6 +214,11 @@ final class AppModel {
     } else {
       error = failure.localizedDescription
     }
+  }
+
+  private func save(_ layout: HomeLayout) {
+    guard let data = try? JSONEncoder().encode(layout) else { return }
+    defaults.set(String(decoding: data, as: UTF8.self), forKey: Key.home)
   }
 
   private func recompute() {

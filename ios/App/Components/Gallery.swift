@@ -26,40 +26,7 @@
     }
 
     var body: some View {
-      if ProcessInfo.processInfo.arguments.contains("-home") { home } else { parts }
-    }
-
-    /// Home as it is meant to look, with made-up figures. Launch with `-gallery -home`.
-    private var home: some View {
-      NavigationStack {
-        ScrollView {
-          VStack(spacing: 14) {
-            HeroView(
-              greeting: "Good evening. Here's where you stand today.", netWorth: 303_390.40, change: 4812.27, changePercent: 1.61,
-              changeNote: "this month", points: points)
-            ZenCard {
-              CardTitle("This month")
-              SentenceView(
-                sentence: Summary(format: format).monthSentence(income: 8420, expenses: 5710, rate: 32), size: 26)
-              Meter(fraction: 0.32)
-              Figures(items: [("In", format.cashWhole(8420)), ("Out", format.cashWhole(5710)), ("Kept", format.cashWhole(2710))])
-            }
-            .padding(.top, -48)
-          }
-          .padding(16)
-        }
-        .background(.page)
-        .toolbar {
-          ToolbarItem(placement: .topBarLeading) { Wordmark().fixedSize() }.sharedBackgroundVisibility(.hidden)
-          ToolbarItemGroup(placement: .topBarTrailing) {
-            Button("Private mode", systemImage: hidden ? "eye.slash" : "eye") { hidden.toggle() }
-            Button("Appearance", systemImage: dark ? "moon.fill" : "sun.max") { dark.toggle() }
-          }
-        }
-      }
-      .tint(.sage)
-      .environment(\.money, format)
-      .preferredColorScheme(dark ? .dark : .light)
+      parts
     }
 
     private var parts: some View {
