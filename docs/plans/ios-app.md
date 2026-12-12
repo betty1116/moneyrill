@@ -25,7 +25,7 @@ database and the web UI do not change.**
 
 - [x] 1 Project scaffold
 - [x] 2 Demo server and JSON samples
-- [ ] 3 Models and API client
+- [x] 3 Models and API client
 - [ ] 4 Calculations, part 1 (with golden values)
 - [ ] 5 Calculations, part 2
 - [ ] 6 Theme and shared components
