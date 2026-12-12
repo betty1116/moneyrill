@@ -26,7 +26,7 @@ database and the web UI do not change.**
 - [x] 1 Project scaffold
 - [x] 2 Demo server and JSON samples
 - [x] 3 Models and API client
-- [ ] 4 Calculations, part 1 (with golden values)
+- [x] 4 Calculations, part 1 (with golden values)
 - [ ] 5 Calculations, part 2
 - [ ] 6 Theme and shared components
 - [ ] 7 Sign-in and app shell · **GATE A**
@@ -245,10 +245,6 @@ web's own TypeScript functions produce the expected answers and the Swift tests 
 - Formats are always `en_US` and US dollars, whatever the phone's region.
 - The minus sign is `−` (U+2212) in some places and `-` in others. Copy each place exactly.
 - Private mode: in the web it is a global flag. In Swift pass it in (`MoneyFormat(isPrivate:)`) so the views update.
-- **Known web bug, do not copy:** in `src/lib/periods.ts` the expression `getUTCMonth() - n || 1` turns January (month 0)
-  into February, so `1M` in February, `2M` in March, `3M` in April and `6M` in July start too late. `1M` on February 15 covers no days
-  at all. Check whether it has been fixed on `main`; if so, rebase first. If not, stop and ask the owner. Do not fix it on
-  this branch.
 - `setUTCMonth` overflows: one month before March 31 is March 3 in the web. Keep that behaviour; the golden values will show
   it.
 
