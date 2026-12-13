@@ -100,7 +100,7 @@ struct LineAreaChart: View {
     AxisMarks(values: .automatic(desiredCount: 4)) { value in
       AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 5])).foregroundStyle(Color.zen(.chartGrid))
       AxisValueLabel {
-        if !money.isPrivate, let amount = value.as(Double.self) { Text(money.cash(amount, compact: true)) }
+        if !money.isPrivate, let amount = value.as(Double.self) { Text(money.axis(amount)) }
       }
       .foregroundStyle(Color.zen(.chartTick))
     }

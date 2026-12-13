@@ -96,7 +96,7 @@ private struct Stat: View {
     HStack {
       Text(label).foregroundStyle(.mutedText)
       Spacer()
-      Text(value).fontWeight(.medium).monospacedDigit().foregroundStyle(.textColor)
+      Text(value).fontWeight(.medium).wholeAmount().foregroundStyle(.textColor)
     }
     .font(.subheadline)
     .accessibilityElement(children: .combine)
@@ -183,7 +183,7 @@ struct CategoriesCard: View {
               .accessibilityHidden(true)
           }
           VStack(alignment: .trailing, spacing: 2) {
-            Text(money.cash(slice.amount.double)).monospacedDigit()
+            Text(money.cash(slice.amount.double)).wholeAmount()
             Text("\(slice.share.formatted())%").font(.caption2).foregroundStyle(.mutedText)
           }
         }
@@ -234,7 +234,7 @@ struct RecentCard: View {
       // The provider's sign: money out is positive, so money in is shown with a plus.
       let value = t.amount.double
       Text(value < 0 ? "+\(money.cash(-value))" : money.cash(value))
-        .monospacedDigit()
+        .wholeAmount()
         .foregroundStyle(value < 0 ? Color.positive : Color.textColor)
     }
     .font(.subheadline)
@@ -329,7 +329,7 @@ struct SpendingCard: View {
       AxisMarks(values: .automatic(desiredCount: 3)) { value in
         AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 5])).foregroundStyle(Color.zen(.chartGrid))
         AxisValueLabel {
-          if !money.isPrivate, let amount = value.as(Double.self) { Text(money.cash(amount, compact: true)) }
+          if !money.isPrivate, let amount = value.as(Double.self) { Text(money.axis(amount)) }
         }
         .foregroundStyle(Color.zen(.chartTick))
       }

@@ -198,7 +198,7 @@ struct ReportsScreen: View {
         AxisMarks(values: .automatic(desiredCount: 3)) { value in
           AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 5])).foregroundStyle(Color.zen(.chartGrid))
           AxisValueLabel {
-            if !money.isPrivate, let amount = value.as(Double.self) { Text(money.cash(amount, compact: true)) }
+            if !money.isPrivate, let amount = value.as(Double.self) { Text(money.axis(amount)) }
           }
           .foregroundStyle(Color.zen(.chartTick))
         }
@@ -301,7 +301,7 @@ struct ReportsScreen: View {
                 .accessibilityHidden(true)
             }
             VStack(alignment: .trailing, spacing: 2) {
-              Text(money.cash(slice.amount.double)).monospacedDigit()
+              Text(money.cash(slice.amount.double)).wholeAmount()
               Text("\(slice.share.formatted())%").font(.caption2).foregroundStyle(.mutedText)
             }
           }
@@ -391,6 +391,7 @@ struct ReportsScreen: View {
         Text(item.label).lineLimit(1)
         Spacer()
         Text("\(money.cash(Double(item.amount))) (\(item.share.formatted())%)")
+          .wholeAmount()
           .font(.caption).foregroundStyle(.mutedText)
       }
       .font(.subheadline)

@@ -87,13 +87,20 @@ struct InvestmentsScreen: View {
         picker(derived)
       }
       AmountText(value: derived.portfolio).accessibilityIdentifier("portfolio")
-      HStack(alignment: .top, spacing: 20) {
+      let stats = Group {
         stat(
           InvestmentText.returnLabel(period: derived.activePeriod, hasReturn: returns != nil),
           InvestmentText.signedPercent(ret), tone: ret)
         stat("Gain", InvestmentText.signedCash(gain, format: money), tone: money.isPrivate ? nil : gain)
         if let returns { stat("Contributed", money.cash(returns.flow), tone: nil) }
       }
+      // Six and seven figures do not fit three across at full size.
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .top, spacing: 20) { stats }
+        HStack(alignment: .top, spacing: 14) { stats }.font(.subheadline)
+        VStack(alignment: .leading, spacing: 8) { stats }
+      }
+      .font(.body)
       RangePicker(selection: $model.input.investmentPeriod)
       if derived.investmentHistory.count > 1 {
         if let returns {
@@ -113,7 +120,7 @@ struct InvestmentsScreen: View {
     VStack(alignment: .leading, spacing: 2) {
       Text(label).font(.caption).foregroundStyle(.mutedText)
       Text(value)
-        .font(.body.weight(.medium)).monospacedDigit()
+        .fontWeight(.medium).wholeAmount()
         .foregroundStyle(tone.map { $0 < 0 ? Color.negative : Color.positive } ?? Color.textColor)
     }
     .accessibilityElement(children: .combine)
@@ -183,7 +190,7 @@ struct InvestmentsScreen: View {
           Text(part.name).lineLimit(2)
           Spacer()
           Text(MoneyFormat.share(part.value, derived.allocationTotal)).foregroundStyle(.mutedText)
-          Text(money.cash(part.value)).monospacedDigit()
+          Text(money.cash(part.value)).wholeAmount()
         }
         .font(.subheadline)
         .accessibilityElement(children: .combine)
@@ -248,7 +255,7 @@ struct InvestmentsScreen: View {
       }
       Spacer(minLength: 8)
       VStack(alignment: .trailing, spacing: 2) {
-        Text(money.cash(holding.value)).fontWeight(.medium).monospacedDigit()
+        Text(money.cash(holding.value)).fontWeight(.medium).wholeAmount()
         Text(MoneyFormat.percent(holding.change))
           .font(.caption)
           .foregroundStyle((holding.change ?? 0) < 0 ? Color.negative : Color.positive)

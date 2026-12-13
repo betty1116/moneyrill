@@ -60,6 +60,11 @@ struct TrendLabel: View {
   }
 }
 
+extension View {
+  /// An amount in a row: always whole on one line. The name beside it gives way instead.
+  func wholeAmount() -> some View { monospacedDigit().lineLimit(1).fixedSize() }
+}
+
 /// A few small labelled figures in a row.
 struct Figures: View {
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -87,7 +92,7 @@ struct Figures: View {
     ForEach(items, id: \.label) { item in
       VStack(alignment: .leading, spacing: 2) {
         Text(item.label).font(.caption).foregroundStyle(.mutedText)
-        Text(item.value).font(.subheadline.weight(.medium)).monospacedDigit()
+        Text(item.value).font(.subheadline.weight(.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
           .foregroundStyle(item.value.hasPrefix("-") ? Color.negative : Color.textColor)
       }
       .accessibilityElement(children: .combine)

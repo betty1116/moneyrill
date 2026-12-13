@@ -200,7 +200,7 @@ struct AccountScreen: View {
                 .font(.caption).foregroundStyle(.mutedText)
             }
             Spacer(minLength: 8)
-            Text(money.cash(holding.value)).fontWeight(.medium).monospacedDigit()
+            Text(money.cash(holding.value)).fontWeight(.medium).wholeAmount()
           }
           .font(.subheadline)
           .accessibilityElement(children: .combine)

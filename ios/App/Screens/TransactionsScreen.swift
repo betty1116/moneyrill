@@ -51,7 +51,7 @@ struct TransactionsScreen: View {
           HStack {
             Text(Transactions.longDate(day.date))
             Spacer()
-            Text(TransactionText.dayTotal(day.net, format: money))
+            Text(TransactionText.dayTotal(day.net, format: money)).wholeAmount()
               .foregroundStyle(day.net > 0 && !money.isPrivate ? Color.positive : Color.mutedText)
           }
           .textCase(nil)

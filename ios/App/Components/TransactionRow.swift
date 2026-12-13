@@ -58,7 +58,7 @@ struct SignedAmount: View {
 
   var body: some View {
     Text(value < 0 ? "+\(money.cash(-value))" : money.cash(value))
-      .monospacedDigit()
+      .wholeAmount()
       .foregroundStyle(value < 0 ? Color.positive : Color.textColor)
   }
 }

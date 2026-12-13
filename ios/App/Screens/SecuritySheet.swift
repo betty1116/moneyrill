@@ -62,7 +62,7 @@ struct SecuritySheet: View {
       Section("Accounts") {
         ForEach(detail.accounts) { holding in
           LabeledContent {
-            Text(money.cash(holding.value))
+            Text(money.cash(holding.value)).wholeAmount()
           } label: {
             Text(holding.accountName ?? "")
             Text("\(money.shares(holding.quantity)) shares")

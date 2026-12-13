@@ -50,7 +50,7 @@ struct ReportTransactions: View {
         HStack {
           Text(Transactions.longDate(day.date))
           Spacer()
-          Text(TransactionText.dayTotal(day.net, format: money))
+          Text(TransactionText.dayTotal(day.net, format: money)).wholeAmount()
         }
         .font(.caption)
         .foregroundStyle(.mutedText)

@@ -22,6 +22,10 @@ public struct MoneyFormat: Sendable, Equatable {
     return isPrivate ? Self.mask : price(v, compact: compact)
   }
 
+  /// A mark on a chart's scale. Marks are round numbers, so this keeps the decimals they need: two marks close
+  /// together on a large balance never read the same ("$9.95M" and "$10M"). Nothing in private mode.
+  public func axis(_ v: Double) -> String { isPrivate || !v.isFinite ? "" : Self.compactDollars(v, digits: 3) }
+
   /// An exact amount from the API.
   public func cash(_ v: Decimal?) -> String {
     guard let v else { return "—" }
@@ -60,7 +64,7 @@ public struct MoneyFormat: Sendable, Equatable {
   }
 
   /// "$1.3M": Intl's compact notation with at most one decimal.
-  private static func compactDollars(_ v: Double) -> String {
+  private static func compactDollars(_ v: Double, digits: Int = 1) -> String {
     let suffixes = ["", "K", "M", "B", "T"]
     // The number's shortest decimal form, which is what Intl rounds.
     var scaled = Decimal(string: "\(abs(v))", locale: Locale(identifier: "en_US_POSIX")) ?? Decimal(abs(v))
@@ -70,13 +74,13 @@ public struct MoneyFormat: Sendable, Equatable {
       tier += 1
     }
     var rounded = Decimal()
-    NSDecimalRound(&rounded, &scaled, 1, .plain)
+    NSDecimalRound(&rounded, &scaled, digits, .plain)
     if rounded >= 1000 && tier < suffixes.count - 1 {
       rounded /= 1000
       tier += 1
     }
     let formatter = formatter(.decimal)
-    formatter.maximumFractionDigits = 1
+    formatter.maximumFractionDigits = digits
     let sign = v.sign == .minus && v != 0 ? "-" : ""
     return "\(sign)$\(formatter.string(from: rounded as NSDecimalNumber)!)\(suffixes[tier])"
   }

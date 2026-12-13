@@ -185,7 +185,7 @@ struct AccountsScreen: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
-        Text(balanceText(account, money)).fontWeight(.medium).monospacedDigit()
+        Text(balanceText(account, money)).fontWeight(.medium).wholeAmount()
         if let note = AccountText.rowNote(account) {
           // A balance kept by hand is expected to be old.
           Text(note).font(.caption2).foregroundStyle(account.source == .manual ? Color.mutedText : Color.warningText)
