@@ -1,6 +1,7 @@
 #!/bin/sh
 # A throwaway Moneyrill with made-up data, for developing and testing the iOS app.
 #   ./ios/scripts/demo-server.sh start|stop|reset
+#   ./ios/scripts/demo-server.sh large|small   every amount 40 times bigger, and back: for checking that millions fit
 # Runs the app and its own PostgreSQL in Docker, published on 127.0.0.1:3012 only, with a random passphrase kept in
 # ios/.demo/passphrase (never printed). It never touches staging or production: everything is named moneyrill-iosdemo-*.
 set -eu
@@ -54,9 +55,24 @@ start() {
   echo "Demo server ready at http://localhost:$port (passphrase in $secret)"
 }
 
+# Multiplies what is in the disposable database; a marker file keeps it from being done twice.
+scale() {
+  docker exec "$db" psql -q -v ON_ERROR_STOP=1 -U moneyrill -d moneyrill -c "
+    BEGIN;
+    UPDATE balance_observations SET current_balance = current_balance * $1;
+    UPDATE balance_snapshots SET current_balance = current_balance * $1, holdings_adjustment = holdings_adjustment * $1;
+    UPDATE daily_net_worth SET net_worth = net_worth * $1, assets = assets * $1, liabilities = liabilities * $1;
+    UPDATE holding_snapshots SET value = value * $1, cost_basis = cost_basis * $1, quantity = quantity * $1;
+    UPDATE investment_transactions SET quantity = quantity * $1, amount = amount * $1;
+    UPDATE transactions SET amount = amount * $1;
+    COMMIT;"
+}
+
 case "${1:-}" in
   start) start ;;
   stop) stop; echo "Demo server removed." ;;
   reset) stop; start ;;
-  *) echo "Usage: $0 start|stop|reset" >&2; exit 2 ;;
+  large) start; [ -e ios/.demo/large ] || { scale 40; touch ios/.demo/large; }; echo "Demo amounts are large." ;;
+  small) if [ -e ios/.demo/large ]; then scale 0.025; rm ios/.demo/large; fi; echo "Demo amounts are as usual." ;;
+  *) echo "Usage: $0 start|stop|reset|large|small" >&2; exit 2 ;;
 esac

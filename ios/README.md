@@ -16,6 +16,9 @@ cd ios && xcodegen generate && open Moneyrill.xcodeproj
 ./ios/scripts/test.sh --ui           # package tests, build and UI tests
 ```
 
+With the demo server running, `--ui` ends with a second run on amounts 40 times bigger: it reads each page's pixels and
+fails if an amount wraps or is cut off. `demo-server.sh large` and `small` switch the amounts by hand.
+
 On first launch the app asks for the server address. `http://` is accepted only for `localhost`; a phone needs the
 `https://` Tailscale address (see [Operations](../docs/development/OPERATIONS.md)). A Debug build refuses a production
 server; use a Release build for that. Signing settings go in `ios/Local.xcconfig`, which is not committed.

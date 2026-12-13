@@ -18,6 +18,15 @@ if [ "${1:-}" = "--ui" ]; then
     export TEST_RUNNER_DEMO_PASSPHRASE
   fi
 fi
-xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -destination "platform=iOS Simulator,name=$device" \
-  -derivedDataPath build -collect-test-diagnostics never -quiet "$action"
+run() {
+  xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -destination "platform=iOS Simulator,name=$device" \
+    -derivedDataPath build -collect-test-diagnostics never -quiet "$@"
+}
+run "$action"
+if [ "$action" = test ] && [ -r .demo/passphrase ]; then
+  # Again with balances in the millions, which must fit on every page.
+  trap './scripts/demo-server.sh small' EXIT
+  ./scripts/demo-server.sh large
+  TEST_RUNNER_DEMO_LARGE=1 run -only-testing:MoneyrillUITests/LargeAmountsTests test
+fi
 echo "iOS: passed."
