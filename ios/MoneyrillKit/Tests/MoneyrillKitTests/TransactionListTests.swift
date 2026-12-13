@@ -37,12 +37,12 @@ private func page(_ rows: [MoneyrillKit.Transaction], next: String? = nil) throw
 }
 
 @Test func rowLabels() throws {
-  #expect(TransactionText.detail(try row("a")) == "No category · Everyday (…0000)")
+  #expect(TransactionText.detail(try row("a")) == "No category · Everyday")
   let auto = try row("a", source: "auto", category: "Groceries")
-  #expect(TransactionText.detail(auto, showsAccount: false) == "Groceries auto")
+  #expect(TransactionText.detail(auto, showsAccount: false) == "Groceries")
   #expect(TransactionText.automaticCategory(auto) == "Auto (Groceries)")
   let rule = try row("a", source: "rule", category: "Groceries")
-  #expect(TransactionText.detail(rule, showsAccount: false) == "Groceries rule")
+  #expect(TransactionText.detail(rule, showsAccount: false) == "Groceries")
   #expect(TransactionText.automaticCategory(try row("a", source: "user", category: "Groceries")) == "Auto")
   #expect(TransactionText.automaticCategory(try row("a", activity: "investment")) == "Not counted")
   let shares = try row("a", amount: "0", activity: "investment", quantity: "2.5")

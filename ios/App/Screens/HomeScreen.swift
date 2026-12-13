@@ -9,8 +9,6 @@ private struct HomeData {
 }
 
 struct HomeScreen: View {
-  private static let ranges = ["1M", "3M", "YTD", "1Y", "ALL"]
-
   @Environment(AppModel.self) private var model
   @State private var opened: MoneyrillKit.Transaction?
   @State private var categories: [MoneyrillKit.Category] = []
@@ -68,6 +66,7 @@ struct HomeScreen: View {
   }
 
   private func hero(_ derived: Derived) -> some View {
+    @Bindable var model = model
     let hour = Calendar.current.component(.hour, from: Date())
     return HeroView(
       greeting: "\(Summary.greeting(hour)) \(Summary().homeSentence().map(\.text).joined())",
@@ -75,18 +74,8 @@ struct HomeScreen: View {
       changeNote: Summary.changePhrase(derived.activePeriod, derived.span), points: derived.chart,
       togglePrivate: { model.isPrivate.toggle() }
     ) {
-      rangeControls
+      RangePicker(selection: $model.input.homePeriod)
     }
-  }
-
-  private var rangeControls: some View {
-    @Bindable var model = model
-    return RangePicker(label: "Chart range", options: Self.ranges, selection: $model.input.homePeriod)
-      // A segmented control cannot wrap: larger text here pushes the whole page sideways.
-      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-      // Compact and centred, narrower than the change pill above it.
-      .controlSize(.small)
-      .frame(maxWidth: 220)
   }
 
   @ViewBuilder private func card(_ widget: WidgetID, _ derived: Derived) -> some View {

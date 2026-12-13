@@ -150,9 +150,10 @@ public struct NotesDraft: Equatable, Sendable {
 }
 
 public enum TransactionText {
-  /// The line under the merchant.
+  /// The line under the merchant, short enough for one line. The row's page has the card's digits and how the
+  /// category was chosen.
   public static func detail(_ t: Transaction, showsAccount: Bool = true) -> String {
-    var what: String
+    let what: String
     if !t.splits.isEmpty {
       what = "Split · \(t.splits.count) parts"
     } else if t.activity == .investment && t.category == nil {
@@ -160,10 +161,7 @@ public enum TransactionText {
     } else {
       what = t.category?.name ?? "No category"
     }
-    if t.splits.isEmpty && t.categorySource == .auto { what += " auto" }
-    if t.splits.isEmpty && t.categorySource == .rule { what += " rule" }
-    guard showsAccount else { return what }
-    return what + " · " + t.accountName + (t.accountMask.map { " (…\($0))" } ?? "")
+    return showsAccount ? "\(what) · \(t.accountName)" : what
   }
 
   public static func emoji(_ t: Transaction) -> String {

@@ -21,8 +21,7 @@ struct TransactionsScreen: View {
     List {
       Section {
         PageHeading(title: "Transactions", sentence: sentence)
-          .listRowBackground(Color.clear)
-          .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+        SearchField(prompt: "Search transactions", text: $store.filters.q)
         Button {
           filtering = true
         } label: {
@@ -32,8 +31,7 @@ struct TransactionsScreen: View {
         }
         .buttonStyle(.bordered)
         .accessibilityIdentifier("filters")
-        .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets())
+        .clearRow()
       }
       if let error = store.error {
         ErrorBanner(message: error) { Task { await store.load(model, debounce: false) } }
@@ -67,12 +65,15 @@ struct TransactionsScreen: View {
           .listRowBackground(Color.surface)
       }
     }
-    .scrollContentBackground(.hidden)
-    .background(.page)
+    .pageList()
+    .scrollDismissesKeyboard(.immediately)
     .navigationTitle("Transactions")
-    .toolbar { ToolbarItem(placement: .principal) { Text("") } }
-    .searchable(text: $store.filters.q, prompt: "Search transactions")
-    .autocorrectionDisabled()
+    .toolbar {
+      ToolbarItem(placement: .principal) { Text("") }
+      ToolbarItem(placement: .topBarTrailing) {
+        Button("Add transaction", systemImage: "plus") { adding = true }
+      }
+    }
     .refreshable {
       await model.load()
       await store.load(model, debounce: false)
@@ -87,17 +88,6 @@ struct TransactionsScreen: View {
     // Investment accounts are off again on the next visit.
     .onChange(of: model.tab) { _, tab in
       if tab != .transactions { store.filters.showInvestments(false, accounts: model.derived?.base ?? []) }
-    }
-    .overlay(alignment: .bottomTrailing) {
-      Button {
-        adding = true
-      } label: {
-        Image(systemName: "plus").font(.title2).frame(width: 36, height: 36)
-      }
-      .buttonStyle(.glassProminent)
-      .buttonBorderShape(.circle)
-      .padding(20)
-      .accessibilityLabel("Add transaction")
     }
     .sheet(isPresented: $adding) {
       AddTransactionSheet(categories: store.categories) { added in

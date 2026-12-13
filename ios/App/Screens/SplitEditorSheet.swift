@@ -65,6 +65,7 @@ struct SplitEditorSheet: View {
           Text("This amount is not a whole number of cents and cannot be split.")
         }
       }
+      .sheetPage()
       .navigationTitle("Split")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

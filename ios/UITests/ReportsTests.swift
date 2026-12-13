@@ -53,4 +53,17 @@ final class ReportsTests: XCTestCase {
     slice.tap()
     XCTAssertTrue(app.buttons["Quarterly"].waitForExistence(timeout: 20))
   }
+
+  @MainActor
+  func testTheChartsMenus() throws {
+    let app = try Demo.open(tab: "Reports")
+    let interval = app.buttons["interval"]
+    XCTAssertTrue(interval.waitForExistence(timeout: 20))
+    interval.tap()
+    app.buttons["Quarterly"].tap()
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "interval", "Quarterly"))
+      .firstMatch.waitForExistence(timeout: 10))
+    app.buttons["More"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["Export CSV"].waitForExistence(timeout: 5))
+  }
 }

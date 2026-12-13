@@ -58,6 +58,7 @@ struct HoldingsEditor: View {
         }
         Button("Add holding", systemImage: "plus") { lines.append(Line()) }
       }
+      .sheetPage()
       .navigationTitle("Holdings")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

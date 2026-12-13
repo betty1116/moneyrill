@@ -44,8 +44,6 @@ struct ReportsScreen: View {
     List {
       Section {
         PageHeading(title: "Reports", sentence: sentence)
-          .listRowBackground(Color.clear)
-          .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
         VStack(spacing: 12) {
           Picker("Reports", selection: $model.reportPage) {
             ForEach(ReportPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -54,8 +52,7 @@ struct ReportsScreen: View {
           ReportControls(scope: $model.reportScope, categories: categories)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets())
+        .clearRow()
       }
       if let error {
         ErrorBanner(message: error) { Task { await load() } }
@@ -64,8 +61,7 @@ struct ReportsScreen: View {
       }
       if model.reportPage == .cashFlow { cashFlowSections } else { categorySections }
     }
-    .scrollContentBackground(.hidden)
-    .background(.page)
+    .pageList()
     .reportList(
       list,
       model.reportPage == .cashFlow ? nil : reportFilter(model.reportScope.query(today: today), type: type),
@@ -156,10 +152,18 @@ struct ReportsScreen: View {
     let picked = choice.bounds(today: today, interval: interval, from: query.from?.iso, to: query.to?.iso)?.start
     return Section {
       HStack {
-        Picker("Interval", selection: $interval) {
-          ForEach(Self.intervals, id: \.0) { Text($0.1).tag($0.0) }
+        // A picker's own button is inset from the card's edge; a menu's label is not.
+        Menu {
+          Picker("Interval", selection: $interval) {
+            ForEach(Self.intervals, id: \.0) { Text($0.1).tag($0.0) }
+          }
+        } label: {
+          HStack(spacing: 4) {
+            Text(Self.intervals.first { $0.0 == interval }?.1 ?? "")
+            Image(systemName: "chevron.up.chevron.down").font(.caption)
+          }
         }
-        .labelsHidden()
+        .accessibilityIdentifier("interval")
         Spacer()
         csvLink(
           "cash-flow.csv", ["Period start", "Period end", "Income", "Expenses", "Net"],
@@ -168,6 +172,7 @@ struct ReportsScreen: View {
           })
       }
       .buttonStyle(.borderless)
+      .listRowSeparator(.hidden)
       Chart {
         ForEach(rows, id: \.start) { row in
           ForEach([("Income", row.income), ("Expenses", abs(row.expenses))], id: \.0) { kind, value in
@@ -189,7 +194,15 @@ struct ReportsScreen: View {
           }
         }
       }
-      .chartYAxis(.hidden)
+      .chartYAxis {
+        AxisMarks(values: .automatic(desiredCount: 3)) { value in
+          AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 5])).foregroundStyle(Color.zen(.chartGrid))
+          AxisValueLabel {
+            if !money.isPrivate, let amount = value.as(Double.self) { Text(money.cash(amount, compact: true)) }
+          }
+          .foregroundStyle(Color.zen(.chartTick))
+        }
+      }
       .chartXSelection(value: $barDate)
       .frame(height: 220)
       .dynamicTypeSize(...DynamicTypeSize.xxLarge)

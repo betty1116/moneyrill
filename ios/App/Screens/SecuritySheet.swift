@@ -4,8 +4,6 @@ import SwiftUI
 
 /// One security: its price over the range, and which accounts hold it.
 struct SecuritySheet: View {
-  private static let ranges = ["1M", "3M", "6M", "YTD", "1Y", "ALL"]
-
   @Environment(AppModel.self) private var model
   @Environment(\.money) private var money
   @Environment(\.dismiss) private var dismiss
@@ -43,7 +41,7 @@ struct SecuritySheet: View {
           Text(period == "ALL" ? "All time" : period == "YTD" ? "Year to date" : "Past \(period)")
             .font(.caption).foregroundStyle(.mutedText)
         }
-        RangePicker(label: "Chart range", options: Self.ranges, selection: $model.input.investmentPeriod)
+        RangePicker(selection: $model.input.investmentPeriod)
         if points.count > 1 {
           Chart(points, id: \.date) {
             LineMark(x: .value("Date", $0.date), y: .value("Price change", $0.change))
@@ -72,6 +70,7 @@ struct SecuritySheet: View {
         }
       }
     }
+    .sheetPage()
     .navigationTitle(detail.name)
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

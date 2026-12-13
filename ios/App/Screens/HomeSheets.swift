@@ -23,6 +23,7 @@ struct CustomizeHomeSheet: View {
         }
       }
       .environment(\.editMode, .constant(.active))
+      .sheetPage()
       .navigationTitle("Customize Home")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { Button("Done") { dismiss() } }

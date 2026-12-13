@@ -87,7 +87,8 @@ struct Figures: View {
     ForEach(items, id: \.label) { item in
       VStack(alignment: .leading, spacing: 2) {
         Text(item.label).font(.caption).foregroundStyle(.mutedText)
-        Text(item.value).font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(.textColor)
+        Text(item.value).font(.subheadline.weight(.medium)).monospacedDigit()
+          .foregroundStyle(item.value.hasPrefix("-") ? Color.negative : Color.textColor)
       }
       .accessibilityElement(children: .combine)
     }

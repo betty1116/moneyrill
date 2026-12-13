@@ -20,10 +20,10 @@ struct TransactionRow: View {
             if t.source == .manual { Badge(text: "Manual") }
           }
           Text(TransactionText.detail(t, showsAccount: showsAccount))
-            .font(.caption).foregroundStyle(.mutedText).lineLimit(2)
+            .font(.caption).foregroundStyle(.mutedText).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
           if !t.splits.isEmpty && !t.splitBalanced { Badge(text: "Amount changed", kind: .warning) }
         }
-        if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+        .frame(maxWidth: .infinity, alignment: .leading)
         if let shares = TransactionText.shares(t, isPrivate: money.isPrivate) {
           Text(shares).foregroundStyle(.mutedText)
         } else {

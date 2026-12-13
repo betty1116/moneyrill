@@ -3,8 +3,6 @@ import SwiftUI
 
 /// One account: balance and history, its transactions or holdings, and where the data comes from.
 struct AccountScreen: View {
-  private static let ranges = ["1M", "2M", "3M", "6M", "YTD", "1Y", "ALL"]
-
   @Environment(AppModel.self) private var model
   @Environment(\.money) private var money
   let id: String
@@ -127,7 +125,7 @@ struct AccountScreen: View {
         )
         .font(.caption).foregroundStyle(.mutedText)
       }
-      RangePicker(label: "Chart range", options: Self.ranges, selection: $model.input.period)
+      RangePicker(selection: $model.input.period)
       if points.count > 1 {
         LineAreaChart(points: points)
       } else {

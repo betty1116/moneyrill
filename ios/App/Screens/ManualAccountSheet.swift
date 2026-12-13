@@ -37,6 +37,7 @@ struct ManualAccountSheet: View {
           Text("For cards and loans, enter a positive amount for money owed.")
         }
       }
+      .sheetPage()
       .navigationTitle("Add an account")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

@@ -6,6 +6,8 @@ public struct SentencePart: Codable, Sendable, Hashable {
   public enum Style: String, Codable, Sendable { case money, figure, warn }
   public let text: String
   public var style: Style?
+  /// A highlighted fall ("down 0.34%"), shown in the colour of a loss. The web highlights both the same way.
+  public var isFall: Bool { style == .figure && text.hasPrefix("down ") }
 }
 public typealias Sentence = [SentencePart]
 

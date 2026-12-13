@@ -55,6 +55,7 @@ struct TransactionDetailSheet: View {
           }
         }
       }
+      .sheetPage()
       .navigationTitle(Transactions.merchantOf(t))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

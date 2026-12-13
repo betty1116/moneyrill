@@ -72,6 +72,21 @@ public enum AccountText {
     return a.balanceDate.map { "As of \(MoneyFormat.dateLabel($0.iso))" } ?? "Balance unavailable"
   }
 
+  /// What the list says under a balance: nothing while it is recent, so an old one stands out.
+  public static func rowNote(_ a: Account, now: Date = Date()) -> String? {
+    let status = rowStatus(a, now: now)
+    guard let date = a.balanceDate, status.hasPrefix("As of ") else { return status }
+    let age = CalendarMath.dayNumber(CalendarMath.todayIso(now: now)) - CalendarMath.dayNumber(date.iso)
+    return age > 3 ? status : nil
+  }
+
+  /// The line under an account's name. The digits appear only to tell apart two accounts of the same name and bank.
+  public static func rowDetail(_ a: Account, among all: [Account]) -> String {
+    let twins = all.filter { $0.name == a.name && $0.institution == a.institution }.count > 1
+    let digits = twins ? a.mask.map { "…\($0) · " } ?? "" : ""
+    return "\(digits)\(a.institution.isEmpty ? source(a) : a.institution)\(a.included ? "" : " · Excluded")"
+  }
+
   /// The account page's connection status.
   public static func connectionStatus(_ a: Account) -> String {
     switch error(a) {

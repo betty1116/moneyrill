@@ -46,26 +46,22 @@ struct Badge: View {
   }
 }
 
-/// The chart range and the like: the system's segmented control.
+/// The chart range: the same five on every page, compact and centred.
 struct RangePicker: View {
-  let label: String
-  let options: [String]
+  static let options = ["1M", "3M", "YTD", "1Y", "ALL"]
   @Binding var selection: String
-  var title: (String) -> String = { $0 == "ALL" ? "All" : $0 }
 
   var body: some View {
-    Picker(label, selection: $selection) {
-      ForEach(options, id: \.self) { option in
-        // "Custom" does not fit beside six ranges.
-        if option == "CUSTOM" {
-          Image(systemName: "calendar").accessibilityLabel("Custom dates").tag(option)
-        } else {
-          Text(title(option)).tag(option)
-        }
-      }
+    Picker("Chart range", selection: $selection) {
+      ForEach(Self.options, id: \.self) { Text($0 == "ALL" ? "All" : $0).tag($0) }
     }
     .pickerStyle(.segmented)
     .labelsHidden()
+    // A segmented control cannot wrap: larger text here pushes the whole page sideways.
+    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    .controlSize(.small)
+    .frame(maxWidth: 220)
+    .frame(maxWidth: .infinity)
   }
 }
 
@@ -73,10 +69,11 @@ struct RangePicker: View {
 struct Meter: View {
   let fraction: Double
   var debtTrack = false
+  var tint = Color.sage
 
   var body: some View {
     ProgressView(value: max(0, min(1, fraction)))
-      .tint(.sage)
+      .tint(tint)
       .background(debtTrack ? Color.clay.opacity(0.28) : Color.clear, in: Capsule())
       .accessibilityHidden(true)
   }

@@ -35,6 +35,7 @@ struct AddTransactionSheet: View {
           fields
         }
       }
+      .sheetPage()
       .navigationTitle("Add transaction")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

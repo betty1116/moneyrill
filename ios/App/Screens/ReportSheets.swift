@@ -58,6 +58,7 @@ struct ReportDateSheet: View {
           Text(ReportDates.rangeLabel(bounds.from, bounds.to)).foregroundStyle(.mutedText)
         }
       }
+      .sheetPage()
       .navigationTitle("Date range")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -132,6 +133,7 @@ struct ReportFilterSheet: View {
         }
       }
       .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search…")
+      .sheetPage()
       .navigationTitle(
         "\(picked.count + pickedAccounts.count) filter\(picked.count + pickedAccounts.count == 1 ? "" : "s")")
       .navigationBarTitleDisplayMode(.inline)

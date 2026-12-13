@@ -42,6 +42,7 @@ struct CategoryPicker: View {
       }
     }
     .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a category")
+    .sheetPage()
     .navigationTitle("Category")
     .navigationBarTitleDisplayMode(.inline)
   }

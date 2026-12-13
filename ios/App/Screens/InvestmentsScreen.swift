@@ -2,7 +2,6 @@ import MoneyrillKit
 import SwiftUI
 
 struct InvestmentsScreen: View {
-  private static let ranges = ["1M", "3M", "6M", "YTD", "1Y", "ALL"]
   private static let groupings = [("asset", "Asset class"), ("account", "Account"), ("security", "Security")]
   private static let sorts = [
     ("symbol", "Security"), ("quantity", "Shares"), ("price", "Price"), ("value", "Value"), ("change", "Change"),
@@ -37,9 +36,8 @@ struct InvestmentsScreen: View {
     List {
       Section {
         PageHeading(title: "Investments", sentence: sentence(derived))
-          .listRowBackground(Color.clear)
-          .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
       }
+      .listSectionSpacing(16)
       if let error = model.error {
         ErrorBanner(message: error) { Task { await model.load() } }
           .listRowBackground(Color.clear)
@@ -53,7 +51,7 @@ struct InvestmentsScreen: View {
         holdings(derived)
       }
     }
-    .scrollContentBackground(.hidden)
+    .pageList()
     .refreshable { await model.load() }
   }
 
@@ -96,7 +94,7 @@ struct InvestmentsScreen: View {
         stat("Gain", InvestmentText.signedCash(gain, format: money), tone: money.isPrivate ? nil : gain)
         if let returns { stat("Contributed", money.cash(returns.flow), tone: nil) }
       }
-      RangePicker(label: "Chart range", options: Self.ranges, selection: $model.input.investmentPeriod)
+      RangePicker(selection: $model.input.investmentPeriod)
       if derived.investmentHistory.count > 1 {
         if let returns {
           Text(InvestmentText.countedFrom(returns, format: money))
@@ -137,7 +135,7 @@ struct InvestmentsScreen: View {
       if count > 0 { Button("Clear", systemImage: "xmark") { model.input.selected = [] } }
     } label: {
       Label(
-        count > 0 ? "\(count) account\(count == 1 ? "" : "s")" : "All investment accounts",
+        count > 0 ? "\(count) account\(count == 1 ? "" : "s")" : "All accounts",
         systemImage: "slider.horizontal.3")
         .font(.caption)
     }

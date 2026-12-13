@@ -53,7 +53,9 @@ struct MonthCard: View {
           sentence: Summary(format: money).monthSentence(
             income: totals.income.double, expenses: totals.expenses.double, rate: totals.savingsRate),
           size: 26)
-        Meter(fraction: (totals.savingsRate ?? 0) / 100)
+        // Nothing kept: the whole bar is spending.
+        let overspent = totals.expenses.double > totals.income.double
+        Meter(fraction: overspent ? 1 : (totals.savingsRate ?? 0) / 100, tint: overspent ? .clay : .sage)
         Figures(items: [
           ("In", money.cash(totals.income.double)), ("Out", money.cash(totals.expenses.double)),
           ("Kept", money.cash(totals.net.double)),

@@ -90,4 +90,20 @@ final class TransactionsTests: XCTestCase {
     tab.tap()
   }
 
+
+  @MainActor
+  func testSearchUnderTheHeadingNarrowsTheList() throws {
+    let app = try Demo.open(tab: "Transactions")
+    let rows = app.buttons.matching(identifier: "transaction")
+    XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 20))
+    XCTAssertTrue(app.navigationBars.buttons["Add transaction"].exists, "adding is in the bar, over nothing")
+    app.textFields["search"].tap()
+    app.textFields["search"].typeText("Roast")
+    let others = rows.matching(NSPredicate(format: "NOT label CONTAINS %@", "Roast"))
+    let gone = expectation(for: NSPredicate(format: "count == 0"), evaluatedWith: others)
+    wait(for: [gone], timeout: 15)
+    XCTAssertTrue(rows.firstMatch.exists)
+    app.buttons["Clear search"].tap()
+    XCTAssertTrue(others.firstMatch.waitForExistence(timeout: 15))
+  }
 }

@@ -138,8 +138,12 @@ func periodAxis(_ labels: [String]) -> [String] {
   return labels.enumerated().filter { $0.offset % step == 0 }.map(\.element)
 }
 
+/// The "…" menu of a chart card.
 func csvLink(_ name: String, _ header: [String], _ rows: [[String?]]) -> some View {
-  ShareLink(item: CSVFile(name: name) { Reports.toCsv(header, rows) }, preview: SharePreview(name)) {
-    Label("CSV", systemImage: "square.and.arrow.up")
+  Menu("More", systemImage: "ellipsis") {
+    ShareLink(item: CSVFile(name: name) { Reports.toCsv(header, rows) }, preview: SharePreview(name)) {
+      Label("Export CSV", systemImage: "square.and.arrow.up")
+    }
   }
+  .labelStyle(.iconOnly)
 }

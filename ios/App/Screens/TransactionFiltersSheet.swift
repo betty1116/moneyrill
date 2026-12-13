@@ -27,6 +27,7 @@ struct TransactionFiltersSheet: View {
           }
         }
       }
+      .sheetPage()
       .navigationTitle("Filters")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

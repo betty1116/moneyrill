@@ -110,4 +110,16 @@ final class AccountsTests: XCTestCase {
     let (_, response) = try await session.data(for: request)
     XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200, path)
   }
+
+  @MainActor
+  func testSearchFindsAnAccount() throws {
+    let app = try Demo.open(tab: "Accounts")
+    let rows = app.descendants(matching: .any).matching(identifier: "account")
+    XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 20))
+    app.textFields["search"].tap()
+    app.textFields["search"].typeText("Roth")
+    let others = rows.matching(NSPredicate(format: "NOT label CONTAINS %@", "Roth"))
+    wait(for: [expectation(for: NSPredicate(format: "count == 0"), evaluatedWith: others)], timeout: 10)
+    XCTAssertTrue(rows.firstMatch.exists)
+  }
 }
