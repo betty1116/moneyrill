@@ -50,6 +50,8 @@ public struct TransactionFilters: Equatable, Sendable {
 public struct TransactionPaging: Sendable {
   public private(set) var rows: [Transaction] = []
   public private(set) var cursor: String?
+  /// How many match: "18", or "100+" while there are more to load (the server does not count them).
+  public var count: String { rows.count.formatted() + (cursor == nil ? "" : "+") }
   public private(set) var ticket = 0
 
   public init() {}

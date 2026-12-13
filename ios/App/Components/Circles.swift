@@ -5,12 +5,13 @@ import SwiftUI
 struct EmojiCircle: View {
   let emoji: String
   var tint: ThemeColor = .sage
+  var large = false
   @ScaledMetric private var size: CGFloat = 38
 
   var body: some View {
     Text(emoji)
-      .font(.body)
-      .frame(width: size, height: size)
+      .font(large ? .system(size: size * 0.8) : .body)
+      .frame(width: size * (large ? 1.7 : 1), height: size * (large ? 1.7 : 1))
       .background(Color.zen(tint).opacity(0.16), in: Circle())
       .accessibilityHidden(true)
   }

@@ -90,7 +90,6 @@ final class TransactionsTests: XCTestCase {
     tab.tap()
   }
 
-
   @MainActor
   func testSearchUnderTheHeadingNarrowsTheList() throws {
     let app = try Demo.open(tab: "Transactions")
@@ -105,5 +104,31 @@ final class TransactionsTests: XCTestCase {
     XCTAssertTrue(rows.firstMatch.exists)
     app.buttons["Clear search"].tap()
     XCTAssertTrue(others.firstMatch.waitForExistence(timeout: 15))
+  }
+
+  @MainActor
+  func testFilterChipsNarrowTheListAndResetClearsThem() throws {
+    let app = try Demo.open(tab: "Transactions")
+    let rows = app.buttons.matching(identifier: "transaction")
+    XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 20))
+    app.buttons["filters"].tap()
+    app.buttons["Everyday card"].firstMatch.tap()
+    app.buttons["This month"].tap()
+    XCTAssertTrue(app.buttons["Everyday card"].firstMatch.isSelected)
+    XCTAssertFalse(app.buttons["All accounts"].isSelected)
+    // The button says how many are waiting.
+    let show = app.buttons["showTransactions"]
+    wait(
+      for: [expectation(for: NSPredicate(format: "label MATCHES %@", "Show [1-9][0-9]* transactions?"), evaluatedWith: show)],
+      timeout: 15)
+    show.tap()
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Filters (2)")).firstMatch
+      .waitForExistence(timeout: 10))
+    XCTAssertEqual(rows.matching(NSPredicate(format: "label CONTAINS %@", "Travel rewards")).count, 0)
+
+    app.buttons["filters"].tap()
+    app.buttons["Reset"].tap()
+    XCTAssertTrue(app.buttons["All accounts"].isSelected)
+    XCTAssertTrue(app.buttons["All time"].isSelected)
   }
 }

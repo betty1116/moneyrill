@@ -12,7 +12,7 @@ struct AddTransactionSheet: View {
   @Environment(\.dismiss) private var dismiss
   let categories: [MoneyrillKit.Category]
   let onAdded: (MoneyrillKit.Transaction) -> Void
-  @State private var direction = Direction.moneyIn
+  @State private var direction = Direction.moneyOut
   @State private var account = ""
   @State private var date = Date()
   @State private var amount = ""
@@ -21,6 +21,7 @@ struct AddTransactionSheet: View {
   @State private var notes = ""
   @State private var busy = false
   @State private var newAccount = false
+  @FocusState private var typing: Bool
 
   private var ready: Bool {
     !account.isEmpty && ManualEntry.validAmount(amount) && !name.trimmingCharacters(in: .whitespaces).isEmpty
@@ -36,6 +37,9 @@ struct AddTransactionSheet: View {
         }
       }
       .sheetPage()
+      .listSectionSpacing(16)
+      .contentMargins(.top, 0, for: .scrollContent)
+      .scrollDismissesKeyboard(.immediately)
       .navigationTitle("Add transaction")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -52,40 +56,88 @@ struct AddTransactionSheet: View {
 
   @ViewBuilder private var fields: some View {
     if let error = model.error { ErrorSection(message: error) }
-    Picker("Money in or out", selection: $direction) {
-      Text("Money in").tag(Direction.moneyIn)
-      Text("Money out").tag(Direction.moneyOut)
-    }
-    .pickerStyle(.segmented)
     Section {
-      Picker("Account", selection: $account) {
-        Text("Choose an account").tag("")
+      VStack(spacing: 14) {
+        amountField
+        Picker("Money in or out", selection: $direction) {
+          Text("Money out").tag(Direction.moneyOut)
+          Text("Money in").tag(Direction.moneyIn)
+        }
+        .pickerStyle(.segmented)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .frame(maxWidth: 220)
+        if !amount.isEmpty && !ManualEntry.validAmount(amount) {
+          Text("Enter a positive amount with at most two decimals, like 12500 or 40.50.")
+            .font(.footnote).foregroundStyle(.negative).multilineTextAlignment(.center)
+        }
+      }
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 8)
+      .clearRow()
+    }
+    Section {
+      Picker(selection: $account) {
+        Text("Choose").tag("")
         ForEach(model.derived?.base ?? []) { Text(accountLabel($0)).tag($0.id) }
+      } label: {
+        Label("Account", systemImage: "creditcard")
       }
       .pickerStyle(.navigationLink)
       .accessibilityIdentifier("newAccountPicker")
-      Button("Not listed? Add a manual account for your 401(k) or equity awards") { newAccount = true }
-        .font(.footnote)
-    }
-    Section {
-      DatePicker(
-        "Date", selection: $date, in: ...dateOf(CalendarMath.addDays(CalendarMath.todayIso(), 365)),
-        displayedComponents: .date)
-      TextField("Amount", text: $amount).keyboardType(.decimalPad).accessibilityIdentifier("newAmount")
-      TextField("Description, for example RSU vest", text: $name).accessibilityIdentifier("newName")
-      Picker("Category", selection: $category) {
+      labelled("Description", "text.alignleft") {
+        TextField("RSU vest", text: $name).accessibilityLabel("Description").accessibilityIdentifier("newName")
+      }
+      Picker(selection: $category) {
         Text("Uncategorized").tag(Int?.none)
         ForEach(Transactions.groupCategories(categories), id: \.group) { group in
           Section(group.group) {
             ForEach(group.categories) { Text("\($0.emoji ?? "") \($0.name)").tag(Int?.some($0.id)) }
           }
         }
+      } label: {
+        Label("Category", systemImage: "tag")
       }
-      TextField("Notes (optional)", text: $notes, axis: .vertical).lineLimit(2...6)
+      DatePicker(
+        selection: $date, in: ...dateOf(CalendarMath.addDays(CalendarMath.todayIso(), 365)),
+        displayedComponents: .date
+      ) {
+        Label("Date", systemImage: "calendar")
+      }
+      labelled("Notes", "note.text") {
+        TextField("Optional", text: $notes, axis: .vertical).lineLimit(1...6).accessibilityLabel("Notes")
+      }
     } footer: {
-      if !amount.isEmpty && !ManualEntry.validAmount(amount) {
-        Text("Enter a positive amount with at most two decimals, like 12500 or 40.50.").foregroundStyle(.negative)
-      }
+      Button("Not listed? Add a manual account for your 401(k) or equity awards") { newAccount = true }
+        .font(.footnote)
+    }
+    .listRowBackground(Color.surface)
+  }
+
+  /// The amount as a big figure with its dollar sign. A field's text does not shrink to fit, so the size is one at
+  /// which the longest amount the server takes still does.
+  private var amountField: some View {
+    HStack(spacing: 0) {
+      Text("$").foregroundStyle(amount.isEmpty ? Color.mutedText.opacity(0.6) : .textColor).accessibilityHidden(true)
+      TextField("0.00", text: $amount)
+        .keyboardType(.decimalPad)
+        .focused($typing)
+        .fixedSize()
+        .foregroundStyle(.textColor)
+        .accessibilityLabel("Amount")
+        .accessibilityIdentifier("newAmount")
+    }
+    .font(.serif(54, relativeTo: .largeTitle))
+    .dynamicTypeSize(...DynamicTypeSize.large)
+    .frame(maxWidth: .infinity)
+    .contentShape(Rectangle())
+    .onTapGesture { typing = true }
+  }
+
+  private func labelled(_ title: String, _ icon: String, @ViewBuilder field: () -> some View) -> some View {
+    LabeledContent {
+      field().multilineTextAlignment(.trailing)
+    } label: {
+      Label(title, systemImage: icon)
     }
   }
 

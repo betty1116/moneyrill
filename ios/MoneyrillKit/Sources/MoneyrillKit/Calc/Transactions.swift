@@ -56,6 +56,19 @@ public enum Transactions {
 
   public static func longDate(_ iso: String) -> String { CalendarMath.dayLabel(iso) }
 
+  /// A day above its transactions: "Today", "Yesterday", "Thu, Dec 10", or "Dec 10, 2025" in another year.
+  public static func dayHeading(_ iso: String, today: String = CalendarMath.todayIso()) -> String {
+    if iso == today { return "Today" }
+    if iso == CalendarMath.addDays(today, -1) { return "Yesterday" }
+    return iso.prefix(4) == today.prefix(4) ? weekdayDate(iso) : MoneyFormat.dateLabelYear(iso)
+  }
+
+  /// "Thu, Dec 10"
+  public static func weekdayDate(_ iso: String) -> String {
+    let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    return "\(names[CalendarMath.weekday(CalendarMath.dayNumber(iso))]), \(MoneyFormat.dateLabel(iso))"
+  }
+
   /// "Buy · 10 VOO @ $500.00", "Dividend", "Shares in".
   public static func investmentLabel(
     type: String, subtype: String?, quantity: String, price: String?, symbol: String?

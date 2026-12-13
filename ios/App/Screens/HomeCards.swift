@@ -147,7 +147,8 @@ struct InvestmentsCard: View {
   }
 }
 
-private let categoryColors: [ThemeColor] = [.cat1, .cat2, .cat3, .cat4, .cat5]
+/// Biggest first, on Home and in the reports' breakdown.
+let categoryColors: [ThemeColor] = [.cat1, .cat2, .cat3, .cat4, .cat5, .cat6, .cat7, .cat8]
 
 struct CategoriesCard: View {
   @Environment(AppModel.self) private var model

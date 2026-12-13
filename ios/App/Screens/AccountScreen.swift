@@ -144,7 +144,7 @@ struct AccountScreen: View {
           Text("No transactions for this account yet.").font(.caption).foregroundStyle(.mutedText)
         }
         ForEach(Transactions.groupByDate(transactions)) { day in
-          Text(Transactions.longDate(day.date)).font(.caption).foregroundStyle(.mutedText)
+          Text(Transactions.dayHeading(day.date)).font(.caption).foregroundStyle(.mutedText)
           ForEach(day.rows) { row in
             Button {
               open = row

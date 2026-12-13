@@ -234,31 +234,9 @@ struct ReportsScreen: View {
   @ViewBuilder private func breakdownSections(_ data: CashFlowReport) -> some View {
     let bounds = choice.bounds(today: today, interval: interval, from: query.from?.iso, to: query.to?.iso)
     let unit = interval
-    let when =
-      bounds.map {
-        $0.start == Reports.periodOf(today, interval).start
-          ? " this \(unit)" : " in \(Reports.periodLabel($0.start, interval, long: true))"
-      } ?? ""
-    Section {
-      Picker(
-        "Breakdown period",
-        selection: Binding(
-          get: { bounds?.start ?? "" },
-          set: { start in
-            choice = data.series.first { $0.start.iso == start }.map { .period($0.start.iso, $0.end.iso) } ?? .whole
-          })
-      ) {
-        Text("Whole range").tag("")
-        ForEach(data.series, id: \.start) {
-          Text(Reports.periodLabel($0.start.iso, interval, long: true)).tag($0.start.iso)
-        }
-      }
-    } footer: {
-      Text(ReportDates.rangeLabel(data.breakdown.from?.iso, data.breakdown.to?.iso))
-    }
-    .listRowBackground(Color.surface)
-    bars("Where it went\(when)", data.breakdown.expenses, .expense, open: .spending)
-    bars("Where it came from\(when)", data.breakdown.income, .income, open: .income)
+    let picker = breakdownMenu(data, bounds?.start)
+    bars("Where it went", picker, data.breakdown.expenses, .expense, open: .spending)
+    bars("Where it came from", picker, data.breakdown.income, .income, open: .income)
     Section {
       let best = data.series.filter { !$0.partial }.max { $0.net.double < $1.net.double }
       if let best {
@@ -279,7 +257,44 @@ struct ReportsScreen: View {
     .listRowBackground(Color.clear)
   }
 
-  private func bars(_ title: String, _ slices: [ReportSlice], _ type: CategoryType, open page: ReportPage) -> some View {
+  /// The period the breakdown is about, and the way to change it.
+  private func breakdownMenu(_ data: CashFlowReport, _ start: String?) -> some View {
+    let current = start == Reports.periodOf(today, interval).start
+    let name =
+      start.map {
+        // "December so far": the year goes without saying for the period we are in.
+        current && interval == "month"
+          ? "\(Reports.periodTitle($0, interval).dropLast(5)) so far"
+          : Reports.periodLabel($0, interval, long: true) + (current ? " so far" : "")
+      } ?? "Whole range"
+    return Menu {
+      Picker(
+        "Breakdown period",
+        selection: Binding(
+          get: { start ?? "" },
+          set: { start in
+            choice = data.series.first { $0.start.iso == start }.map { .period($0.start.iso, $0.end.iso) } ?? .whole
+          })
+      ) {
+        Text("Whole range").tag("")
+        ForEach(data.series, id: \.start) {
+          Text(Reports.periodLabel($0.start.iso, interval, long: true)).tag($0.start.iso)
+        }
+      }
+    } label: {
+      HStack(spacing: 4) {
+        Text(name)
+        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+      }
+      .font(.subheadline.weight(.medium))
+    }
+    .accessibilityLabel("Breakdown period")
+    .accessibilityValue("\(name), \(ReportDates.rangeLabel(data.breakdown.from?.iso, data.breakdown.to?.iso))")
+  }
+
+  private func bars(
+    _ title: String, _ period: some View, _ slices: [ReportSlice], _ type: CategoryType, open page: ReportPage
+  ) -> some View {
     let all = expanded.contains(type)
     let shown = all ? slices : Array(slices.prefix(Self.top))
     let max = slices.map(\.amount.double).max() ?? 0
@@ -288,16 +303,17 @@ struct ReportsScreen: View {
         Text(type == .expense ? "No expenses in this period." : "No income in this period.")
           .font(.caption).foregroundStyle(.mutedText)
       }
-      ForEach(shown, id: \.category.id) { slice in
+      ForEach(Array(shown.enumerated()), id: \.element.category.id) { index, slice in
+        let tint = categoryColors[index % categoryColors.count]
         Button {
           open(slice.category, type)
         } label: {
           HStack(spacing: 12) {
-            EmojiCircle(emoji: slice.category.emoji ?? "•", tint: type == .income ? .sage : .clay)
+            EmojiCircle(emoji: slice.category.emoji ?? "•", tint: tint)
             VStack(alignment: .leading, spacing: 6) {
               Text(slice.category.name).lineLimit(1)
               ProgressView(value: max > 0 ? Swift.max(0, min(1, slice.amount.double / max)) : 0)
-                .tint(type == .income ? Color.positive : Color.clay)
+                .tint(.zen(tint))
                 .accessibilityHidden(true)
             }
             VStack(alignment: .trailing, spacing: 2) {
@@ -311,12 +327,23 @@ struct ReportsScreen: View {
         }
         .accessibilityIdentifier("slice")
       }
-      if slices.count > Self.top {
-        Button(all ? "Show fewer" : "Show all \(slices.count)") { expanded.formSymmetricDifference([type]) }
+      HStack {
+        if slices.count > Self.top {
+          Button(all ? "Show fewer" : "Show all \(slices.count)") { expanded.formSymmetricDifference([type]) }
+        }
+        Spacer()
+        Button("\(page.rawValue) →") { model.reportPage = page }.accessibilityLabel("Open \(page.rawValue)")
       }
-      Button("Open \(page.rawValue)") { model.reportPage = page }
+      .font(.subheadline)
+      .buttonStyle(.borderless)
     } header: {
-      Text(title).textCase(nil)
+      SideBySide {
+        Text(title).font(.serif(26, relativeTo: .title2)).foregroundStyle(.textColor)
+          .accessibilityAddTraits(.isHeader)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        period
+      }
+      .textCase(nil)
     }
     .listRowBackground(Color.surface)
   }

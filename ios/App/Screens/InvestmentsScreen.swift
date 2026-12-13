@@ -10,6 +10,7 @@ struct InvestmentsScreen: View {
 
   @Environment(AppModel.self) private var model
   @Environment(\.money) private var money
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     Group {
@@ -208,7 +209,7 @@ struct InvestmentsScreen: View {
         Button {
           if holding.assetClass != Holdings.unreported { model.input.openSecurity = holding.securityKey }
         } label: {
-          row(holding)
+          row(holding, of: portfolio)
         }
         .accessibilityIdentifier("holding")
       }
@@ -229,8 +230,10 @@ struct InvestmentsScreen: View {
             }
           }
         } label: {
-          Label("Sort", systemImage: "arrow.up.arrow.down")
+          Label(Self.sorts.first { $0.0 == sort.key }?.1 ?? "Sort", systemImage: "arrow.up.arrow.down")
         }
+        .accessibilityLabel("Sort by")
+        .accessibilityValue(Self.sorts.first { $0.0 == sort.key }?.1 ?? "")
         ShareLink(
           item: CSVFile(name: "holdings.csv") { InvestmentText.holdingsCSV(positions, portfolio: portfolio) },
           preview: SharePreview("Holdings")
@@ -243,22 +246,30 @@ struct InvestmentsScreen: View {
     .listRowBackground(Color.surface)
   }
 
-  private func row(_ holding: HoldingRow) -> some View {
-    HStack {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(holding.symbol.flatMap { $0.isEmpty ? nil : $0 } ?? "—").fontWeight(.medium)
-        Text(holding.name).font(.caption).foregroundStyle(.mutedText).lineLimit(2)
+  /// The share count is on the security's own page; the bar is this holding's part of the portfolio.
+  private func row(_ holding: HoldingRow, of portfolio: Double?) -> some View {
+    let symbol = holding.symbol.flatMap { $0.isEmpty ? nil : $0 }
+    let share = MoneyFormat.share(holding.value ?? 0, portfolio ?? 0)
+    return SideBySide {
+      VStack(alignment: .leading, spacing: 7) {
+        Text("\(Text(symbol ?? holding.name).fontWeight(.semibold)) \(Text(symbol == nil ? "" : holding.name).font(.footnote).foregroundStyle(.mutedText))")
+          .lineLimit(1)
         if let account = holding.accountName {
           Text(account).font(.caption2).foregroundStyle(.mutedText)
         }
-        Text("\(money.shares(holding.quantity)) shares").font(.caption).foregroundStyle(.mutedText)
+        Meter(fraction: (portfolio ?? 0) > 0 ? (holding.value ?? 0) / portfolio! : 0)
       }
-      Spacer(minLength: 8)
-      VStack(alignment: .trailing, spacing: 2) {
+      .frame(maxWidth: .infinity, alignment: .leading)
+      VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
         Text(money.cash(holding.value)).fontWeight(.medium).wholeAmount()
-        Text(MoneyFormat.percent(holding.change))
-          .font(.caption)
-          .foregroundStyle((holding.change ?? 0) < 0 ? Color.negative : Color.positive)
+        // Cash has no price to change.
+        if let change = holding.change, change != 0 {
+          Text(MoneyFormat.percent(change))
+            .font(.caption)
+            .foregroundStyle(change < 0 ? Color.negative : Color.positive)
+        } else {
+          Text("\(share) of total").font(.caption).foregroundStyle(.mutedText)
+        }
       }
     }
     .font(.subheadline)

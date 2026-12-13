@@ -37,28 +37,36 @@ struct TransactionDetailSheet: View {
       Form {
         head
         if let error { ErrorSection(message: error) }
-        facts
-        if t.pending {
-          Section { Text("This transaction is pending, so it can't be edited until it posts.").font(.footnote) }
-        }
-        if t.source == .manual && !t.pending { ManualFields(transaction: t) { await save($0) } }
-        editable
-        notesSection
-        if t.source == .manual {
-          Section {
-            Button("Delete transaction", role: .destructive) { deleting = true }
-              .confirmationDialog(
-                "Delete \"\(t.name)\"? This cannot be undone.", isPresented: $deleting, titleVisibility: .visible
-              ) {
-                Button("Delete", role: .destructive) { Task { await delete() } }
-              }
+        Group {
+          if t.activity == .investment { activity }
+          if t.pending {
+            Section { Text("This transaction is pending, so it can't be edited until it posts.").font(.footnote) }
+          }
+          editable
+          if t.source == .manual && !t.pending { ManualFields(transaction: t) { await save($0) } }
+          notesSection
+          more
+          if t.source == .manual {
+            Section {
+              Button("Delete transaction", role: .destructive) { deleting = true }
+                .confirmationDialog(
+                  "Delete \"\(t.name)\"? This cannot be undone.", isPresented: $deleting, titleVisibility: .visible
+                ) {
+                  Button("Delete", role: .destructive) { Task { await delete() } }
+                }
+            }
           }
         }
+        .listRowBackground(Color.surface)
       }
       .sheetPage()
+      .listSectionSpacing(16)
+      .contentMargins(.top, 0, for: .scrollContent)
       .navigationTitle(Transactions.merchantOf(t))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
+        // The name is in the heading below.
+        ToolbarItem(placement: .principal) { Text("") }
         ToolbarItem(placement: .confirmationAction) {
           Button("Done") {
             Task {
@@ -99,33 +107,30 @@ struct TransactionDetailSheet: View {
     }
   }
 
+  /// What it was, how much, when and where from.
   private var head: some View {
     let t = transaction
-    let merchant = Transactions.merchantOf(t)
     return Section {
-      VStack(alignment: .leading, spacing: 8) {
-        SignedAmount(value: t.amount.double).font(.bigNumber)
-        Text(
-          "\(t.accountName)\(t.accountMask.map { " (…\($0))" } ?? "") · \(t.institution)\(t.pending ? " · Pending" : "")"
-        )
-        .font(.caption).foregroundStyle(.mutedText)
+      VStack(spacing: 6) {
+        EmojiCircle(emoji: t.category?.emoji ?? "•", large: true).padding(.bottom, 4)
+        Text(Transactions.merchantOf(t)).font(.headline).multilineTextAlignment(.center)
+          .accessibilityAddTraits(.isHeader)
+        SignedAmount(value: t.amount.double).font(.serif(54, relativeTo: .largeTitle))
+        Text("\(Transactions.weekdayDate(t.date.iso)) · \(t.accountName)\(t.accountMask.map { " (…\($0))" } ?? "")")
+          .font(.footnote).foregroundStyle(.mutedText).multilineTextAlignment(.center)
+        if t.pending { Badge(text: "Pending", kind: .warning) }
       }
-      if let count {
-        NavigationLink("View \(count) transaction\(count == 1 ? "" : "s")") {
-          // Money in opens the merchant as income, money out as spending.
-          HistoryScreen(
-            target: HistoryTarget(
-              merchant: merchant, type: t.amount.double < 0 ? .income : .expense, scope: ReportScope(date: .all)),
-            categories: categories)
-        }
-      }
+      .frame(maxWidth: .infinity)
+      .padding(.bottom, 8)
+      .accessibilityElement(children: .combine)
+      .clearRow()
     }
   }
 
-  private var facts: some View {
+  @ViewBuilder private var activity: some View {
     let t = transaction
-    return Section {
-      if t.activity == .investment, let i = t.investment {
+    if let i = t.investment {
+      Section {
         LabeledContent("Activity", value: Transactions.activityLabel(t))
         if let security = i.security {
           LabeledContent(
@@ -137,16 +142,39 @@ struct TransactionDetailSheet: View {
         if let price = i.price, price.value != 0 { LabeledContent("Price", value: money.cash(price.double)) }
         if let fees = i.fees, fees.value != 0 { LabeledContent("Fees", value: money.cash(fees.double)) }
       }
+    }
+  }
+
+  /// Where it came from, and the others like it.
+  private var more: some View {
+    let t = transaction
+    let merchant = Transactions.merchantOf(t)
+    return Section {
+      if let count {
+        NavigationLink {
+          // Money in opens the merchant as income, money out as spending.
+          HistoryScreen(
+            target: HistoryTarget(
+              merchant: merchant, type: t.amount.double < 0 ? .income : .expense, scope: ReportScope(date: .all)),
+            categories: categories)
+        } label: {
+          LabeledContent("\(merchant) history", value: count.formatted())
+        }
+        .accessibilityIdentifier("history")
+      }
+      LabeledContent("Institution", value: t.institution)
       if t.source == .manual {
         LabeledContent("Source", value: "Added by you")
       } else {
-        LabeledContent("Original statement") {
-          HStack {
-            Text(t.name)
-            Button("Copy original statement", systemImage: "doc.on.doc") { UIPasteboard.general.string = t.name }
-              .labelStyle(.iconOnly)
-              .buttonStyle(.borderless)
+        HStack {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Original statement")
+            Text(t.name).font(.footnote).foregroundStyle(.mutedText)
           }
+          Spacer()
+          Button("Copy original statement", systemImage: "doc.on.doc") { UIPasteboard.general.string = t.name }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
         }
       }
     }
@@ -155,6 +183,21 @@ struct TransactionDetailSheet: View {
   @ViewBuilder private var editable: some View {
     let t = transaction
     Section {
+      if TransactionText.canEditCategory(t) {
+        Button {
+          picking = true
+        } label: {
+          LabeledContent("Category") {
+            Text(
+              t.categorySource == .user
+                ? "\(t.category?.emoji ?? "") \(t.category?.name ?? "")" : TransactionText.automaticCategory(t))
+          }
+        }
+        .foregroundStyle(.textColor)
+        .accessibilityIdentifier("category")
+      } else if t.splits.isEmpty {
+        LabeledContent("Category", value: t.category.map { "\($0.emoji ?? "") \($0.name)" } ?? "—")
+      }
       if TransactionText.canEditDate(t) {
         DatePicker(
           "Date",
@@ -177,28 +220,19 @@ struct TransactionDetailSheet: View {
           Task { await save(change) }
         }
       }
-      if TransactionText.canEditCategory(t) {
+      if !t.pending && t.splits.isEmpty && t.activity != .investment && t.amount.value != 0 && !money.isPrivate {
         Button {
-          picking = true
+          splitting = true
         } label: {
-          LabeledContent("Category") {
-            Text(
-              t.categorySource == .user
-                ? "\(t.category?.emoji ?? "") \(t.category?.name ?? "")" : TransactionText.automaticCategory(t))
-          }
+          LabeledContent("Split") { Text("Add").foregroundStyle(.sage) }
         }
         .foregroundStyle(.textColor)
-        .accessibilityIdentifier("category")
-      } else if t.splits.isEmpty {
-        LabeledContent("Category", value: t.category.map { "\($0.emoji ?? "") \($0.name)" } ?? "—")
+        .accessibilityLabel("Split")
       }
     } footer: {
       if t.activity == .investment {
         Text("Activity in a brokerage counts in Reports only once it has a category, yours or a rule's.")
       }
-    }
-    if !t.pending && t.splits.isEmpty && t.activity != .investment && t.amount.value != 0 && !money.isPrivate {
-      Section { Button("Split") { splitting = true } }
     }
     if !t.splits.isEmpty {
       Section("Split into \(t.splits.count) parts") {
@@ -222,15 +256,14 @@ struct TransactionDetailSheet: View {
         TextField("Add notes to this transaction…", text: $notes.text, axis: .vertical)
           .lineLimit(3...8)
           .focused($writing)
+          .accessibilityLabel("Notes")
           .accessibilityIdentifier("notes")
           .onChange(of: notes.text) { _, text in
             if text.count > 2000 { notes.text = String(text.prefix(2000)) }
           }
       } else {
-        Text(transaction.notes.isEmpty ? "—" : transaction.notes)
+        LabeledContent("Notes", value: transaction.notes.isEmpty ? "—" : transaction.notes)
       }
-    } header: {
-      Text("Notes")
     } footer: {
       if TransactionText.canEditNotes(transaction) {
         Text(notes.status).foregroundStyle(notes.failure == nil ? Color.mutedText : Color.negative)

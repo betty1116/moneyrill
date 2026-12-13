@@ -48,7 +48,7 @@ struct ReportTransactions: View {
       }
       ForEach(Transactions.groupByDate(list.paging.rows)) { day in
         HStack {
-          Text(Transactions.longDate(day.date))
+          Text(Transactions.dayHeading(day.date))
           Spacer()
           Text(TransactionText.dayTotal(day.net, format: money)).wholeAmount()
         }

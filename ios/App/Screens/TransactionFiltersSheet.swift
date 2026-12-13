@@ -11,30 +11,29 @@ struct TransactionFiltersSheet: View {
   @Environment(AppModel.self) private var model
   @Environment(\.dismiss) private var dismiss
   @Bindable var store: TransactionStore
+  /// The categories offered first: those most used in the list the sheet opened on.
+  @State private var common: [Int] = []
+  @State private var allCategories = false
 
   var body: some View {
     NavigationStack {
-      Form {
-        dates
-        accounts
-        ForEach(Transactions.groupCategories(store.categories), id: \.group) { group in
-          Section(group.group) {
-            ForEach(group.categories) { category in
-              choice("\(category.emoji ?? "") \(category.name)", on: store.filters.categories.contains(category.id)) {
-                toggle(&store.filters.categories, category.id)
-              }
-            }
-          }
+      ScrollView {
+        VStack(alignment: .leading, spacing: 24) {
+          dates
+          accounts
+          categories
         }
+        .padding(16)
       }
-      .sheetPage()
+      .background(.page)
+      .safeAreaInset(edge: .bottom) { show }
       .navigationTitle("Filters")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
         if store.filters.picked > 0 {
           ToolbarItem(placement: .cancellationAction) {
-            Button("Clear") {
+            Button("Reset") {
               store.filters.when = .all
               store.filters.accounts = []
               store.filters.categories = []
@@ -44,6 +43,47 @@ struct TransactionFiltersSheet: View {
       }
     }
     .tint(.sage)
+    .onAppear {
+      let used = Dictionary(grouping: store.paging.rows.compactMap(\.category?.id)) { $0 }
+      let known = store.categories.map(\.id)
+      let ranked = known.enumerated().sorted {
+        let (a, b) = (used[$0.element]?.count ?? 0, used[$1.element]?.count ?? 0)
+        return a == b ? $0.offset < $1.offset : a > b
+      }
+      common = ranked.prefix(6).map(\.element)
+    }
+  }
+
+  /// Each pick applies at once, so this only closes the sheet; it says what is waiting behind it.
+  private var show: some View {
+    let one = store.paging.rows.count == 1 && store.paging.cursor == nil
+    let label = store.loading ? "Show transactions" : "Show \(store.paging.count) transaction\(one ? "" : "s")"
+    return Button {
+      dismiss()
+    } label: {
+      Text(label).fontWeight(.semibold).monospacedDigit()
+        .foregroundStyle(.page)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(.sage, in: Capsule())
+    }
+    .buttonStyle(.plain)
+    .padding(.horizontal, 16)
+    .padding(.top, 20)
+    .padding(.bottom, 8)
+    // The chips fade out behind it.
+    .background {
+      LinearGradient(stops: [.init(color: .page.opacity(0), location: 0), .init(color: .page, location: 0.3)], startPoint: .top, endPoint: .bottom)
+        .ignoresSafeArea()
+    }
+    .accessibilityIdentifier("showTransactions")
+  }
+
+  private func group(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text(title).font(.headline).foregroundStyle(.mutedText).accessibilityAddTraits(.isHeader)
+      FlowLayout { content() }
+    }
   }
 
   private var custom: (from: String, to: String)? {
@@ -51,17 +91,19 @@ struct TransactionFiltersSheet: View {
     return nil
   }
 
-  private var dates: some View {
-    Section("When") {
+  @ViewBuilder private var dates: some View {
+    group("When") {
       ForEach(Self.when, id: \.1) { spec, label in
-        choice(label, on: store.filters.when == spec) { store.filters.when = spec }
+        Chip(label: label, on: store.filters.when == spec) { store.filters.when = spec }
       }
-      choice("Custom range", on: custom != nil) {
+      Chip(label: "Custom…", on: custom != nil) {
         let today = CalendarMath.todayIso()
         if custom == nil { store.filters.when = .range(from: String(today.prefix(8)) + "01", to: today) }
       }
-      if let custom {
-        // Moving one past the other moves the other too, so the range is always valid.
+    }
+    if let custom {
+      // Moving one past the other moves the other too, so the range is always valid.
+      VStack {
         DatePicker(
           "From",
           selection: day(custom.from) { store.filters.when = .range(from: $0, to: max($0, custom.to)) },
@@ -71,41 +113,59 @@ struct TransactionFiltersSheet: View {
           selection: day(custom.to) { store.filters.when = .range(from: min($0, custom.from), to: $0) },
           displayedComponents: .date)
       }
+      .card()
     }
   }
 
   @ViewBuilder private var accounts: some View {
     let all = model.derived?.base ?? []
-    let banks = Dictionary(grouping: store.filters.offered(all)) { $0.institution.isEmpty ? "Other" : $0.institution }
-    Section("Accounts") {
-      choice("All accounts", on: store.filters.accounts.isEmpty) { store.filters.accounts = [] }
-      Toggle(
-        "Show investment accounts",
-        isOn: Binding(
-          get: { store.filters.investments }, set: { store.filters.showInvestments($0, accounts: all) }))
-    }
-    ForEach(banks.keys.sorted { $0.localizedCompare($1) == .orderedAscending }, id: \.self) { bank in
-      Section(bank) {
-        ForEach(banks[bank] ?? []) { account in
-          choice(
-            account.name + (account.mask.map { " …\($0)" } ?? ""), on: store.filters.accounts.contains(account.id)
-          ) {
-            toggle(&store.filters.accounts, account.id)
-          }
+    let offered = store.filters.offered(all)
+    group("Accounts") {
+      Chip(label: "All accounts", on: store.filters.accounts.isEmpty) { store.filters.accounts = [] }
+      ForEach(offered) { account in
+        // The last digits only where a name alone would not tell two apart.
+        let twin = offered.contains { $0.id != account.id && $0.name == account.name }
+        Chip(
+          label: account.name + (twin ? account.mask.map { " …\($0)" } ?? "" : ""),
+          on: store.filters.accounts.contains(account.id)
+        ) {
+          toggle(&store.filters.accounts, account.id)
         }
+      }
+    }
+    Toggle(
+      "Show investment accounts",
+      isOn: Binding(
+        get: { store.filters.investments }, set: { store.filters.showInvestments($0, accounts: all) })
+    )
+    .card()
+  }
+
+  @ViewBuilder private var categories: some View {
+    let picked = store.filters.categories
+    group("Category") {
+      Chip(label: "All categories", on: picked.isEmpty) { store.filters.categories = [] }
+      if !allCategories {
+        chips(store.categories.filter { common.contains($0.id) || picked.contains($0.id) })
+        if store.categories.count > common.count { Chip(label: "More…", on: false) { allCategories = true } }
+      }
+    }
+    if allCategories {
+      ForEach(Transactions.groupCategories(store.categories), id: \.group) { section in
+        group(section.group) { chips(section.categories) }
       }
     }
   }
 
-  private func choice(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      HStack {
-        Text(label).foregroundStyle(.textColor)
-        Spacer()
-        if on { Image(systemName: "checkmark") }
+  private func chips(_ list: [MoneyrillKit.Category]) -> some View {
+    ForEach(list) { category in
+      Chip(
+        label: [category.emoji, category.name].compactMap { $0 }.joined(separator: " "),
+        on: store.filters.categories.contains(category.id)
+      ) {
+        toggle(&store.filters.categories, category.id)
       }
     }
-    .accessibilityAddTraits(on ? .isSelected : [])
   }
 
   private func toggle<T: Equatable>(_ list: inout [T], _ value: T) {
@@ -114,6 +174,12 @@ struct TransactionFiltersSheet: View {
 
   private func day(_ iso: String, set: @escaping (String) -> Void) -> Binding<Date> {
     Binding(get: { dateOf(iso) }, set: { set(CalendarMath.todayIso(now: $0)) })
+  }
+}
+
+extension View {
+  fileprivate func card() -> some View {
+    padding(.horizontal, 16).padding(.vertical, 10).background(.surface, in: RoundedRectangle(cornerRadius: 22))
   }
 }
 
