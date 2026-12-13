@@ -36,7 +36,7 @@ The app uses system controls, so layout differs from the web. **Same** means the
 | Web feature                                                                                        | In the app                                                                               |
 | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Sign in, create the first passphrase, change it, sign out                                          | Same                                                                                     |
-| Home: net worth, ranges, custom dates, cards, Customize Home                                       | Same; native lists and sheets                                                            |
+| Home: net worth, ranges, cards, Customize Home                                                     | Same, but no 1W or custom dates; net worth is larger                                     |
 | Net worth line                                                                                     | Variant: days with no balance are passed over, where the web leaves a gap                |
 | Accounts list, account page, include/exclude, balances, typed-in holdings, CSV                     | Same                                                                                     |
 | Investments: value, return, contributed, counted-from, allocation, security detail, account picker | Same                                                                                     |
@@ -46,10 +46,10 @@ The app uses system controls, so layout differs from the web. **Same** means the
 | Categories and rules                                                                               | Same; rules are reordered with **Edit**, not dragged by a handle                         |
 | Sync schedule and activity, sync now, disconnect                                                   | Same; **Sync** is in Settings → Connections, not in a top bar                            |
 | JSON export and import, Monarch import, manual accounts                                            | Same; files go through the share sheet and the file picker                               |
-| Private mode, appearance                                                                           | Same                                                                                     |
+| Private mode, appearance                                                                           | Same; no eye button, use Settings → Display or tap Home's net worth                      |
 | Connecting or reconnecting a bank (Plaid Link)                                                     | Left out: the app explains and opens the web app                                         |
 | Load sandbox samples (staging)                                                                     | Left out: a development action, done in the web app                                      |
-| Edit navigation and the **More** menu                                                              | Left out: iOS shows the five pages in its tab bar                                        |
+| Edit navigation and the **More** menu                                                              | Left out: iOS shows the five pages in an icon-only tab bar                               |
 | Search button in the top bar                                                                       | Left out: the pages that search have their own field                                     |
 | Addresses (bookmarks, deep links)                                                                  | Left out: not needed in this version                                                     |
 | Demo/connected data switch                                                                         | Variant: connected data shows after an import or a manual account, as there is no switch |

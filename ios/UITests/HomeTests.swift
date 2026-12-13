@@ -22,22 +22,15 @@ final class HomeTests: XCTestCase {
   }
 
   @MainActor
-  func testEveryRangeAndACustomOne() throws {
+  func testEveryRange() throws {
     let app = try signedIn()
-    for range in ["1W", "3M", "YTD", "1Y", "All", "1M"] {
+    for range in ["3M", "YTD", "1Y", "All", "1M"] {
       let button = app.segmentedControls.buttons[range]
       button.tap()
       XCTAssertTrue(button.isSelected, range)
       XCTAssertTrue(app.buttons["netWorth"].exists, range)
     }
-    app.buttons["Custom dates"].tap()
-    app.buttons["Last month"].tap()
-    app.buttons["Cancel"].tap()
-    XCTAssertFalse(app.staticTexts["customRange"].exists, "cancelling changes nothing")
-    app.buttons["Custom dates"].tap()
-    app.buttons["Last month"].tap()
-    app.buttons["Apply"].tap()
-    XCTAssertTrue(app.staticTexts["customRange"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.segmentedControls.buttons["1W"].exists)
   }
 
   @MainActor

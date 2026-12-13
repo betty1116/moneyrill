@@ -7,15 +7,15 @@ struct Shell: View {
   @State private var settings = false
 
   private static let tabs: [(tab: MoneyrillKit.Tab, icon: String)] = [
-    (.home, "house"), (.accounts, "building.columns"), (.investments, "chart.line.uptrend.xyaxis"),
-    (.transactions, "list.bullet"), (.reports, "chart.bar"),
+    (.home, "house"), (.accounts, "wallet.bifold"), (.investments, "chart.pie"),
+    (.transactions, "list.bullet"), (.reports, "chart.bar.xaxis"),
   ]
 
   var body: some View {
     @Bindable var model = model
     return TabView(selection: $model.tab) {
       ForEach(Self.tabs, id: \.tab) { item in
-        SwiftUI.Tab(item.tab.rawValue, systemImage: item.icon, value: item.tab) {
+        SwiftUI.Tab(value: item.tab) {
           NavigationStack {
             Group {
               switch item.tab {
@@ -30,6 +30,9 @@ struct Shell: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar(item.tab) }
           }
+        } label: {
+          // Icons only; the name is still what VoiceOver reads.
+          Image(systemName: item.icon).accessibilityLabel(item.tab.rawValue)
         }
       }
     }
@@ -38,7 +41,7 @@ struct Shell: View {
     .modifier(NoticeToast(bottom: 90))
   }
 
-  /// Home has the wordmark, and its eye beside the net worth; the other pages keep an eye up here.
+  /// Home has the wordmark. Private mode is in Settings → Display, and on Home's net worth.
   @ToolbarContentBuilder private func toolbar(_ tab: MoneyrillKit.Tab) -> some ToolbarContent {
     if tab == .home {
       ToolbarItem(placement: .topBarLeading) { Wordmark().fixedSize() }.sharedBackgroundVisibility(.hidden)
@@ -49,15 +52,7 @@ struct Shell: View {
       }
       .sharedBackgroundVisibility(.hidden)
     }
-    ToolbarItemGroup(placement: .topBarTrailing) {
-      if tab != .home {
-        Button {
-          model.isPrivate.toggle()
-        } label: {
-          Image(systemName: model.isPrivate ? "eye.slash" : "eye")
-        }
-        .accessibilityLabel(model.isPrivate ? "Private mode on" : "Private mode")
-      }
+    ToolbarItem(placement: .topBarTrailing) {
       Button {
         settings = true
       } label: {

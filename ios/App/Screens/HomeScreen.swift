@@ -9,14 +9,13 @@ private struct HomeData {
 }
 
 struct HomeScreen: View {
-  private static let ranges = ["1W", "1M", "3M", "YTD", "1Y", "ALL"]
+  private static let ranges = ["1M", "3M", "YTD", "1Y", "ALL"]
 
   @Environment(AppModel.self) private var model
   @State private var opened: MoneyrillKit.Transaction?
   @State private var categories: [MoneyrillKit.Category] = []
   @Environment(\.money) private var money
   @State private var data = HomeData()
-  @State private var choosingDates = false
   @State private var customizing = false
 
   var body: some View {
@@ -40,7 +39,6 @@ struct HomeScreen: View {
     }
     .task(id: model.loaded) { await loadMonthAndRecent() }
     .task(id: "\(model.loaded) \(model.homeLayout.compare.rawValue)") { await loadComparison() }
-    .sheet(isPresented: $choosingDates) { DateRangeSheet() }
     .sheet(isPresented: $customizing) { CustomizeHomeSheet() }
   }
 
@@ -83,25 +81,12 @@ struct HomeScreen: View {
 
   private var rangeControls: some View {
     @Bindable var model = model
-    let custom = model.input.homePeriod == Periods.custom ? model.input.customRange : nil
-    return VStack(spacing: 6) {
-      HStack(spacing: 8) {
-        RangePicker(label: "Chart range", options: Self.ranges, selection: $model.input.homePeriod)
-        Button {
-          choosingDates = true
-        } label: {
-          Image(systemName: custom == nil ? "calendar" : "calendar.badge.checkmark")
-        }
-        .buttonStyle(.bordered)
-        .accessibilityLabel("Custom dates")
-      }
+    return RangePicker(label: "Chart range", options: Self.ranges, selection: $model.input.homePeriod)
       // A segmented control cannot wrap: larger text here pushes the whole page sideways.
       .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-      if let custom {
-        Text(ReportDates.rangeLabel(custom.from, custom.to)).font(.caption).foregroundStyle(.mutedText)
-          .accessibilityIdentifier("customRange")
-      }
-    }
+      // Compact and centred, narrower than the change pill above it.
+      .controlSize(.small)
+      .frame(maxWidth: 220)
   }
 
   @ViewBuilder private func card(_ widget: WidgetID, _ derived: Derived) -> some View {

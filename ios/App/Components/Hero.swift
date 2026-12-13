@@ -18,13 +18,9 @@ struct HeroView<Controls: View>: View {
   var body: some View {
     VStack(spacing: 12) {
       Text(greeting).font(.subheadline).foregroundStyle(.mutedText).multilineTextAlignment(.center)
-      // The eye sits by the figure it hides; the figure itself is a target too.
+      // Tapping the figure hides or shows every amount.
       Button(action: togglePrivate) {
-        HStack(spacing: 10) {
-          AmountText(value: netWorth, size: 60)
-          Image(systemName: money.isPrivate ? "eye.slash" : "eye").font(.title3).foregroundStyle(.mutedText)
-        }
-        .contentShape(Rectangle())
+        AmountText(value: netWorth, size: 88).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("netWorth")

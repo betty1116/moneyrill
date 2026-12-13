@@ -15,7 +15,11 @@ final class InvestmentsTests: XCTestCase {
     XCTAssertTrue(element("value change").waitForExistence(timeout: 10))
     XCTAssertFalse(element("Contributed").exists)
 
-    app.buttons["Private mode"].tap()
+    app.buttons["Settings"].firstMatch.tap()
+    app.buttons["Display"].tap()
+    app.switches["Private mode"].firstMatch.switches.firstMatch.tap()
+    app.navigationBars.buttons.element(boundBy: 0).tap()
+    app.buttons["Done"].firstMatch.tap()
     let dollars = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*\\$[0-9].*"))
     XCTAssertEqual(dollars.count, 0, "no dollar figure in Private mode")
   }
