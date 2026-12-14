@@ -1,4 +1,3 @@
-import Vision
 import XCTest
 
 /// Every page with balances in the millions: an amount may never wrap or be cut off. The demo data must be enlarged first
@@ -18,6 +17,15 @@ final class LargeAmountsTests: XCTestCase {
   func testHomeAndAccounts() throws {
     let app = try Demo.open(tab: "Home")
     XCTAssertTrue(app.buttons["All"].firstMatch.waitForExistence(timeout: 20))
+    // The chart's marks are painted only. With the first card over its foot, at least two must still show.
+    for range in ["3M", "YTD", "1Y", "All", "1M"] {
+      app.buttons[range].firstMatch.tap()
+      sleep(2)
+      let marks = try Screen.read(app.screenshot().image)
+        .flatMap { $0.matches(of: /\$\d+(\.\d+)?M/).map { String($0.output.0) } }
+      XCTAssertGreaterThanOrEqual(Set(marks).count, 2, "\(range): \(marks)")
+      XCTAssertEqual(Set(marks).count, marks.count, "\(range): \(marks)")
+    }
     try check(app, "Home", screens: 4)
     app.tabBars.buttons["Accounts"].tap()
     try check(app, "Accounts", screens: 2)
@@ -66,14 +74,14 @@ final class LargeAmountsTests: XCTestCase {
         x: 0, y: top, width: window.width, height: (tabBar.exists ? tabBar.frame.minY : window.maxY - 30) - 4 - top)
       let shot = app.screenshot()
       var missing: [String] = []
-      let painted = try read(shot.image)
+      let painted = try Screen.read(shot.image)
       for element in try elements(app.snapshot()) where clear.contains(element.frame) {
         for match in element.label.matches(of: Self.amount) {
           checked += 1
           let text = String(match.output.0)
           if painted.contains(where: { $0.contains(text) }) { continue }
           // Text on its own in a large picture can be overlooked: look again at just this element.
-          let close = try read(enlarged(shot.image, element.frame))
+          let close = try Screen.read(enlarged(shot.image, element.frame))
           if !close.contains(where: { $0.contains(text) }) {
             missing.append("\(text) in \"\(element.label)\", read as \(close)")
           }
@@ -106,16 +114,5 @@ final class LargeAmountsTests: XCTestCase {
     return UIGraphicsImageRenderer(size: area.size, format: format).image { _ in
       image.draw(at: CGPoint(x: -area.minX, y: -area.minY))
     }
-  }
-
-  /// The lines of text on a picture, without spaces. In the serif a 1 can be read as an l or an I.
-  private func read(_ image: UIImage) throws -> [String] {
-    let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    request.usesLanguageCorrection = false
-    request.recognitionLanguages = ["en-US"]
-    try VNImageRequestHandler(cgImage: XCTUnwrap(image.cgImage)).perform([request])
-    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string.filter { $0 != " " } }
-      .map { $0.replacing(/([\d,.$])[lI]/) { "\($0.output.1)1" } }
   }
 }

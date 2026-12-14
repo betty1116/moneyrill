@@ -36,7 +36,14 @@ final class HomeTests: XCTestCase {
   @MainActor
   func testPrivateModeLeavesNoAmountOnThePage() throws {
     let app = try signedIn()
+    XCTAssertTrue(app.buttons["netWorth"].label.hasPrefix("Net worth, $"))
     app.buttons["netWorth"].tap()
+    XCTAssertEqual(app.buttons["netWorth"].label, "Net worth. Amount hidden")
+    // The chart's marks are part of what must go: they give the net worth away.
+    // The old ones fade out first.
+    sleep(1)
+    let painted = try Screen.read(app.screenshot().image).filter { $0.contains(/\$\d/) }
+    XCTAssertEqual(painted, [])
     let amounts = NSPredicate(format: "label MATCHES %@", ".*[$][0-9].*")
     for _ in 0..<5 {
       XCTAssertEqual(app.staticTexts.matching(amounts).count, 0)

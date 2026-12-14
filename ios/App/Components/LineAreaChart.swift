@@ -7,8 +7,10 @@ import SwiftUI
 struct LineAreaChart: View {
   @Environment(\.money) private var money
   let points: [SeriesPoint]
-  /// Home's hero: just the line and its fill, edge to edge.
+  /// Just the line and its fill.
   var bare = false
+  /// Home's hero: the line fills the height and dotted lines carry amounts, above the card that overlaps the bottom.
+  var hero = false
   /// The values are percentages, so they stay visible in Private mode.
   var percent = false
   var height: CGFloat = 180
@@ -34,9 +36,8 @@ struct LineAreaChart: View {
     let marks = marks
     let low = marks.map(\.value).min() ?? 0
     let high = marks.map(\.value).max() ?? 1
-    let padding = max((high - low) * 0.12, abs(high) * 0.01, 1)
-    // The hero keeps its line above the card that overlaps the bottom of the chart.
-    let floor = low - (bare ? max((high - low) * 0.45, padding) : padding)
+    let padding = max((high - low) * 0.12, abs(high) * (hero ? 0.001 : 0.01), 1)
+    let floor = low - (bare || hero ? max((high - low) * 0.45, padding) : padding)
     let chosen = selected.flatMap { day in
       marks.min { abs($0.date.timeIntervalSince(day)) < abs($1.date.timeIntervalSince(day)) }
     }
@@ -46,8 +47,14 @@ struct LineAreaChart: View {
       if let chosen { pointer(chosen) }
     }
     .chartYScale(domain: floor...(high + padding))
-    .chartXAxis { if !bare { dateAxis } }
-    .chartYAxis { if !bare { amountAxis } }
+    .chartXAxis { if !bare && !hero { dateAxis } }
+    .chartYAxis {
+      if hero {
+        heroAxis(ChartScale.marks(from: low - padding, to: high + padding))
+      } else if !bare {
+        amountAxis
+      }
+    }
     .chartXSelection(value: $selected)
     .sensoryFeedback(.selection, trigger: chosen?.id)
     .frame(height: height)
@@ -69,7 +76,7 @@ struct LineAreaChart: View {
     LineMark(x: .value("Date", mark.date), y: .value("Balance", mark.value))
       .interpolationMethod(.monotone)
       .foregroundStyle(Color.zen(.chartLine))
-      .lineStyle(StrokeStyle(lineWidth: bare ? 2.5 : 2, lineCap: .round, lineJoin: .round))
+      .lineStyle(StrokeStyle(lineWidth: bare || hero ? 2.5 : 2, lineCap: .round, lineJoin: .round))
   }
 
   @ChartContentBuilder
@@ -109,6 +116,18 @@ struct LineAreaChart: View {
         } else if !money.isPrivate, let amount = value.as(Double.self) {
           Text(money.axis(amount))
         }
+      }
+      .foregroundStyle(Color.zen(.chartTick))
+    }
+  }
+
+  /// On the page's own colour the usual grid is too faint to follow.
+  private func heroAxis(_ marks: [Double]) -> some AxisContent {
+    AxisMarks(position: .trailing, values: marks) { value in
+      AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 5]))
+        .foregroundStyle(Color.zen(.chartTick).opacity(0.45))
+      AxisValueLabel {
+        if !money.isPrivate, let amount = value.as(Double.self) { Text(money.axis(amount)) }
       }
       .foregroundStyle(Color.zen(.chartTick))
     }

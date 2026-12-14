@@ -67,9 +67,7 @@ struct HomeScreen: View {
 
   private func hero(_ derived: Derived) -> some View {
     @Bindable var model = model
-    let hour = Calendar.current.component(.hour, from: Date())
     return HeroView(
-      greeting: "\(Summary.greeting(hour)) \(Summary().homeSentence().map(\.text).joined())",
       netWorth: derived.net, change: derived.netChange, changePercent: derived.netPercent,
       changeNote: Summary.changePhrase(derived.activePeriod, derived.span), points: derived.chart,
       togglePrivate: { model.isPrivate.toggle() }

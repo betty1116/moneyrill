@@ -1,11 +1,9 @@
 import MoneyrillKit
 import SwiftUI
 
-/// The top of Home: the net worth, its change, the range controls and the history line running edge to edge behind the
-/// first card.
+/// The top of Home: the net worth, its change, the range controls and the history line running behind the first card.
 struct HeroView<Controls: View>: View {
   @Environment(\.money) private var money
-  let greeting: String
   let netWorth: Double
   let change: Double?
   /// Stays visible in Private mode, as on the web.
@@ -17,19 +15,19 @@ struct HeroView<Controls: View>: View {
 
   var body: some View {
     VStack(spacing: 12) {
-      Text(greeting).font(.subheadline).foregroundStyle(.mutedText).multilineTextAlignment(.center)
       // Tapping the figure hides or shows every amount.
       Button(action: togglePrivate) {
         AmountText(value: netWorth, size: 88).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("netWorth")
+      .accessibilityLabel(money.isPrivate ? "Net worth. Amount hidden" : "Net worth, \(money.cash(netWorth))")
       .accessibilityHint(money.isPrivate ? "Shows amounts" : "Hides amounts")
       .sensoryFeedback(.impact(weight: .light), trigger: money.isPrivate)
       pill
       controls
       if points.count > 1 {
-        LineAreaChart(points: points, bare: true, height: 190).padding(.horizontal, -16)
+        LineAreaChart(points: points, hero: true, height: 220)
       } else {
         EmptyNote(text: "Your chart will grow as balance snapshots accumulate.", title: "Waiting for history")
       }
