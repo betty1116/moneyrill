@@ -48,7 +48,7 @@ struct TrendLabel: View {
     HStack(spacing: 3) {
       if let value {
         Image(systemName: value < 0 ? "arrow.down.right" : "arrow.up.right").accessibilityLabel(value < 0 ? "Down" : "Up")
-        Text((amount.map { money.isPrivate ? "" : money.cash(abs($0)) + " " } ?? "") + MoneyFormat.percent(value))
+        Text(changeText(amount.map { ($0 < 0 ? "−" : "+") + money.cash(abs($0)) }, value, isPrivate: money.isPrivate))
       } else {
         Text("Not enough history")
       }
@@ -98,4 +98,14 @@ struct Figures: View {
       .accessibilityElement(children: .combine)
     }
   }
+}
+
+/// A signed percentage with the same minus as the amounts beside it.
+func percentText(_ value: Double?) -> String { MoneyFormat.percent(value).replacing("-", with: "−") }
+
+/// "−$1,676.76 (−0.55%)", or only the percentage in Private mode.
+func changeText(_ amount: String?, _ percent: Double, isPrivate: Bool) -> String {
+  let share = percentText(percent)
+  guard let amount, !isPrivate else { return share }
+  return "\(amount) (\(share))"
 }

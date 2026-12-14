@@ -1,4 +1,3 @@
-import Charts
 import MoneyrillKit
 import SwiftUI
 
@@ -23,7 +22,7 @@ struct SecuritySheet: View {
     @Bindable var model = model
     let period = model.input.investmentPeriod
     let points = detail.points.compactMap { point in
-      point.change.map { (date: dateOf(point.date), change: $0) }
+      point.change.map { SeriesPoint(date: point.date, value: $0, missing: 0) }
     }
     return List {
       Section {
@@ -31,29 +30,24 @@ struct SecuritySheet: View {
           CardTitle(detail.symbol.flatMap { $0.isEmpty ? nil : $0 } ?? "Security")
           Text(money.price(detail.price)).font(.bigNumber)
           if let change = detail.change {
-            Label(
-              "\(money.price(abs(detail.amount ?? 0))) (\(String(format: "%.1f", abs(change)))%)",
-              systemImage: change < 0 ? "arrow.down.right" : "arrow.up.right"
-            )
+            HStack(spacing: 3) {
+              Image(systemName: change < 0 ? "arrow.down.right" : "arrow.up.right")
+              // A price per share says nothing about what is held, so it stays in Private mode.
+              Text(changeText((change < 0 ? "−" : "+") + money.price(abs(detail.amount ?? 0)), change, isPrivate: false))
+            }
             .font(.caption)
             .foregroundStyle(change < 0 ? Color.negative : Color.positive)
           }
           Text(period == "ALL" ? "All time" : period == "YTD" ? "Year to date" : "Past \(period)")
             .font(.caption).foregroundStyle(.mutedText)
         }
-        RangePicker(selection: $model.input.investmentPeriod)
         if points.count > 1 {
-          Chart(points, id: \.date) {
-            LineMark(x: .value("Date", $0.date), y: .value("Price change", $0.change))
-              .interpolationMethod(.monotone)
-              .foregroundStyle(Color.sage)
-          }
-          .frame(height: 200)
-          .accessibilityLabel("Price change over the range")
+          LineAreaChart(points: points, percent: true).listRowSeparator(.hidden)
         } else {
           Text("Price history needs at least two saved snapshots in this period.")
             .font(.caption).foregroundStyle(.mutedText)
         }
+        RangePicker(selection: $model.input.investmentPeriod).listRowSeparator(.hidden)
       }
       Section("Summary") {
         LabeledContent("Quantity", value: money.shares(detail.quantity))

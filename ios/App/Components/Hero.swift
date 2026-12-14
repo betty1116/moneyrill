@@ -39,7 +39,7 @@ struct HeroView<Controls: View>: View {
 
   @ViewBuilder private var pill: some View {
     if let change {
-      let percent = changePercent.map(MoneyFormat.percent)
+      let percent = changePercent.map(percentText)
       let sign = change < 0 ? "−" : "+"
       let amount = "\(sign)\(money.cash(abs(change)))" + (percent.map { " (\($0))" } ?? "")
       Pill(

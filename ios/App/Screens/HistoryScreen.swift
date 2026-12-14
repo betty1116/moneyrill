@@ -20,6 +20,7 @@ struct HistoryScreen: View {
   @State private var detail: CategoryReport?
   @State private var error: String?
   @State private var barLabel: String?
+  @State private var filtering = false
 
   init(target: HistoryTarget, categories: [MoneyrillKit.Category]) {
     _target = State(initialValue: target)
@@ -29,6 +30,8 @@ struct HistoryScreen: View {
   private var today: String { CalendarMath.todayIso() }
   private var category: MoneyrillKit.Category? { categories.first { $0.id == target.categoryID } }
   private var name: String { target.merchant ?? category?.name ?? "" }
+
+  private var title: String { [category?.emoji, name].compactMap { $0 }.joined(separator: " ") }
 
   private var query: ReportQuery {
     var query = target.query(today: today)
@@ -43,16 +46,17 @@ struct HistoryScreen: View {
     let only = chosen.map(periodQuery)
     List {
       Section {
-        ReportControls(scope: $target.scope, categories: categories)
+        PageHeading(title: title, sentence: []) { ReportDateButton(spec: $target.scope.date) }
         if target.merchant != nil {
           Picker("Kind", selection: $target.type) {
             Text("Spending").tag(CategoryType.expense)
             Text("Income").tag(CategoryType.income)
           }
           .pickerStyle(.segmented)
+          .clearRow()
         }
       }
-      .listRowBackground(Color.surface)
+      .listSectionSpacing(8)
       if let error { ErrorBanner(message: error) { Task { await load() } } }
       if data == nil {
         ProgressView().frame(maxWidth: .infinity)
@@ -66,8 +70,7 @@ struct HistoryScreen: View {
         period(chosen)
       }
     }
-    .scrollContentBackground(.hidden)
-    .background(.page)
+    .pageList()
     .reportList(list, only.map { reportFilter($0, type: target.type) }, categories: categories)
     .task(id: Key(query: only ?? query, loaded: model.loaded)) {
       if let only { detail = try? await model.client?.categoryReport(only) }
@@ -75,8 +78,20 @@ struct HistoryScreen: View {
     .task(id: model.loaded) {
       if let list = try? await model.client?.categories() { categories = list.categories }
     }
-    .navigationTitle([category?.emoji, name].compactMap { $0 }.joined(separator: " "))
+    .navigationTitle(title)
     .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .principal) { Text("") }
+      ToolbarItem(placement: .topBarTrailing) {
+        Button {
+          filtering = true
+        } label: {
+          FilterIcon(on: target.scope.filterCount > 0, inBar: true)
+        }
+        .accessibilityIdentifier("reportFilters")
+      }
+    }
+    .sheet(isPresented: $filtering) { ReportFilterSheet(scope: $target.scope, categories: categories) }
     .task(id: Key(query: query, loaded: model.loaded)) { await load() }
     .onChange(of: target.interval) { target.period = nil }
     .onChange(of: target.scope) { target.period = nil }
@@ -86,10 +101,25 @@ struct HistoryScreen: View {
     let average = Reports.averageOf(rows.map { ($0.value, $0.partial) })
     let color = target.type == .expense ? Color.clay : Color.positive
     return Section {
-      Picker("Interval", selection: $target.interval) {
-        ForEach(Self.intervals, id: \.0) { Text($0.1).tag($0.0) }
+      HStack {
+        Menu {
+          Picker("Interval", selection: $target.interval) {
+            ForEach(Self.intervals, id: \.0) { Text($0.1).tag($0.0) }
+          }
+        } label: {
+          HStack(spacing: 4) {
+            Text(Self.intervals.first { $0.0 == target.interval }?.1 ?? "")
+            Image(systemName: "chevron.up.chevron.down").font(.caption)
+          }
+        }
+        .accessibilityIdentifier("historyInterval")
+        Spacer()
+        csvLink(
+          "\(name.lowercased().replacing(/\W+/, with: "-"))-by-period.csv", ["Period start", "Period end", name],
+          rows.map { [$0.start, $0.end, $0.value] })
+        .buttonStyle(.borderless)
       }
-      .pickerStyle(.segmented)
+      .listRowSeparator(.hidden)
       Chart {
         ForEach(rows, id: \.start) { row in
           BarMark(x: .value("Period", row.label), y: .value(name, row.amount))
@@ -122,17 +152,8 @@ struct HistoryScreen: View {
       .onChange(of: barLabel) { _, label in
         if let row = rows.first(where: { $0.label == label }) { target.period = row.start }
       }
-      HStack {
-        Picker(
-          "Period", selection: Binding(get: { chosen.start }, set: { target.period = $0 })
-        ) {
-          ForEach(rows, id: \.start) { Text(Reports.periodTitle($0.start, target.interval)).tag($0.start) }
-        }
-        csvLink(
-          "\(name.lowercased().replacing(/\W+/, with: "-"))-by-period.csv", ["Period start", "Period end", name],
-          rows.map { [$0.start, $0.end, $0.value] })
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
+      Picker("Period", selection: Binding(get: { chosen.start }, set: { target.period = $0 })) {
+        ForEach(rows, id: \.start) { Text(Reports.periodTitle($0.start, target.interval)).tag($0.start) }
       }
     }
     .listRowBackground(Color.surface)

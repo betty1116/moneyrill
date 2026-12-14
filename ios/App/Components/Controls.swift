@@ -46,10 +46,12 @@ struct Badge: View {
   }
 }
 
-/// The chart range: the same five on every page, compact and centred.
+/// The chart range: the same five on every page. It sits under its chart, as wide as the card; on Home it is compact and
+/// centred, like everything around it.
 struct RangePicker: View {
   static let options = ["1M", "3M", "YTD", "1Y", "ALL"]
   @Binding var selection: String
+  var compact = false
 
   var body: some View {
     Picker("Chart range", selection: $selection) {
@@ -60,7 +62,7 @@ struct RangePicker: View {
     // A segmented control cannot wrap: larger text here pushes the whole page sideways.
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .controlSize(.small)
-    .frame(maxWidth: 220)
+    .frame(maxWidth: compact ? 220 : .infinity)
     .frame(maxWidth: .infinity)
   }
 }
@@ -76,5 +78,41 @@ struct Meter: View {
       .tint(tint)
       .background(debtTrack ? Color.clay.opacity(0.28) : Color.clear, in: Capsule())
       .accessibilityHidden(true)
+  }
+}
+
+/// A thick bar for a part of a whole. Unlike `Meter`, a tiny part is only a sliver.
+struct ShareBar: View {
+  let fraction: Double
+
+  var body: some View {
+    GeometryReader { space in
+      Capsule().fill(Color(.tertiarySystemFill))
+        .overlay(alignment: .leading) {
+          if fraction > 0 {
+            Capsule().fill(Color.sage).frame(width: max(2, space.size.width * min(1, fraction)))
+          }
+        }
+        .clipShape(Capsule())
+    }
+    .frame(height: 9)
+    .accessibilityHidden(true)
+  }
+}
+
+/// The filter icon, in a solid circle while a filter is on.
+struct FilterIcon: View {
+  let on: Bool
+  /// Beside a search field it is a button of its own; in the top bar the bar draws the button.
+  var inBar = false
+  var label = "Filters"
+
+  var body: some View {
+    Image(systemName: "line.3.horizontal.decrease")
+      .foregroundStyle(on ? Color.onInk : Color.sage)
+      .frame(width: inBar ? 34 : 42, height: inBar ? 34 : 42)
+      .background(on ? Color.sage : inBar ? Color.clear : Color(.tertiarySystemFill), in: Circle())
+      .accessibilityLabel(label)
+      .accessibilityValue(on ? "On" : "Off")
   }
 }

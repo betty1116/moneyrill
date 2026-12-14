@@ -1,16 +1,5 @@
 import MoneyrillKit
 import SwiftUI
-import UniformTypeIdentifiers
-
-/// The balances as a CSV file, fetched only when it is shared.
-private struct BalancesFile: Transferable {
-  let client: APIClient
-
-  static var transferRepresentation: some TransferRepresentation {
-    DataRepresentation(exportedContentType: .commaSeparatedText) { try await $0.client.exportAccountsCSV() }
-      .suggestedFileName("moneyrill-accounts.csv")
-  }
-}
 
 /// The balance of an account in its own currency, masked in Private mode.
 func balanceText(_ account: Account, _ money: MoneyFormat) -> String {
@@ -25,6 +14,7 @@ struct AccountsScreen: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @State private var collapsed: Set<AccountKind> = []
   @State private var byName = false
+  @State private var only: AccountKind?
   @State private var adding = false
 
   var body: some View {
@@ -44,31 +34,42 @@ struct AccountsScreen: View {
     .navigationTitle("Accounts")
     .toolbar {
       ToolbarItem(placement: .principal) { Text("") }
-      ToolbarItem(placement: .topBarTrailing) {
-        Menu("Options", systemImage: "ellipsis") {
-          Picker("Sort accounts", selection: $byName) {
-            Text("Balance ↓").tag(false)
-            Text("Name A–Z").tag(true)
-          }
-          Button("Add an account", systemImage: "plus") { adding = true }
-          if let client = model.client {
-            ShareLink(item: BalancesFile(client: client), preview: SharePreview("Account balances")) {
-              Label("Export account balances", systemImage: "square.and.arrow.up")
-            }
-          }
-        }
-      }
     }
     .navigationDestination(for: String.self) { AccountScreen(id: $0) }
     .modifier(ConnectInWebApp(isPresented: $adding))
   }
+
+  /// The kinds there is an account of.
+  private var kinds: [AccountKind] {
+    let held = Set((model.derived?.base ?? []).map(\.kind))
+    return AccountText.groupOrder.filter(held.contains)
+  }
+
+  /// The picked kind, unless its last account has gone.
+  private var shown: AccountKind? { only.flatMap { kinds.contains($0) ? $0 : nil } }
 
   private func list(_ derived: Derived) -> some View {
     @Bindable var model = model
     return List {
       Section {
         PageHeading(title: "Accounts", sentence: sentence(derived))
-        SearchField(prompt: "Find an account", text: $model.input.search)
+        HStack(alignment: .top, spacing: 10) {
+          SearchField(prompt: "Find an account", text: $model.input.search)
+          Menu {
+            Picker("Show", selection: $only) {
+              Text("All accounts").tag(AccountKind?.none)
+              ForEach(kinds, id: \.self) { Text(AccountText.groupLabel($0)).tag(AccountKind?.some($0)) }
+            }
+            Picker("Sort by", selection: $byName) {
+              Text("Balance ↓").tag(false)
+              Text("Name A–Z").tag(true)
+            }
+          } label: {
+            FilterIcon(on: shown != nil, label: "Filter and sort")
+          }
+          .accessibilityIdentifier("accountFilter")
+        }
+        .clearRow()
       }
       .listSectionSpacing(12)
       Section {
@@ -80,9 +81,13 @@ struct AccountsScreen: View {
           .listRowBackground(Color.clear)
           .listRowInsets(EdgeInsets())
       }
-      ForEach(AccountText.groupOrder, id: \.self) { kind in
+      ForEach(shown.map { [$0] } ?? AccountText.groupOrder, id: \.self) { kind in
         group(kind, derived)
       }
+      Section {
+        Button("Add an account", systemImage: "plus") { adding = true }
+      }
+      .listRowBackground(Color.surface)
     }
     .pageList()
     .scrollDismissesKeyboard(.immediately)
@@ -151,7 +156,7 @@ struct AccountsScreen: View {
       counted.map { ($0.id, $0.kind) }, model.overview?.balances ?? [], from: derived.start, signed: false)
     let change =
       history.count > 1
-      ? MoneyFormat.percent(MoneyFormat.pct(total, history[0].value.map { NSDecimalNumber(decimal: $0).doubleValue }))
+      ? percentText(MoneyFormat.pct(total, history[0].value.map { NSDecimalNumber(decimal: $0).doubleValue }))
       : ""
     let open = !collapsed.contains(kind)
     return Button {

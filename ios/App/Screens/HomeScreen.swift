@@ -74,7 +74,7 @@ struct HomeScreen: View {
       changeNote: Summary.changePhrase(derived.activePeriod, derived.span), points: derived.chart,
       togglePrivate: { model.isPrivate.toggle() }
     ) {
-      RangePicker(selection: $model.input.homePeriod)
+      RangePicker(selection: $model.input.homePeriod, compact: true)
     }
   }
 

@@ -9,6 +9,8 @@ struct LineAreaChart: View {
   let points: [SeriesPoint]
   /// Home's hero: just the line and its fill, edge to edge.
   var bare = false
+  /// The values are percentages, so they stay visible in Private mode.
+  var percent = false
   var height: CGFloat = 180
   @State private var selected: Date?
 
@@ -82,12 +84,14 @@ struct LineAreaChart: View {
   private func tip(_ chosen: Mark) -> some View {
     VStack(spacing: 2) {
       Text(MoneyFormat.dateLabelYear(chosen.id)).foregroundStyle(.mutedText)
-      Text(money.cash(chosen.value)).monospacedDigit().foregroundStyle(.textColor)
+      Text(written(chosen.value)).monospacedDigit().foregroundStyle(.textColor)
     }
     .font(.caption)
     .padding(8)
     .background(Color.zen(.tipBg), in: RoundedRectangle(cornerRadius: 10))
   }
+
+  private func written(_ value: Double) -> String { percent ? percentText(value) : money.cash(value) }
 
   private var dateAxis: some AxisContent {
     AxisMarks(values: .automatic(desiredCount: 4)) { _ in
@@ -100,7 +104,11 @@ struct LineAreaChart: View {
     AxisMarks(values: .automatic(desiredCount: 4)) { value in
       AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 5])).foregroundStyle(Color.zen(.chartGrid))
       AxisValueLabel {
-        if !money.isPrivate, let amount = value.as(Double.self) { Text(money.axis(amount)) }
+        if percent, let share = value.as(Double.self) {
+          Text("\(share.formatted(.number.precision(.fractionLength(0...1))))%")
+        } else if !money.isPrivate, let amount = value.as(Double.self) {
+          Text(money.axis(amount))
+        }
       }
       .foregroundStyle(Color.zen(.chartTick))
     }
@@ -108,7 +116,7 @@ struct LineAreaChart: View {
 
   private func summary(_ marks: [Mark]) -> String {
     guard let first = marks.first, let last = marks.last else { return "No history to chart" }
-    let ends = money.isPrivate ? "" : ", from \(money.cash(first.value)) to \(money.cash(last.value))"
+    let ends = money.isPrivate && !percent ? "" : ", from \(written(first.value)) to \(written(last.value))"
     return "Chart from \(MoneyFormat.dateLabelYear(first.id)) to \(MoneyFormat.dateLabelYear(last.id))\(ends)"
   }
 }

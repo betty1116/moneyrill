@@ -125,12 +125,12 @@ struct AccountScreen: View {
         )
         .font(.caption).foregroundStyle(.mutedText)
       }
-      RangePicker(selection: $model.input.period)
       if points.count > 1 {
         LineAreaChart(points: points)
       } else {
         EmptyNote(text: "Your chart will grow as balance snapshots accumulate.", title: "Waiting for history")
       }
+      RangePicker(selection: $model.input.period).padding(.top, 4)
     }
     .padding(.vertical, 6)
   }

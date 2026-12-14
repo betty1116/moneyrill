@@ -5,6 +5,28 @@ final class AccountsTests: XCTestCase {
   private static let demo = "http://localhost:3012"
 
   @MainActor
+  func testShowingOneKindOfAccountLeavesTheTotalAlone() throws {
+    let app = try Demo.open(tab: "Accounts")
+    let net = app.descendants(matching: .any).matching(identifier: "accountsNet").firstMatch
+    XCTAssertTrue(net.waitForExistence(timeout: 20))
+    let total = net.label
+    let investments = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Investments ")).firstMatch
+    XCTAssertTrue(investments.exists)
+
+    app.buttons["accountFilter"].tap()
+    app.buttons["Cash"].firstMatch.tap()
+    XCTAssertTrue(investments.waitForNonExistence(timeout: 10))
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Cash ")).firstMatch.exists)
+    XCTAssertEqual(net.label, total)
+    // Adding an account is at the end of the list, filtered or not.
+    XCTAssertTrue(app.buttons["Add an account"].waitForExistence(timeout: 5))
+
+    app.buttons["accountFilter"].tap()
+    app.buttons["All accounts"].firstMatch.tap()
+    XCTAssertTrue(investments.waitForExistence(timeout: 10))
+  }
+
+  @MainActor
   func testExcludingAnAccountChangesNetWorthAndBack() throws {
     let passphrase = ProcessInfo.processInfo.environment["DEMO_PASSPHRASE"] ?? ""
     try XCTSkipIf(passphrase.isEmpty, "The demo server is not running.")

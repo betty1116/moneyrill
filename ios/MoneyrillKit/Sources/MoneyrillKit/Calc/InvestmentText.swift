@@ -8,6 +8,12 @@ public enum InvestmentText {
     return "\(value >= 0 ? "+" : "−")\(String(format: "%.1f", abs(value)))%"
   }
 
+  /// A holding's part of the portfolio: "35.9%", or "<0.1%" for one too small to round to anything.
+  public static func share(_ part: Double, _ whole: Double) -> String {
+    let text = MoneyFormat.share(part, whole)
+    return text == "0.0%" && part > 0 ? "<0.1%" : text
+  }
+
   /// Private mode also hides which way it went.
   public static func signedCash(_ value: Double?, format: MoneyFormat) -> String {
     guard let value, value.isFinite else { return "—" }

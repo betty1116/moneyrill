@@ -122,8 +122,8 @@ final class TransactionsTests: XCTestCase {
       for: [expectation(for: NSPredicate(format: "label MATCHES %@", "Show [1-9][0-9]* transactions?"), evaluatedWith: show)],
       timeout: 15)
     show.tap()
-    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Filters (2)")).firstMatch
-      .waitForExistence(timeout: 10))
+    let on = NSPredicate(format: "identifier == %@ AND value == %@", "filters", "On")
+    XCTAssertTrue(app.buttons.matching(on).firstMatch.waitForExistence(timeout: 10))
     XCTAssertEqual(rows.matching(NSPredicate(format: "label CONTAINS %@", "Travel rewards")).count, 0)
 
     app.buttons["filters"].tap()

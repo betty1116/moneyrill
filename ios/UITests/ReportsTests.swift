@@ -15,16 +15,18 @@ final class ReportsTests: XCTestCase {
     XCTAssertTrue(row.exists)
     let label = row.label
     row.tap()
+    // An earlier run on the same demo data may have moved it to Gifts already.
+    let other = label.contains("Gifts") ? "Shopping" : "Gifts"
     let button = app.buttons["category"]
     Demo.reach(button, in: app)
     button.tap()
     let search = app.searchFields["Find a category"]
     XCTAssertTrue(search.waitForExistence(timeout: 5))
     search.tap()
-    search.typeText("Gifts")
-    app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Gifts")).firstMatch.tap()
+    search.typeText(other)
+    app.buttons.matching(NSPredicate(format: "label CONTAINS %@", other)).firstMatch.tap()
     XCTAssertTrue(
-      app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "category", "Gifts")).firstMatch
+      app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "category", other)).firstMatch
         .waitForExistence(timeout: 15))
     app.buttons["Done"].firstMatch.tap()
     // It belongs to another category now, so this one's list no longer has it.
@@ -51,7 +53,17 @@ final class ReportsTests: XCTestCase {
     XCTAssertTrue(app.buttons["reportDate"].waitForExistence(timeout: 10))
     Demo.reach(slice, in: app)
     slice.tap()
-    XCTAssertTrue(app.buttons["Quarterly"].waitForExistence(timeout: 20))
+    // The category's page has the same controls as Reports.
+    let interval = app.buttons.matching(identifier: "historyInterval").firstMatch
+    XCTAssertTrue(interval.waitForExistence(timeout: 20))
+    XCTAssertTrue(app.buttons["reportDate"].firstMatch.label.contains("All time"))
+    interval.tap()
+    app.buttons["Quarterly"].firstMatch.tap()
+    XCTAssertTrue(app.buttons.matching(
+      NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "historyInterval", "Quarterly")).firstMatch
+      .waitForExistence(timeout: 10))
+    app.buttons["reportFilters"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["Apply"].waitForExistence(timeout: 5))
   }
 
   @MainActor

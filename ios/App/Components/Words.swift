@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Draws text past its own box: the serif's first letters overhang it, and a list row would cut them off.
 private struct Overhang: TextRenderer {
-  var displayPadding: EdgeInsets { EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8) }
+  static let side: CGFloat = 8
+  var displayPadding: EdgeInsets { EdgeInsets(top: 4, leading: Self.side, bottom: 4, trailing: Self.side) }
 
   func draw(layout: Text.Layout, in context: inout GraphicsContext) {
     for line in layout { context.draw(line) }
@@ -20,6 +21,8 @@ struct SentenceView: View {
       .textRenderer(Overhang())
       .foregroundStyle(.mutedText)
       .fixedSize(horizontal: false, vertical: true)
+      // The renderer's side padding is also counted as room for text: without this a line can run off the row.
+      .padding(.trailing, Overhang.side * 2)
   }
 
   private var attributed: AttributedString {
@@ -38,18 +41,40 @@ struct SentenceView: View {
 }
 
 /// The serif title of a page and the one sentence under it.
-struct PageHeading: View {
+struct PageHeading<Trailing: View>: View {
   let title: String
-  var sentence: Sentence = []
+  let sentence: Sentence
+  /// Beside the title, or under it when the two do not fit on one line.
+  @ViewBuilder let trailing: Trailing
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text(title).font(.pageTitle).foregroundStyle(.textColor).accessibilityAddTraits(.isHeader)
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+          heading.fixedSize()
+          Spacer(minLength: 0)
+          trailing.fixedSize()
+        }
+        VStack(alignment: .leading, spacing: 0) {
+          heading
+          trailing
+        }
+      }
       SentenceView(sentence: sentence)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.bottom, 10)
     .clearRow(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+  }
+
+  private var heading: some View {
+    Text(title).font(.pageTitle).foregroundStyle(.textColor).accessibilityAddTraits(.isHeader)
+  }
+}
+
+extension PageHeading where Trailing == EmptyView {
+  init(title: String, sentence: Sentence = []) {
+    self.init(title: title, sentence: sentence) { EmptyView() }
   }
 }
 

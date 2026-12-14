@@ -21,16 +21,17 @@ struct TransactionsScreen: View {
     List {
       Section {
         PageHeading(title: "Transactions", sentence: sentence)
-        SearchField(prompt: "Search transactions", text: $store.filters.q)
-        Button {
-          filtering = true
-        } label: {
-          Label(
-            store.filters.picked > 0 ? "Filters (\(store.filters.picked))" : "Filters",
-            systemImage: "slider.horizontal.3")
+        HStack(alignment: .top, spacing: 10) {
+          SearchField(prompt: "Search transactions", text: $store.filters.q)
+          Button {
+            filtering = true
+          } label: {
+            FilterIcon(on: store.filters.picked > 0)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(store.filters.picked > 0 ? "Filters (\(store.filters.picked))" : "Filters")
+          .accessibilityIdentifier("filters")
         }
-        .buttonStyle(.bordered)
-        .accessibilityIdentifier("filters")
         .clearRow()
       }
       if let error = store.error {

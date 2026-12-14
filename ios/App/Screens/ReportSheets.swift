@@ -173,33 +173,26 @@ struct ReportFilterSheet: View {
   }
 }
 
-/// The Date and Filters buttons above a report.
-struct ReportControls: View {
-  @Binding var scope: ReportScope
-  let categories: [MoneyrillKit.Category]
+/// The period a report covers, beside its title.
+struct ReportDateButton: View {
+  @Binding var spec: DateSpec
   @State private var dates = false
-  @State private var filters = false
 
   var body: some View {
-    HStack {
-      Button {
-        dates = true
-      } label: {
-        Label(scope.date == .all ? "Date" : ReportDates.specLabel(scope.date), systemImage: "calendar")
+    Button {
+      dates = true
+    } label: {
+      HStack(spacing: 4) {
+        Text(ReportDates.specLabel(spec))
+        Image(systemName: "chevron.down").font(.caption.weight(.semibold))
       }
-      .accessibilityIdentifier("reportDate")
-      Button {
-        filters = true
-      } label: {
-        Label(
-          scope.filterCount > 0 ? "Filters · \(scope.filterCount)" : "Filters",
-          systemImage: "line.3.horizontal.decrease")
-      }
-      .accessibilityIdentifier("reportFilters")
+      .font(.body.weight(.medium))
+      .foregroundStyle(.sage)
+      .padding(.vertical, 8)
+      .contentShape(Rectangle())
     }
-    .buttonStyle(.bordered)
-    .font(.subheadline)
-    .sheet(isPresented: $dates) { ReportDateSheet(spec: $scope.date) }
-    .sheet(isPresented: $filters) { ReportFilterSheet(scope: $scope, categories: categories) }
+    .buttonStyle(.borderless)
+    .accessibilityIdentifier("reportDate")
+    .sheet(isPresented: $dates) { ReportDateSheet(spec: $spec) }
   }
 }

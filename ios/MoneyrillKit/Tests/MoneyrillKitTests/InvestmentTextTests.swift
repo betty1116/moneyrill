@@ -19,3 +19,11 @@ import Testing
     InvestmentText.holdingsCSV([row], portfolio: 6)
       == "security,name,quantity,price,value,weight\n\"AB\",\"A \"\"B\"\" fund\",\"2\",\"1.5\",\"3\",\"50\"")
 }
+
+@Test func aTinyHoldingIsNotZeroPercent() {
+  #expect(InvestmentText.share(359, 1_000) == "35.9%")
+  #expect(InvestmentText.share(1, 1_000) == "0.1%")
+  #expect(InvestmentText.share(0.02, 1_000) == "<0.1%")
+  #expect(InvestmentText.share(0, 1_000) == "0.0%")
+  #expect(InvestmentText.share(5, 0) == "—")
+}

@@ -24,6 +24,7 @@ struct ReportsScreen: View {
   @State private var error: String?
   @State private var barDate: String?
   @State private var list = ReportList()
+  @State private var filtering = false
 
   private var today: String { CalendarMath.todayIso() }
   private var type: CategoryType { model.reportPage == .income ? .income : .expense }
@@ -43,15 +44,11 @@ struct ReportsScreen: View {
     @Bindable var model = model
     List {
       Section {
-        PageHeading(title: "Reports", sentence: sentence)
-        VStack(spacing: 12) {
-          Picker("Reports", selection: $model.reportPage) {
-            ForEach(ReportPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-          }
-          .pickerStyle(.segmented)
-          ReportControls(scope: $model.reportScope, categories: categories)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        PageHeading(title: "Reports", sentence: sentence) { ReportDateButton(spec: $model.reportScope.date) }
+        Picker("Reports", selection: $model.reportPage) {
+          ForEach(ReportPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
+        .pickerStyle(.segmented)
         .clearRow()
       }
       if let error {
@@ -67,7 +64,18 @@ struct ReportsScreen: View {
       model.reportPage == .cashFlow ? nil : reportFilter(model.reportScope.query(today: today), type: type),
       categories: categories)
     .navigationTitle("Reports")
-    .toolbar { ToolbarItem(placement: .principal) { Text("") } }
+    .toolbar {
+      ToolbarItem(placement: .principal) { Text("") }
+      ToolbarItem(placement: .topBarTrailing) {
+        Button {
+          filtering = true
+        } label: {
+          FilterIcon(on: model.reportScope.filterCount > 0, inBar: true)
+        }
+          .accessibilityIdentifier("reportFilters")
+      }
+    }
+    .sheet(isPresented: $filtering) { ReportFilterSheet(scope: $model.reportScope, categories: categories) }
     .navigationDestination(item: $model.historyTarget) { HistoryScreen(target: $0, categories: categories) }
     .refreshable {
       await model.load()

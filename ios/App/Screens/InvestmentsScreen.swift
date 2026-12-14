@@ -2,15 +2,15 @@ import MoneyrillKit
 import SwiftUI
 
 struct InvestmentsScreen: View {
-  private static let groupings = [("asset", "Asset class"), ("account", "Account"), ("security", "Security")]
   private static let sorts = [
     ("symbol", "Security"), ("quantity", "Shares"), ("price", "Price"), ("value", "Value"), ("change", "Change"),
   ]
-  private static let palette: [ThemeColor] = [.cat1, .cat2, .cat3, .cat4, .cat5, .cat6, .cat7, .cat8]
 
   @Environment(AppModel.self) private var model
   @Environment(\.money) private var money
   @Environment(\.dynamicTypeSize) private var typeSize
+  @ScaledMetric(relativeTo: .caption) private var shareWidth = 42.0
+  @ScaledMetric(relativeTo: .caption) private var changeWidth = 64.0
 
   var body: some View {
     Group {
@@ -26,7 +26,12 @@ struct InvestmentsScreen: View {
     }
     .background(.page)
     .navigationTitle("Investments")
-    .toolbar { ToolbarItem(placement: .principal) { Text("") } }
+    .toolbar {
+      ToolbarItem(placement: .principal) { Text("") }
+      if let derived = model.derived, !derived.investments.isEmpty {
+        ToolbarItem(placement: .topBarTrailing) { picker(derived) }
+      }
+    }
     .sheet(
       isPresented: Binding(
         get: { model.input.openSecurity != nil }, set: { if !$0 { model.input.openSecurity = nil } })
@@ -48,7 +53,6 @@ struct InvestmentsScreen: View {
         EmptyNote(text: "Add an investment account or choose a different dataset.")
       } else {
         Section { value(derived) }.listRowBackground(Color.surface)
-        allocation(derived)
         holdings(derived)
       }
     }
@@ -82,11 +86,9 @@ struct InvestmentsScreen: View {
       returns.map { Performance.valueSeries($0).map { SeriesPoint(date: $0.date, value: $0.value, missing: 0) } }
       ?? derived.investmentHistory
     VStack(alignment: .leading, spacing: 10) {
-      HStack {
-        CardTitle("Portfolio value")
-        Spacer()
-        picker(derived)
-      }
+      CardTitle(
+        derived.selected.isEmpty
+          ? "Portfolio value" : "Portfolio value · \(derived.selected.count) of \(derived.investments.count) accounts")
       AmountText(value: derived.portfolio).accessibilityIdentifier("portfolio")
       let stats = Group {
         stat(
@@ -102,7 +104,6 @@ struct InvestmentsScreen: View {
         VStack(alignment: .leading, spacing: 8) { stats }
       }
       .font(.body)
-      RangePicker(selection: $model.input.investmentPeriod)
       if derived.investmentHistory.count > 1 {
         if let returns {
           Text(InvestmentText.countedFrom(returns, format: money))
@@ -113,6 +114,7 @@ struct InvestmentsScreen: View {
       } else {
         EmptyNote(text: "A period comparison needs at least two dated snapshots.", title: "Waiting for history")
       }
+      RangePicker(selection: $model.input.investmentPeriod).padding(.top, 4)
     }
     .padding(.vertical, 6)
   }
@@ -130,6 +132,8 @@ struct InvestmentsScreen: View {
   private func picker(_ derived: Derived) -> some View {
     let count = derived.selected.count
     return Menu {
+      Toggle("All accounts", isOn: Binding(get: { count == 0 }, set: { _ in model.input.selected = [] }))
+      Divider()
       ForEach(derived.investments) { account in
         Toggle(
           account.name + (account.mask.map { " …\($0)" } ?? ""),
@@ -140,64 +144,11 @@ struct InvestmentsScreen: View {
                 on ? derived.selected + [account.id] : derived.selected.filter { $0 != account.id }
             }))
       }
-      if count > 0 { Button("Clear", systemImage: "xmark") { model.input.selected = [] } }
     } label: {
-      Label(
-        count > 0 ? "\(count) account\(count == 1 ? "" : "s")" : "All accounts",
-        systemImage: "slider.horizontal.3")
-        .font(.caption)
+      FilterIcon(on: count > 0, inBar: true, label: "Accounts to count")
     }
-    .buttonStyle(.bordered)
     .menuActionDismissBehavior(.disabled)
     .accessibilityIdentifier("accountPicker")
-  }
-
-  @ViewBuilder private func allocation(_ derived: Derived) -> some View {
-    @Bindable var model = model
-    let positive = derived.positiveAllocation
-    let top = positive.max { $0.value < $1.value }
-    Section("Allocation") {
-      Picker("Allocation grouping", selection: $model.input.allocation) {
-        ForEach(Self.groupings, id: \.0) { Text($0.1).tag($0.0) }
-      }
-      .pickerStyle(.segmented)
-      SentenceView(
-        sentence: Summary(format: money).allocationSentence(
-          top.flatMap {
-            derived.allocationTotal > 0 ? ($0.name, $0.value / derived.allocationTotal * 100) : nil
-          }),
-        size: 22)
-      if derived.negativeAllocation {
-        Text("A bar cannot represent negative positions. Review the weights below.")
-          .font(.caption).foregroundStyle(.mutedText)
-      } else {
-        GeometryReader { space in
-          let width = space.size.width - CGFloat(max(positive.count - 1, 0)) * 3
-          let sum = positive.reduce(0) { $0 + $1.value }
-          HStack(spacing: 3) {
-            ForEach(Array(positive.enumerated()), id: \.element.name) { index, part in
-              Color.zen(Self.palette[index % Self.palette.count])
-                .frame(width: max(4, width * (sum > 0 ? part.value / sum : 0)))
-            }
-          }
-          .clipShape(Capsule())
-        }
-        .frame(height: 14)
-        .accessibilityHidden(true)
-      }
-      ForEach(Array(derived.allocations.enumerated()), id: \.element.name) { index, part in
-        HStack(spacing: 10) {
-          Circle().fill(Color.zen(Self.palette[index % Self.palette.count])).frame(width: 10, height: 10)
-          Text(part.name).lineLimit(2)
-          Spacer()
-          Text(MoneyFormat.share(part.value, derived.allocationTotal)).foregroundStyle(.mutedText)
-          Text(money.cash(part.value)).wholeAmount()
-        }
-        .font(.subheadline)
-        .accessibilityElement(children: .combine)
-      }
-    }
-    .listRowBackground(Color.surface)
   }
 
   private func holdings(_ derived: Derived) -> some View {
@@ -249,31 +200,47 @@ struct InvestmentsScreen: View {
   /// The share count is on the security's own page; the bar is this holding's part of the portfolio.
   private func row(_ holding: HoldingRow, of portfolio: Double?) -> some View {
     let symbol = holding.symbol.flatMap { $0.isEmpty ? nil : $0 }
-    let share = MoneyFormat.share(holding.value ?? 0, portfolio ?? 0)
-    return SideBySide {
-      VStack(alignment: .leading, spacing: 7) {
-        Text("\(Text(symbol ?? holding.name).fontWeight(.semibold)) \(Text(symbol == nil ? "" : holding.name).font(.footnote).foregroundStyle(.mutedText))")
-          .lineLimit(1)
-        if let account = holding.accountName {
-          Text(account).font(.caption2).foregroundStyle(.mutedText)
+    let total = portfolio ?? 0
+    // Cash has no price to change.
+    let change = holding.change.flatMap { $0 == 0 ? nil : $0 }
+    return VStack(alignment: .leading, spacing: 7) {
+      SideBySide {
+        VStack(alignment: .leading, spacing: 2) {
+          Text("\(Text(symbol ?? holding.name).fontWeight(.semibold)) \(Text(symbol == nil ? "" : holding.name).font(.footnote).foregroundStyle(.mutedText))")
+            .lineLimit(1)
+          if let account = holding.accountName {
+            Text(account).font(.caption2).foregroundStyle(.mutedText)
+          }
         }
-        Meter(fraction: (portfolio ?? 0) > 0 ? (holding.value ?? 0) / portfolio! : 0)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+        .frame(maxWidth: .infinity, alignment: .leading)
         Text(money.cash(holding.value)).fontWeight(.medium).wholeAmount()
-        // Cash has no price to change.
-        if let change = holding.change, change != 0 {
-          Text(MoneyFormat.percent(change))
-            .font(.caption)
-            .foregroundStyle(change < 0 ? Color.negative : Color.positive)
+      }
+      let share = InvestmentText.share(holding.value ?? 0, total)
+      let bar = ShareBar(fraction: total > 0 ? (holding.value ?? 0) / total : 0)
+      let part = Text(share).foregroundStyle(.mutedText).accessibilityLabel("\(share) of the portfolio")
+      let price = Text(change.map { percentText($0) } ?? "")
+        .foregroundStyle((change ?? 0) < 0 ? Color.negative : Color.positive)
+      Group {
+        if typeSize.isAccessibilitySize {
+          bar
+          HStack(spacing: 16) { part; price }
         } else {
-          Text("\(share) of total").font(.caption).foregroundStyle(.mutedText)
+          // The same widths in every row, so the bars can be compared.
+          HStack(spacing: 8) {
+            bar
+            part.frame(width: shareWidth, alignment: .leading)
+            price.frame(width: changeWidth, alignment: .trailing)
+          }
         }
       }
+      .font(.caption)
+      .monospacedDigit()
+      .lineLimit(1)
+      .minimumScaleFactor(0.7)
     }
     .font(.subheadline)
     .foregroundStyle(.textColor)
+    .padding(.vertical, 3)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
   }
