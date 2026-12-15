@@ -39,7 +39,7 @@ final class HomeTests: XCTestCase {
     XCTAssertTrue(app.buttons["netWorth"].label.hasPrefix("Net worth, $"))
     app.buttons["netWorth"].tap()
     XCTAssertEqual(app.buttons["netWorth"].label, "Net worth. Amount hidden")
-    // The chart's marks are part of what must go: they give the net worth away.
+    // Nor is one painted where the accessibility tree does not say so.
     // The old ones fade out first.
     sleep(1)
     let painted = try Screen.read(app.screenshot().image).filter { $0.contains(/\$\d/) }

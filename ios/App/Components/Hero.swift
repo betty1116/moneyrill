@@ -1,7 +1,8 @@
 import MoneyrillKit
 import SwiftUI
 
-/// The top of Home: the net worth, its change, the range controls and the history line running behind the first card.
+/// The top of Home: the net worth, its change, the range controls and the history line running edge to edge behind the
+/// first card.
 struct HeroView<Controls: View>: View {
   @Environment(\.money) private var money
   let netWorth: Double
@@ -27,7 +28,7 @@ struct HeroView<Controls: View>: View {
       pill
       controls
       if points.count > 1 {
-        LineAreaChart(points: points, hero: true, height: 220)
+        LineAreaChart(points: points, bare: true, height: 190).padding(.horizontal, -16)
       } else {
         EmptyNote(text: "Your chart will grow as balance snapshots accumulate.", title: "Waiting for history")
       }

@@ -17,15 +17,6 @@ final class LargeAmountsTests: XCTestCase {
   func testHomeAndAccounts() throws {
     let app = try Demo.open(tab: "Home")
     XCTAssertTrue(app.buttons["All"].firstMatch.waitForExistence(timeout: 20))
-    // The chart's marks are painted only. With the first card over its foot, at least two must still show.
-    for range in ["3M", "YTD", "1Y", "All", "1M"] {
-      app.buttons[range].firstMatch.tap()
-      sleep(2)
-      let marks = try Screen.read(app.screenshot().image)
-        .flatMap { $0.matches(of: /\$\d+(\.\d+)?M/).map { String($0.output.0) } }
-      XCTAssertGreaterThanOrEqual(Set(marks).count, 2, "\(range): \(marks)")
-      XCTAssertEqual(Set(marks).count, marks.count, "\(range): \(marks)")
-    }
     try check(app, "Home", screens: 4)
     app.tabBars.buttons["Accounts"].tap()
     try check(app, "Accounts", screens: 2)
