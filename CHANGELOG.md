@@ -6,6 +6,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- **Investments showed a stale price for today after the US market closed**: Yahoo's daily bars lag the closing price, for hours some tickers had no bar for the day at all, so evening syncs kept the previous close, and the day's balance kept the prices of the last sync before the close. Prices and benchmarks now take the latest day from Yahoo's regular-market price (the official close once the market has closed), and each sync re-prices the balances of the last 3 days at their own day's close.
 - **Chart ranges that start in January were a month short**: 1M seen in February, 2M in March, 3M in April and 6M in July started in February instead of January, so 1M in February covered no days at all. Home, Accounts and Investments now start them in January.
 
 ## [0.0.2] - 2026-11-01

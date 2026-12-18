@@ -6,6 +6,9 @@ import { parseYahooCloses, yahooSymbol } from '../lib/prices.ts';
 type Fetch = typeof fetch;
 const MAX_SYMBOLS = 200;
 const DAY = 86400;
+// applyHoldingPrices re-prices today's balances and those of this many days before. Kept short: Yahoo rewrites
+// older closes after a split, and a day further back is no longer waiting for its close.
+const REPRICE_DAYS = 3;
 
 export async function fetchYahooCloses(symbol: string, fromUnix: number, fetchImpl: Fetch = fetch) {
   const url =
@@ -95,12 +98,16 @@ export async function refreshSecurityPrices(fetchImpl: Fetch = fetch) {
 }
 
 /**
- * Today's balance of each real investment account, with its holdings valued at the latest closes: the bank's
- * balance + shares x (close - the bank's price) for every holding that has a recent close. Cash and anything the
- * bank counts outside the listed holdings stay as the bank reports. A close more than 2x or less than half the
- * bank's price (a split the bank has not caught up with, a wrong symbol) is ignored, and so is one older than a
- * week. Starting from the bank's own balance each time (current_balance - holdings_adjustment) makes it safe to run
- * again. Returns the number of accounts adjusted.
+ * The recent balances (today and the REPRICE_DAYS before) of each real investment account, with its holdings
+ * valued at the closes: for each
+ * day's snapshot, the bank's balance + shares x (close - the bank's price) over that day's holdings, at the latest
+ * close on or before that day. Cash and anything the bank counts outside the listed holdings stay as the bank
+ * reports. A close more than 2x or less than half the bank's price (a split the bank has not caught up with, a
+ * wrong symbol) is ignored, and so is one more than a week older than the day. Re-pricing the last few days, not only
+ * today, lets a later download replace what was stored before the close was known: a balance saved during the
+ * session, or after the close but before Yahoo had it (that sync may be dated the next UTC day). Starting from the
+ * bank's own balance each time (current_balance - holdings_adjustment) makes it safe to run again. Returns the
+ * number of accounts adjusted.
  */
 export async function applyHoldingPrices() {
   const client = await pool.connect();
@@ -108,25 +115,27 @@ export async function applyHoldingPrices() {
     await client.query('BEGIN');
     const r = await client.query(
       `WITH adj AS (
-         SELECT h.account_id, SUM(h.quantity*(p.close - h.price)) AS delta
+         SELECT b.account_id, b.date, SUM(h.quantity*(p.close - h.price)) AS delta
          FROM accounts a
-         JOIN holding_snapshots h ON h.account_id=a.id AND h.date=a.holdings_as_of
+         JOIN balance_snapshots b ON b.account_id=a.id AND b.date BETWEEN CURRENT_DATE-${REPRICE_DAYS} AND CURRENT_DATE
+         JOIN holding_snapshots h ON h.account_id=a.id AND h.date=b.date
          JOIN securities s ON s.id=h.security_id
          JOIN LATERAL (SELECT close FROM security_prices
-                       WHERE symbol=upper(trim(s.symbol)) AND date BETWEEN CURRENT_DATE-7 AND CURRENT_DATE
+                       WHERE symbol=upper(trim(s.symbol)) AND date BETWEEN b.date-7 AND b.date
                        ORDER BY date DESC LIMIT 1) p ON true
          WHERE a.source='plaid_production' AND a.kind='investment' AND a.currency='USD'
            AND h.quantity IS NOT NULL AND h.price > 0 AND p.close BETWEEN h.price*0.5 AND h.price*2
-         GROUP BY h.account_id)
+         GROUP BY b.account_id, b.date)
        UPDATE balance_snapshots b
        SET current_balance = b.current_balance - b.holdings_adjustment + adj.delta, holdings_adjustment = adj.delta
-       FROM adj WHERE b.account_id=adj.account_id AND b.date=CURRENT_DATE AND b.current_balance IS NOT NULL
+       FROM adj WHERE b.account_id=adj.account_id AND b.date=adj.date AND b.current_balance IS NOT NULL
        RETURNING b.account_id`,
     );
-    if (r.rowCount) await recompute(client);
+    const accounts = new Set(r.rows.map((x: any) => x.account_id)).size;
+    if (accounts) await recompute(client);
     await client.query('COMMIT');
-    if (r.rowCount) log.info('prices.holdings_applied', { accounts: r.rowCount });
-    return r.rowCount ?? 0;
+    if (accounts) log.info('prices.holdings_applied', { accounts });
+    return accounts;
   } catch (e: any) {
     await client.query('ROLLBACK');
     log.warn('prices.holdings_apply_failed', { code: e.message });
