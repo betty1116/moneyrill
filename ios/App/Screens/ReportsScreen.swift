@@ -181,17 +181,18 @@ struct ReportsScreen: View {
       }
       .buttonStyle(.borderless)
       .listRowSeparator(.hidden)
+      // Income rises above $0 and expenses hang below it, in one column per period.
       Chart {
         ForEach(rows, id: \.start) { row in
           ForEach([("Income", row.income), ("Expenses", abs(row.expenses))], id: \.0) { kind, value in
-            BarMark(x: .value("Period", row.label), y: .value(kind, value))
-              .position(by: .value("Kind", kind))
+            BarMark(x: .value("Period", row.label), y: .value(kind, kind == "Expenses" ? -value : value))
               .foregroundStyle(by: .value("Kind", kind))
               .opacity((picked.map { $0 == row.start } ?? (row.start == rows.last?.start)) ? 1 : 0.5)
               .accessibilityLabel("\(row.label), \(kind)")
               .accessibilityValue(money.cash(value))
           }
         }
+        RuleMark(y: .value("Zero", 0)).foregroundStyle(Color.zen(.chartTick)).lineStyle(StrokeStyle(lineWidth: 1))
       }
       .chartForegroundStyleScale(["Income": Color.positive, "Expenses": Color.clay])
       .chartXAxis {
@@ -206,7 +207,8 @@ struct ReportsScreen: View {
         AxisMarks(values: .automatic(desiredCount: 3)) { value in
           AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 5])).foregroundStyle(Color.zen(.chartGrid))
           AxisValueLabel {
-            if !money.isPrivate, let amount = value.as(Double.self) { Text(money.axis(amount)) }
+            // Expenses are drawn below $0 but are not negative money.
+            if !money.isPrivate, let amount = value.as(Double.self) { Text(money.axis(abs(amount))) }
           }
           .foregroundStyle(Color.zen(.chartTick))
         }
