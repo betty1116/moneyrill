@@ -193,6 +193,22 @@ struct ReportsScreen: View {
           }
         }
         RuleMark(y: .value("Zero", 0)).foregroundStyle(Color.zen(.chartTick)).lineStyle(StrokeStyle(lineWidth: 1))
+        // The typical period for each side, as on a category's page; an unfinished period does not count.
+        if rows.count > 1 {
+          ForEach(averages(data), id: \.kind) { line in
+            RuleMark(y: .value("Average", line.kind == "Expenses" ? -line.amount : line.amount))
+              .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+              .foregroundStyle(line.kind == "Expenses" ? Color.clay : Color.positive)
+              .annotation(position: line.kind == "Expenses" ? .bottom : .top, alignment: .leading) {
+                Text(money.isPrivate ? "Average" : "Average \(money.cash(line.amount))")
+                  .font(.caption2).foregroundStyle(.mutedText)
+                  // Readable over the bars it crosses.
+                  .padding(.horizontal, 4).background(Color.surface.opacity(0.85), in: Capsule())
+              }
+              .accessibilityLabel("Average \(line.kind.lowercased())")
+              .accessibilityValue(money.cash(line.amount))
+          }
+        }
       }
       .chartForegroundStyleScale(["Income": Color.positive, "Expenses": Color.clay])
       .chartXAxis {
@@ -225,6 +241,12 @@ struct ReportsScreen: View {
       Text("Income and expenses")
     }
     .listRowBackground(Color.surface)
+  }
+
+  private func averages(_ data: CashFlowReport) -> [(kind: String, amount: Double)] {
+    [("Income", data.series.map { ("\($0.income.value)", $0.partial) }),
+     ("Expenses", data.series.map { ("\(abs($0.expenses.value))", $0.partial) })]
+      .compactMap { kind, values in Reports.averageOf(values).map { (kind, $0) } }
   }
 
   private func totals(_ data: CashFlowReport) -> some View {
