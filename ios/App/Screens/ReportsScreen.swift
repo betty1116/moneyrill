@@ -199,15 +199,6 @@ struct ReportsScreen: View {
             RuleMark(y: .value("Average", line.kind == "Expenses" ? -line.amount : line.amount))
               .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
               .foregroundStyle(line.kind == "Expenses" ? Color.clay : Color.positive)
-              .annotation(position: .overlay, alignment: .trailing) {
-                // Just the figure, at the line's right end and in its colour; hidden amounts leave only the line.
-                if !money.isPrivate {
-                  Text(money.cashWhole(line.amount)).font(.caption2.weight(.semibold))
-                    .foregroundStyle(line.kind == "Expenses" ? Color.clay : Color.positive)
-                    // Readable over the bars it crosses.
-                    .padding(.horizontal, 4).background(Color.surface.opacity(0.9), in: Capsule())
-                }
-              }
               .accessibilityLabel("Average \(line.kind.lowercased())")
               .accessibilityValue(money.cash(line.amount))
           }
@@ -230,6 +221,17 @@ struct ReportsScreen: View {
             if !money.isPrivate, let amount = value.as(Double.self) { Text(money.axis(abs(amount))) }
           }
           .foregroundStyle(Color.zen(.chartTick))
+        }
+        // Each average's figure sits in the axis at the end of its line, in its colour; hidden amounts leave only the line.
+        if rows.count > 1 && !money.isPrivate {
+          AxisMarks(values: averages(data).map { $0.kind == "Expenses" ? -$0.amount : $0.amount }) { value in
+            AxisValueLabel {
+              if let amount = value.as(Double.self) {
+                Text(money.cash(abs(amount), compact: true)).fontWeight(.semibold)
+                  .foregroundStyle(amount < 0 ? Color.clay : Color.positive)
+              }
+            }
+          }
         }
       }
       .chartXSelection(value: $barDate)
