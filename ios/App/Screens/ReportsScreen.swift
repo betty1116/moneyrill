@@ -324,9 +324,13 @@ struct ReportsScreen: View {
                 .tint(.zen(tint))
                 .accessibilityHidden(true)
             }
-            VStack(alignment: .trailing, spacing: 2) {
-              Text(money.cash(slice.amount.double)).wholeAmount()
-              Text("\(slice.share.formatted())%").font(.caption2).foregroundStyle(.mutedText)
+            // As wide as the largest amount, so every bar ends at the same place.
+            ZStack(alignment: .trailing) {
+              Text(money.cash(max)).wholeAmount().hidden()
+              VStack(alignment: .trailing, spacing: 2) {
+                Text(money.cash(slice.amount.double)).wholeAmount()
+                Text("\(slice.share.formatted())%").font(.caption2).foregroundStyle(.mutedText)
+              }
             }
           }
           .font(.subheadline)

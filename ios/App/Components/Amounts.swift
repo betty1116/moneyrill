@@ -95,6 +95,8 @@ struct Figures: View {
         Text(item.value).font(.subheadline.weight(.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
           .foregroundStyle(item.value.hasPrefix("-") ? Color.negative : Color.textColor)
       }
+      // Equal columns, so the figures of rows stacked under each other line up.
+      .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityElement(children: .combine)
     }
   }
