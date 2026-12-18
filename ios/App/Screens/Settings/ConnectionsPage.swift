@@ -41,7 +41,10 @@ struct ConnectionsPage: View {
       if connections.contains(where: ConnectionText.isLive) {
         Button(action: sync) {
           HStack(spacing: 8) {
-            if syncing { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+            // The spinner takes the arrow's place and size, so the button does not grow while syncing.
+            Image(systemName: "arrow.clockwise")
+              .opacity(syncing ? 0 : 1)
+              .overlay { if syncing { ProgressView().controlSize(.small) } }
             Text(syncing ? "Syncing…" : "Sync now")
           }
           .fontWeight(.medium)
