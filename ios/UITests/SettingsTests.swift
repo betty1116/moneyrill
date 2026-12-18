@@ -74,7 +74,10 @@ final class SettingsTests: XCTestCase {
     XCTAssertTrue(text("Sync automatically", in: app).waitForExistence(timeout: 20))
     app.navigationBars.buttons.element(boundBy: 0).tap()
     app.buttons["Connections"].firstMatch.tap()
-    XCTAssertTrue(app.buttons["Sync connected accounts"].waitForExistence(timeout: 10))
+    // The demo server has no bank connections: nothing to sync, and no button that does nothing.
+    XCTAssertTrue(text("No connections yet.", in: app).waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["Sync now"].exists)
+    XCTAssertTrue(app.buttons["Add an account"].exists)
     app.navigationBars.buttons.element(boundBy: 0).tap()
     app.buttons["Data"].firstMatch.tap()
     XCTAssertTrue(app.buttons["Import JSON archive"].waitForExistence(timeout: 10))
