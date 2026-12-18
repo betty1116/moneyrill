@@ -199,11 +199,14 @@ struct ReportsScreen: View {
             RuleMark(y: .value("Average", line.kind == "Expenses" ? -line.amount : line.amount))
               .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
               .foregroundStyle(line.kind == "Expenses" ? Color.clay : Color.positive)
-              .annotation(position: line.kind == "Expenses" ? .bottom : .top, alignment: .leading) {
-                Text(money.isPrivate ? "Average" : "Average \(money.cash(line.amount))")
-                  .font(.caption2).foregroundStyle(.mutedText)
-                  // Readable over the bars it crosses.
-                  .padding(.horizontal, 4).background(Color.surface.opacity(0.85), in: Capsule())
+              .annotation(position: .overlay, alignment: .trailing) {
+                // Just the figure, at the line's right end and in its colour; hidden amounts leave only the line.
+                if !money.isPrivate {
+                  Text(money.cashWhole(line.amount)).font(.caption2.weight(.semibold))
+                    .foregroundStyle(line.kind == "Expenses" ? Color.clay : Color.positive)
+                    // Readable over the bars it crosses.
+                    .padding(.horizontal, 4).background(Color.surface.opacity(0.9), in: Capsule())
+                }
               }
               .accessibilityLabel("Average \(line.kind.lowercased())")
               .accessibilityValue(money.cash(line.amount))
