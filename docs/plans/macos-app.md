@@ -1,232 +1,387 @@
 # A macOS app with the server built in
 
-Status: **proposal, for the owner to decide** (2026-12-18). Nothing here is built. The spikes below ran in a scratch
-folder on made-up data; staging, production and the iOS demo server were not touched.
+Status: **proposal, for the owner to decide** (revised 2026-12-18: Go server and built-in Tailscale). Nothing here is
+built. The spikes below ran in a scratch folder on made-up data; staging, production and the iOS demo server were not
+touched. The Go, Plaid Link and Tailscale parts are not spiked yet (see [Next spike](#next-spike)).
 
 ## The idea
 
 Today Moneyrill runs as three Docker containers (PostgreSQL 17, the Fastify app, the pg-boss sync worker). The idea
 is one Mac app instead: install it, open it, and that Mac is the server. The same Mac is what the iPhone app (branch
-`feature/ios-app`) connects to.
+`feature/ios-app`) connects to, over Tailscale.
 
 ## Recommendation in one paragraph
 
-Build a **native SwiftUI shell** (menu bar item + one window) that **supervises the existing server unchanged**: a
-bundled Node runtime running a bundled build of `server/`, and a **bundled PostgreSQL 17** listening only on a Unix
-socket inside the app's data folder. The window shows the existing web UI in a `WKWebView` at `http://localhost`.
-Secrets move to the **Keychain**. The iPhone reaches the Mac through **Tailscale** (already supported), and the app
-offers a one-click `tailscale serve`. Ship it **outside the App Store**, signed with Developer ID and notarized, with
-Sparkle for updates. Keep Docker as a supported way to run the same server; the Mac app is a second way to run it,
-not a fork. Do not switch to SQLite or PGlite. Native Mac screens (reusing `MoneyrillKit`) can come later, one screen
-at a time, without touching the server.
+Rewrite the server in **Go**, keeping the API exactly as it is so the web UI and the iOS app do not change, and keep
+**PostgreSQL 17**. The Go server is one static binary with the UI and migrations embedded. It runs in **Docker** for
+development, staging and anyone who self-hosts that way, and inside a **native SwiftUI Mac app** (menu bar + window)
+next to a bundled Postgres that listens only on a Unix socket. The window shows the existing web UI in a `WKWebView`.
+Secrets live in the **Keychain**. **Plaid Link** runs in that window, with OAuth banks returning to the Mac's
+Tailscale HTTPS address; Plaid's Hosted Link in the default browser is the fallback. The iPhone reaches the Mac
+through **Tailscale**: first through the Tailscale app already installed (`tailscale serve`, which works today), then
+through **`tsnet` built into the Go server**, with a Tailscale sign-in inside the Mac app so no separate Tailscale
+install is needed on the Mac. Ship it outside the App Store, signed with Developer ID and notarized, with Sparkle for
+updates.
 
-## What the spikes showed
+## What the spikes showed so far
 
-All in a throwaway scratch folder (not kept), on an M-series Mac, macOS 27, Node 22.24:
+All in a throwaway scratch folder (not kept), on an M-series Mac, macOS 27:
 
-| Spike                                                                                           | Result                                                                                                                                                                                                                                                                                                                                            |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bundled PostgreSQL 17.12 (`embedded-postgres` npm binaries), `listen_addresses=''`, Unix socket | `initdb` 2.6 s, empty cluster 39 MB. All 16 migrations applied in **31 ms**, seed ran, `/api/health` answered. `lsof` showed **no TCP listener** for Postgres. Idle Postgres used about 49 MB RSS.                                                                                                                                                |
-| The pg-boss worker (`server/worker.ts`, unchanged) on that socket                               | Started, created its queue and schedule (`Sync worker ready…`).                                                                                                                                                                                                                                                                                   |
-| Binary size                                                                                     | That package is a universal (x86_64 + arm64) build: **140 MB** of unique files (npm copies its symlinks, so it shows 340 MB on disk). An arm64-only build is roughly half. It ships `initdb`, `pg_ctl` and `postgres` only: **no `pg_dump`, `pg_restore` or `psql`**, so it is fine for a spike but not for the product (backups need `pg_dump`). |
-| PGlite 0.6.3 (Postgres in WebAssembly, in-process)                                              | All 16 migrations applied unchanged; advisory locks, `unnest … WITH ORDINALITY`, `date_trunc` all accepted. Through `pglite-socket` the real server and worker even started.                                                                                                                                                                      |
-| …but connection isolation on PGlite                                                             | Two `pg` clients both got `pg_try_advisory_lock(931877)` (the sync lock, which must be exclusive), and the second client **hung** while the first held a transaction open. PGlite is one session shared by every connection. Same test on the bundled Postgres: second lock `false`, uncommitted rows invisible. Correct.                         |
-| Server as one file (`esbuild --bundle`, ESM, Node 22)                                           | **5.5 MB** `server.mjs` plus the `migrations/` folder next to it (`migrate.ts` reads them relative to `import.meta.url`). Started against the bundled Postgres, on `127.0.0.1` only, and answered `/api/health`. The UI (`dist/`) would sit next to it; `app.ts` resolves `dist` from the working directory, so the shell sets it.                |
-| Bind address                                                                                    | `server/index.ts` listens on **`0.0.0.0`**. Inside Docker that is the container's own interface and Compose publishes it on `127.0.0.1` only. Run natively it would listen on every interface of the Mac. **A native build must change this first** (see Safety). The spike used its own entry point that listens on `127.0.0.1`.                 |
+| Spike                                                                                           | Result                                                                                                                                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bundled PostgreSQL 17.12 (`embedded-postgres` npm binaries), `listen_addresses=''`, Unix socket | `initdb` 2.6 s, empty cluster 39 MB. All 16 migrations applied unchanged in **31 ms**; the current server and pg-boss worker ran against it. `lsof` showed **no TCP listener** for Postgres. Idle Postgres used about 49 MB RSS.                                                                            |
+| Binary size                                                                                     | That package is a universal (x86_64 + arm64) build: **140 MB** of unique files; arm64-only is roughly half. It has `initdb`, `pg_ctl` and `postgres` only: **no `pg_dump`, `pg_restore` or `psql`**, so the product needs its own build (below).                                                            |
+| PGlite 0.6.3 (Postgres in WebAssembly)                                                          | All 16 migrations applied unchanged, but every connection shares **one session**: two clients both got `pg_try_advisory_lock(931877)` (the sync lock, which must be exclusive), and the second client **hung** while the first held a transaction open. The bundled Postgres behaved correctly. Not usable. |
+| Current server as one Node file (`esbuild`)                                                     | Worked (5.5 MB plus migrations), but **superseded** by the Go plan: a Node bundle would also need a ~100 MB runtime and the JIT entitlement.                                                                                                                                                                |
+| Bind address                                                                                    | `server/index.ts` listens on **`0.0.0.0`**: correct inside Docker (Compose publishes `127.0.0.1` only), wrong natively. The Go server must default to `127.0.0.1` and refuse `0.0.0.0` (see Safety).                                                                                                        |
 
 ## 1. Shape of the app
 
-| Option                                                                             | For                                                                                                                                                                                                                                                                       | Against                                                                                                                                                                                                                                                                                                      |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **A. SwiftUI shell + bundled Node server + WKWebView of the web UI** (recommended) | Server, SQL, migrations, Plaid code and tests stay exactly as they are; Docker and the Mac app run the same code. Native menu bar, Keychain, login item, sleep/wake events, Bonjour. Swift skills and `MoneyrillKit` already exist for iOS. Smallest bundle of the three. | Two runtimes to package (Node, Postgres) and sign. WKWebView is Safari's engine; the UI is tested on Chrome-ish browsers today (a quick pass in Safari is needed). Plaid Link inside a webview needs checking (OAuth banks redirect; see Risks).                                                             |
-| B. Electron (or Tauri)                                                             | Electron already contains Node, so no separate runtime; mature auto-update. Tauri gives a small shell.                                                                                                                                                                    | Electron adds Chromium (~250 MB) next to Postgres, and none of the Swift/`MoneyrillKit` work is reused. Tauri still needs a Node sidecar for the server, so it saves little and adds Rust. Keychain, login items and sleep events go through plugins.                                                        |
-| C. Full native: Swift server + SwiftUI screens from the iOS app                    | One language; the best Mac feel; no Node.                                                                                                                                                                                                                                 | Rewrites ~4,300 lines of services and SQL, the Plaid client, pg-boss scheduling, migrations and the auth code, and then **two servers** must agree (Docker users keep the Node one). The iOS screens are phone-shaped and need Mac layouts anyway. Months, with the highest risk to real data. Not worth it. |
+```
+Moneyrill.app/Contents/
+  MacOS/Moneyrill                      ← Swift shell: menu bar, window (WKWebView), Keychain, login item, sleep/wake
+  Helpers/moneyrill-server             ← the Go binary (UI and migrations embedded)
+  Helpers/postgres/{bin,lib,share}     ← PostgreSQL 17, built for this app
+  Resources/  Info.plist
+```
 
-**Process model for A.** The app is a menu bar app started at login (`SMAppService.mainApp`). It starts and watches
-three child processes: `postgres` (on a socket in a `0700` folder), the Node server, and the Node worker (or the
-worker inside the server process, to save ~70-100 MB; a small change to `index.ts`). It restarts a crashed child with
-backoff and stops them cleanly on quit (`SIGTERM`, then `pg_ctl stop -m fast`). Closing the window keeps the server
-running; quitting from the menu stops it, with a warning that the phone can no longer connect.
+- The Swift shell is a menu bar app started at login (`SMAppService.mainApp`). It starts Postgres on a socket in a
+  `0700` folder, then `moneyrill-server`, and passes the secrets from the Keychain on a pipe (never in arguments,
+  environment or files). It restarts a crashed child with backoff and stops both cleanly on quit (`SIGTERM`, then
+  `pg_ctl stop -m fast`). Closing the window keeps the server running; quitting warns that the phone can no longer
+  connect.
+- The window is the existing web UI at `http://127.0.0.1:<port>`. Native Mac screens from `MoneyrillKit` (it already
+  declares `.macOS("26.0")`) can replace it later, one screen at a time, behind the same API.
+- **Why a Swift shell and not Go alone** (Wails gives Go + the same webview): Keychain, sleep/wake events, the menu bar
+  and login items are native APIs; from Go they go through cgo packages. The iOS app is already Swift.
 
-**Later, optional:** native Mac screens built from `MoneyrillKit` (it already declares `.macOS("26.0")`). Do it one
-screen at a time behind the same API; the web UI stays the fallback and the Docker experience.
+Rejected shapes: Electron (adds Chromium, ~250 MB, and reuses none of the Swift work); a Node server bundled as is
+(works, see spikes, but ~100 MB of runtime and two runtimes to sign); a Swift server (reuses no server code and Docker
+would still need one).
 
-**Size estimate** (unpacked, arm64 only): Node runtime ~100 MB, server bundle 5.5 MB, UI a few MB, Postgres with
-`pg_dump`/`pg_restore` ~70 MB. About 180 MB, likely 60-80 MB as a DMG. (Docker today: a 540 MB image plus Docker
-Desktop.) Not measured end to end.
+**Size estimate** (unpacked, arm64): Go server 15-30 MB, UI a few MB, Postgres with `pg_dump`/`pg_restore` ~70 MB,
+Swift shell a few MB, `tsnet` adds roughly 15-25 MB. About 110-130 MB, likely 40-60 MB as a DMG (Docker today: a
+540 MB image plus Docker Desktop). Not measured.
 
-## 2. Database: keep PostgreSQL, bundle it
+## 2. The Go server
 
-**Recommendation: bundle PostgreSQL 17**, the same major version as the Docker images, so dumps move both ways.
+### Why Go (and not Rust)
 
-**Why not SQLite.** The SQL is Postgres throughout: `jsonb` (26 uses), `ON CONFLICT` upserts (29),
-`timestamptz`/`numeric(…)` columns (50+), `::date`/`::text` casts (74), `= ANY($1)` (17), `unnest(…) WITH
-ORDINALITY` for batch updates, `JOIN LATERAL` for "latest balance on or before a date", `FILTER (WHERE …)`,
-`date_trunc`, `interval`, `FOR UPDATE`, a PL/pgSQL trigger in `001_baseline.sql`, and **advisory locks** for
-migrations, seeding and the sync lock. pg-boss (the scheduler) only runs on Postgres. Moving to SQLite means
-rewriting every migration and most services, replacing the job queue, and losing `numeric` (SQLite has no exact
-decimal type; money would have to become integer cents everywhere). The Docker install would then have to move too,
-or there would be two dialects to test.
+- **Plaid has an official Go library** (`github.com/plaid/plaid-go`). Plaid ships no official Rust client; we would
+  generate one from Plaid's OpenAPI spec or use a community crate, and own its bugs, on the part where a mistake costs
+  real connections.
+- Mature parts for everything the server does: `pgx` (Postgres), `shopspring/decimal` (exact money, like
+  `decimal.js`), River or `robfig/cron` + the existing advisory lock (replacing pg-boss), `net/http` (routing,
+  cookies), `golang.org/x/crypto/scrypt` and `crypto/aes` (passphrase and token encryption), and `tsnet` (Tailscale,
+  below), which exists only for Go.
+- One small static binary, no JIT entitlement, trivial to put in a Docker image or a Mac bundle.
+- Rust would work too, but is slower to write and port, and its speed does not matter here: the slow parts today
+  (`/overview` sends 8.4 MB) are fixed by the queries and response shape, not the language.
 
-**Why not PGlite**, even though it ran every migration: it is one Postgres session shared by all connections (spike
-above). The sync code takes `pg_try_advisory_lock` on a dedicated client and runs its work through the pool; on
-PGlite the lock never excludes anyone and an open transaction stalls every other request. It is also Postgres 19
-compiled to 32-bit WebAssembly (not the 17 we test on), slower, and a pre-1.0 project. Fine for tests; not for real
-money.
+### What is ported
 
-**Where the binaries come from.** The `embedded-postgres` npm package is not enough (no `pg_dump`/`pg_restore`). Build
-PostgreSQL 17 from source with a script in the repo (`./configure --prefix=@rpath… && make install` for arm64, then
-fix install names and sign each binary with the hardened runtime), or take the binaries from Postgres.app, which is
-built for exactly this (PostgreSQL licence). Pin the minor version and update it like a dependency. Only the binaries
-we need: `postgres`, `initdb`, `pg_ctl`, `pg_dump`, `pg_restore`, `pg_isready`, `psql` (for the documented recovery).
+About 6,000 lines of TypeScript under `server/`: 45 routes, the services and their SQL, sign-in, token encryption, the
+sync and its schedule, Yahoo prices, benchmarks, archive export/import, the Monarch import, the seed for staging.
+The Plaid surface is 10 calls: `linkTokenCreate`, `itemPublicTokenExchange`, `transactionsSync`, `accountsGet`,
+`itemGet`, `itemRemove`, `institutionsGetById`, `investmentsHoldingsGet`, `investmentsTransactionsGet` and
+`sandboxPublicTokenCreate`.
 
-**Data location.** `~/Library/Application Support/Moneyrill/` holding `db/` (the cluster, `0700`), `run/` (the socket,
-`0700`), `backups/` (encrypted dumps) and `logs/`. FileVault protects it at rest. Exclude `db/` from Time Machine
-(a copy of a running cluster can be inconsistent) and keep `backups/` included: Time Machine then carries the
-encrypted dumps. Connections use `peer`/`scram` over the socket only; Postgres never opens a TCP port.
+- **SQL and migrations carry over.** The database stays Postgres, so the queries move mostly as written and
+  `server/db/migrations/` stays the one numbered, additive folder (embedded with `//go:embed`). The migration table
+  and checksums keep their format so a database migrated by the Node server is recognised as up to date.
+- **Formats that must not change**, or existing data breaks:
+  - Plaid tokens: AES-256-GCM, `base64(iv[12] ‖ tag[16] ‖ ciphertext)`, key = 64 hex characters
+    (`server/services/token-crypto.ts`). Same key, same format, or every connection fails to decrypt.
+  - Passphrase: scrypt, N=2^15, r=8, p=1, 64-byte key, 16-byte salt, NFKC-normalised, stored with its parameters in
+    `settings.auth_passphrase` (`server/auth/passphrase.ts`). Same, or the owner has to reset the passphrase.
+  - Sessions: random 32-byte base64url token in the cookie, SHA-256 hex in the database (`server/auth/service.ts`).
+    Same cookie name and attributes.
+  - The environment identity stored in the database, the archive format, and the backup format of
+    `scripts/backup.sh`.
+- **Same configuration**: `APP_ENV`, `PLAID_ENV`, `DATABASE_URL`, `PUBLIC_ORIGIN`, `ALLOW_LAN`, `TAILSCALE_HOST`,
+  `TRUST_PROXY`, `SYNC_CRON`, `SYNC_TIMEZONE`, `MARKET_DATA`, with the same checks (`server/lib/config.ts`). In Docker
+  the token key still comes from `KEY_FILE`; in the Mac app it arrives on the pipe.
+- **Same rules** as today: Host and Origin checks, CSP and security headers, five-attempt lockout, production refusing
+  Sandbox tokens and staging archives, user edits winning over synced data, a failed provider not breaking the others,
+  logs with no balances, holdings, tokens or account numbers.
 
-**Backups.** A daily job in the app (and before every update and every migration): `pg_dump -Fc`, encrypted in the
-same format as `scripts/backup.sh` (`openssl enc -aes-256-cbc -pbkdf2 -iter 600000`, done with Node's crypto so no
-OpenSSL CLI is needed), verified by restoring into a throwaway cluster as `restore-check.sh` does, keep 14. Same
-format both ways means a Docker backup restores into the Mac app and the reverse.
+### How we know it is the same server
 
-**Upgrading Postgres.** Minor versions: swap the binaries, restart. Major versions (17 → 18): the app ships the old
-major's binaries for one release, takes a backup, then either `pg_upgrade` or (simpler, and fine at tens of MB) dump
-with the new `pg_dump`, `initdb` a new cluster, restore, keep the old cluster folder until the user deletes it.
-Prefer dump/restore: it is the path already rehearsed for Docker migrations.
+- `tests/integration.ts` runs against the Go server on a disposable database (it talks HTTP, so it does not care what
+  language answers).
+- `scripts/api-snapshot.py PORT baseline` on the Node server, then `compare` on the Go server, on the same seeded
+  data: every endpoint's JSON must match.
+- `tests/smoke.ts` against the staged Go build; the web UI tests and the iOS app's `MoneyrillKit` tests are unchanged
+  because the API is.
+- Go unit tests for the pure parts (`server/lib/*` today: reports, rules, prices, hosts), ported with their cases.
+- A rehearsal on a restored copy of production (as `rehearse-migrations.sh` does) before production ever runs the Go
+  build: same counts, same overview totals.
 
-## 3. Serving the iPhone app
+The port goes route by route behind the same API. Until it is complete, the Node server stays the one in staging and
+production, so there is never a half-ported server holding real data.
 
-**Tailscale first (already works).** The server accepts `TAILSCALE_HOST` with an `https://` origin, and
-`tailscale serve --bg --https=443 http://127.0.0.1:<port>` gives the phone a real HTTPS certificate on the tailnet
-only (see `docs/development/OPERATIONS.md`). The Mac app adds: detect Tailscale (the CLI inside `Tailscale.app` or on
-the `PATH`), read the MagicDNS name, offer **Make it reachable from my phone**, which runs `tailscale serve` for the
-app's port and sets `TAILSCALE_HOST` and `TRUST_PROXY` for the server, and show the address as a QR code the iPhone
-app scans. Never `tailscale funnel`. This keeps the server on loopback and needs no certificates of our own.
+### Docker stays
 
-**Local network without Tailscale (later, if wanted).** The iOS app accepts `http://` only for localhost, and that
-should stay: the passphrase must not cross Wi-Fi in clear text. A LAN mode would need HTTPS with a self-signed
-certificate that the Mac app makes, and the iPhone pins it on first pairing (fingerprint in the QR code, so there is
-no "trust this certificate" step). Bonjour (`_moneyrill._tcp`) can help the phone find the Mac, but it only finds;
-pairing still happens by QR. Server side, `ALLOW_LAN` binds a **specific private address**, never `0.0.0.0`. It is
-about a week more work and a second path to keep secure, so do it only if Tailscale is a deal-breaker for someone.
+The Go server runs in Docker exactly as it runs in the Mac app; only the packaging differs.
 
-**Data size over the phone link.** The API has no response compression today and `/overview` is 8.4 MB (1.1 MB
-gzipped) in the profiling notes; `tailscale serve` does not compress either. Fix that (the API performance work)
-before relying on the phone over mobile data. On a Mac the blocking JSON build is less of a problem than on a NAS,
-but every phone refresh still pays for it.
+- `Dockerfile`: build with the `golang` image, copy the one binary into a small runtime image (distroless or Alpine).
+  Roughly 20-40 MB instead of 540 MB.
+- Compose barely changes: the same `db` service, volumes and healthcheck, still published on `127.0.0.1` only. App and
+  worker can stay two services (`moneyrill-server serve` / `moneyrill-server worker`) or become one.
+- The workflow stays: staging on 3002 with fake data and Plaid Sandbox, `./scripts/ship.sh --stage-only`, the
+  integration test on a disposable database, the smoke test, promote on request. Production can keep running on
+  Docker until the owner decides to move it.
+- Without Docker: `go run ./cmd/server` against a local Postgres for quick iteration.
 
-**Sleep and wake.** A sleeping Mac answers nothing: the phone shows its existing "can't reach the server" screen.
-Options for the app, all user choices in Settings:
+One codebase, one migrations folder, one set of API tests for both. The Mac app adds only packaging checks (it starts,
+binds `127.0.0.1`, survives sleep, upgrades).
 
-- **Keep the Mac awake while on power** (`IOPMAssertionCreateWithName`, `PreventUserIdleSystemSleep`): the display
-  can sleep; a laptop with its lid closed still sleeps unless on an external display. Off by default; on by default
-  for a Mac mini/desktop.
-- **Catch up on wake.** The scheduled sync (pg-boss cron, default 13:00 Pacific) only fires while the worker runs. If
-  the Mac slept through it, the app hears `NSWorkspace.didWakeNotification` and asks the server to sync when the last
-  sync is older than the schedule. Needs one small server endpoint or a worker check ("last successful sync before the
-  last scheduled time → run now"). This is worth doing even for Docker installs.
-- Say plainly in the app: an always-on Mac (a mini) is the right host; a laptop works for "on the couch, Mac open".
+## 3. Database: keep PostgreSQL, bundle it
 
-## 4. Secrets and safety
+**Bundle PostgreSQL 17**, the same major version as the Docker images, so dumps move both ways.
 
-| Secret                            | Today (Docker)                                    | Mac app                                                                                                                                                                        |
-| --------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Token key (encrypts Plaid tokens) | `secrets/production.key`, mounted as a file       | Keychain item (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), generated on first run. Passed to Node on a pipe (fd 3) at start, never in arguments, environment or disk. |
-| Backup key                        | `secrets/backup.key`                              | Keychain item. **Export** button (print or save) so it survives losing the Mac: without it, backups are useless.                                                               |
-| Plaid client id and secret        | `.env.production`                                 | Keychain items, entered once in the app's settings; passed on the same pipe.                                                                                                   |
-| Plaid access tokens               | in the database, encrypted with the token key     | Unchanged.                                                                                                                                                                     |
-| Sign-in passphrase                | scrypt hash in `settings`; created in the browser | Unchanged. The app never sees or stores it; the web UI creates it on first run, as today.                                                                                      |
-| Database password                 | generated in `.env*`                              | Not needed: socket in a `0700` folder with `peer` auth, plus a generated password in the Keychain for defence in depth.                                                        |
+- **Not SQLite.** The SQL is Postgres throughout: `jsonb` (26 uses), `ON CONFLICT` upserts (29),
+  `timestamptz`/`numeric(…)` columns (50+), `::date`/`::text` casts (74), `= ANY($1)` (17),
+  `unnest(…) WITH ORDINALITY`, `JOIN LATERAL`, `FILTER (WHERE …)`, `date_trunc`, `FOR UPDATE`, a PL/pgSQL trigger, and
+  advisory locks for migrations, seeding and the sync lock. SQLite has no exact decimal type. Changing the database
+  on top of changing the language would make the port impossible to check against the current server.
+- **Not PGlite**: one shared session (spike above), Postgres 19 in 32-bit WebAssembly, and pre-1.0. It is also a
+  JavaScript library, which the Go plan removes.
+- **Binaries:** build PostgreSQL 17 from source with a script in the repo (arm64, relocatable install names, each
+  binary signed with the hardened runtime), or take them from Postgres.app (PostgreSQL licence). Only `postgres`,
+  `initdb`, `pg_ctl`, `pg_dump`, `pg_restore`, `pg_isready`, `psql`. Pin the minor version; update it like a
+  dependency.
+- **Data location:** `~/Library/Application Support/Moneyrill/` with `db/` (the cluster, `0700`), `run/` (the socket,
+  `0700`), `tailscale/` (the `tsnet` state, `0700`), `backups/` (encrypted dumps) and `logs/`. FileVault protects it at
+  rest. Exclude `db/` from Time Machine (a copy of a running cluster can be inconsistent) and keep `backups/` in it.
+  Postgres never opens a TCP port; connections use `peer` auth over the socket.
+- **Backups:** a daily job in the Go server (and before every update and every migration): `pg_dump -Fc`, encrypted in
+  the format of `scripts/backup.sh` (`openssl enc -aes-256-cbc -pbkdf2 -iter 600000`, done in Go so no OpenSSL CLI is
+  needed), verified by restoring into a throwaway cluster as `restore-check.sh` does, keep 14. A Docker backup
+  restores into the Mac app and the reverse.
+- **Upgrading Postgres:** minor versions swap binaries. Major versions (17 → 18): ship the old major's binaries for one
+  release, back up, dump with the new `pg_dump`, `initdb` a new cluster, restore, keep the old cluster folder until the
+  user deletes it.
 
-Server changes this needs (all small, testable, and harmless for Docker):
+## 4. Connecting banks with Plaid
 
-- **Bind address.** Add `HOST` (default `127.0.0.1` outside Docker) and refuse anything that is not loopback or a
-  private address, the same rule `deploy.sh` applies today. Never `0.0.0.0` natively. Add a test.
-- **Secrets on a pipe.** `token-crypto.ts` reads `KEY_FILE`; add reading the key (and Plaid keys) from an inherited
-  file descriptor, keep `KEY_FILE` for Docker.
-- **Paths.** `dist` and the migrations folder from configurable paths instead of the working directory.
-- **No secrets in logs** stays as it is (`server/lib/log.ts`); the app's log viewer shows the same JSON lines.
+The server's part is small and the same in Docker and the Mac app: create a link token, exchange the public token for
+an access token, encrypt and save it, sync. `plaid-go` covers all of it. What needs proving is where **Link** runs.
 
-The **"first person to open the page sets the passphrase"** window gets smaller: the server is on loopback until the
-user turns on phone access, so nobody else can reach it before the passphrase exists.
+**A. Link inside the Mac app's window (first choice).** It is today's web flow, in `WKWebView` instead of a browser.
 
-The app must also refuse to start a second copy against the same data folder (Postgres's own `postmaster.pid` lock
-does most of this; the shell checks first and says so).
+- Banks without OAuth complete inside the window.
+- OAuth banks (most large US banks) send the user to the bank and back to a **redirect URI registered in the Plaid
+  dashboard** (`PLAID_REDIRECT_URI`, already passed to `linkTokenCreate`). As far as we know, Production requires an
+  `https` redirect URI and `http://localhost` is accepted only in Sandbox (to confirm in Plaid's docs). The Mac's
+  Tailscale address gives one: `https://moneyrill.tail1234.ts.net/plaid/oauth`. Each self-hosted install has its own
+  Plaid keys, so each person registers their own address. The Mac app opens Link at that HTTPS address while
+  connecting a bank, so the redirect lands where Link started.
+- The Swift shell handles the bank page opening a new window (`WKUIDelegate`) and the return to the redirect URI.
+- Check the CSP (Plaid Link is already allowed) and cookies in `WKWebView`.
 
-## 5. Distribution
+**B. Plaid Hosted Link in the default browser (fallback).** The server asks Plaid for a hosted Link URL, the app opens
+it in Safari or Chrome, Plaid handles the OAuth round trip on its own pages, and the server polls `/link/token/get`
+until the public token arrives (no public webhook needed). Avoids the redirect and webview questions; check that the
+owner's Plaid plan includes Hosted Link.
 
-- **Direct download, Developer ID, notarized** (recommended). Needs the Apple Developer Program ($99/year). Hardened
-  runtime on every binary; Node's V8 needs the `com.apple.security.cs.allow-jit` entitlement. A DMG on GitHub
-  Releases, built by CI from a tag like the Docker image.
-- **Updates with Sparkle** (EdDSA-signed appcast on GitHub Pages or Releases). The update flow: backup → swap app →
-  restart → migrations run → health check; on failure, offer the previous version (migrations stay backward
-  compatible, as the Docker upgrade notes already promise).
-- **Mac App Store: not now.** The sandbox forces everything into the app container (fine), but Postgres's shared
-  memory and child processes in the sandbox need testing (POSIX shared-memory names must carry the app group prefix;
-  `dynamic_shared_memory_type=mmap` may be required), the app needs the incoming-network entitlement, and review of a
-  finance app that runs a server and talks to Plaid is unpredictable. Revisit once the direct version is stable.
-- Universal (Intel + Apple silicon) doubles the Postgres and Node size; ship arm64 only unless someone asks.
+**From the iPhone:** at first, connect and reconnect banks on the Mac only (as today); the phone reads data. Later,
+optionally, Plaid's native iOS SDK with the same two server calls.
 
-## 6. Moving the current installation
+**Reconnect** (update mode) uses the same flow, so existing connections can be repaired without new Items. Never
+create new real Plaid Items to test: everything above is proven in Sandbox, including Sandbox's OAuth test bank.
 
-The current installation is Docker, named `stillwater-*`, with production on 3003 and staging on 3002. Staging stays
-Docker (it is the dev gate and uses Plaid Sandbox). Only production would move, and only when the owner decides.
-Nothing in this exploration touched it.
+## 5. Reaching the Mac from the iPhone: Tailscale
 
-1. **Rehearse first, on a copy.** `./scripts/backup.sh production` makes the encrypted dump as today. The Mac app's
-   **Import a Moneyrill backup** takes the `.dump.enc`, `backup.key`, the production token key and the Plaid keys
-   (from `.env.production`), restores with `pg_restore --no-owner` (so the `stillwater` database user does not matter),
-   runs migrations, and shows counts per table next to the counts `restore-check.sh` prints. Do the rehearsal in a
-   separate data folder (a debug flag), compare, delete it.
-2. **Cut over.** Stop the Docker worker and app (`docker compose -p stillwater-production stop`, never `down -v`),
-   take a fresh backup, import it, sign in with the same passphrase (the hash comes along; sessions do not, because
-   the port changes), check accounts and balances.
-3. **Never let both sync.** Plaid's `transactions/sync` keeps a cursor per Item. If the old Docker worker and the Mac
-   app both sync the same Items, each advances the cursor and each misses what the other fetched. After the cut-over
-   the Docker stack stays stopped (keep its volume and the dump for a few weeks, then remove it deliberately). The
-   existing Items keep working, so **no new Plaid Items** are needed; reconnect if a bank asks.
-4. **Plaid settings.** If `PLAID_REDIRECT_URI` is set (OAuth banks), it must match the Mac app's address; check the
-   Plaid dashboard before the cut-over.
+The iOS app accepts `http://` only for localhost, and that stays: the passphrase never crosses a network in clear
+text. Tailscale gives the phone an HTTPS address that only the owner's devices can reach. Never Funnel.
 
-The import is the same feature a new user needs to move from Docker, so it is not throwaway work.
+### Step 1: the Tailscale app on the Mac (works today)
 
-## 7. Effort and phases
+1. The user installs Tailscale on the Mac and the iPhone, same account, with **MagicDNS** and **HTTPS certificates**
+   on in the admin console.
+2. The Mac app finds the CLI (on the `PATH` or inside `Tailscale.app`; the Mac App Store edition to be checked) and
+   reads the name from `tailscale status --json`.
+3. **Make it reachable from my phone** runs `tailscale serve --bg --https=443 http://127.0.0.1:<port>` and tells the
+   server to accept that name (`TAILSCALE_HOST`, `TRUST_PROXY`). **Turn off** runs `tailscale serve reset`.
+4. The app shows the `https://…ts.net` address as a QR code for the iPhone app.
 
-Rough, for one person working with an assistant; each phase ends usable and reviewed on its own branch.
+The server stays on `127.0.0.1`; Tailscale holds the certificate.
 
-| Phase                           | What                                                                                                                                                                                                                                                                                          | Effort    |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| 0. Exploration                  | This document and the spikes.                                                                                                                                                                                                                                                                 | done      |
-| 1. Server ready to run natively | `HOST` with the loopback/private rule; secrets on a pipe; configurable `dist`/migrations paths; optional in-process worker; esbuild bundle in CI; catch-up sync. Tests for each. Benefits Docker too (catch-up sync).                                                                         | 3-5 days  |
-| 2. Mac app MVP (for the owner)  | SwiftUI menu bar + window with WKWebView; Postgres built from source and bundled; child supervision; first run (Keychain items, `initdb`); daily encrypted backups + restore check; log view; Safari pass on the UI; Plaid Link check. Signed and notarized DMG, run in a Sandbox mode first. | 2 weeks   |
-| 3. iPhone access                | Tailscale detection and `tailscale serve` button; QR pairing in the iOS app; keep-awake option; wake handling.                                                                                                                                                                                | 1 week    |
-| 4. Import from Docker           | Import flow, count comparison, rehearsal on a copy, then (owner's call) the production cut-over.                                                                                                                                                                                              | 3-5 days  |
-| 5. Releases                     | CI: build Postgres, bundle Node, sign, notarize, Sparkle appcast; update flow with backup and rollback; Postgres major-upgrade path.                                                                                                                                                          | 1-2 weeks |
-| 6. Later, optional              | Native Mac screens from `MoneyrillKit`; LAN mode with a pinned self-signed certificate; App Store study.                                                                                                                                                                                      | open      |
+### Step 2: Tailscale built into the server (`tsnet`)
 
-First usable version for the owner: phases 1-3, about four weeks. Complete for other people: phases 1-5, six to
-eight weeks.
+`tsnet` is Tailscale's Go library for a program that joins a tailnet as its own device. The Go server can use it, so
+the Mac needs no Tailscale app (the iPhone still does).
 
-## Risks to check early (phase 2, on Sandbox)
+**Sign-in, inside the Mac app:**
 
-- **Plaid Link in WKWebView.** OAuth banks redirect out and back; inside a webview that may need the redirect URI and
-  navigation handling, or opening Link in the default browser at `http://localhost:<port>` instead (which already
-  works, since Link accepts localhost). Test with Plaid Sandbox before anything else.
-- **Safari engine.** The UI has been used in Chrome; check charts, date inputs and the CSP (hashed inline script) in
-  WKWebView.
-- **Node blocking on `/overview`.** One user on a Mac is fine; a phone refreshing over Tailscale while the Mac is busy
-  feels it. Covered by the API performance work, not by this app.
-- **Signing a bundled Node and Postgres** with the hardened runtime: known to work (other apps ship both), but every
-  dylib must be signed and notarization will find the ones that are not.
+1. **Connect to Tailscale** starts `tsnet` in the server with the device name `moneyrill` and the state folder
+   `tailscale/`.
+2. `tsnet` reports that it needs a sign-in and gives a link (`https://login.tailscale.com/a/…`). The server hands it
+   to the Mac app.
+3. The app shows **Sign in to Tailscale**, which opens the link in the default browser (and a QR code to approve on
+   the phone). The user signs in on Tailscale's site and approves the device; Moneyrill never sees their Tailscale
+   password.
+4. The server sees the state turn to running, reads its name (`moneyrill.tail1234.ts.net`), gets a certificate and
+   serves HTTPS **on the tailnet only**, and accepts that name in its Host check.
+5. The app shows the address as a QR code for the iPhone, plus **Disconnect** and **Sign out of Tailscale** (removes
+   the device and deletes its state).
+
+A sketch (names to check against the current `tsnet` docs):
+
+```go
+ts := &tsnet.Server{Hostname: "moneyrill", Dir: stateDir}
+ts.Start()
+lc, _ := ts.LocalClient()
+st, _ := lc.Status(ctx) // BackendState "NeedsLogin" → st.AuthURL is the sign-in link
+// … wait for BackendState "Running", then:
+ln, _ := ts.ListenTLS("tcp", ":443") // HTTPS on the tailnet only
+go http.Serve(ln, app)
+```
+
+| State               | The Mac app shows                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Off                 | **Connect to Tailscale**                                                                                           |
+| Waiting for sign-in | **Sign in to Tailscale** (opens the link), a QR code, "waiting…"                                                   |
+| Connected           | The address, a QR code for the iPhone, **Disconnect**                                                              |
+| Sign-in expired     | **Sign in again** (device keys expire, by default after 180 days, unless key expiry is turned off for this device) |
+| Error               | What to do, for example "HTTPS certificates are off in your Tailscale admin console"                               |
+
+**Safety, built in:**
+
+- **The sign-in link is sensitive**: whoever opens it can attach the device to their own tailnet. It is shown only in
+  the Mac app, never logged and never served by the web API.
+- **Only the Mac controls it.** Connect, the sign-in link and sign-out go over the pipe between the Mac app and the
+  server (or a `127.0.0.1` endpoint that refuses tailnet requests). A device on the tailnet cannot change the
+  Tailscale setup.
+- Tailnet only: no Funnel, never `0.0.0.0`. The `tailscale/` folder holds the device's keys: private, not in
+  unencrypted backups, deleted on sign-out.
+- The tailnet name appears in public certificate-transparency logs, so it must not contain anything personal.
+- Sign-in with a pasted auth key can come later for people who manage their tailnet that way.
+
+To check in the spike: certificates from `tsnet` with MagicDNS and HTTPS on, the binary growth, and reconnecting after
+sleep.
+
+**Data size over the phone link.** The API has no response compression and `/overview` is 8.4 MB (1.1 MB gzipped).
+The Go server should compress responses and the API performance work should shrink `/overview` before the phone is
+used over mobile data.
+
+**Local network without Tailscale** (later, only if needed): HTTPS with a self-signed certificate made by the Mac app
+and pinned by the iPhone on QR pairing; Bonjour (`_moneyrill._tcp`) only to find the Mac; `ALLOW_LAN` binding one
+private address.
+
+### Sleep and wake
+
+A sleeping Mac answers nothing; the phone shows its existing "can't reach the server" screen.
+
+- **Keep the Mac awake while on power** (`IOPMAssertionCreateWithName`, `PreventUserIdleSystemSleep`): a setting, on
+  by default for a desktop, off for a laptop. A closed laptop still sleeps unless on an external display.
+- **Catch up on wake:** if the Mac slept through the scheduled sync, the app hears `NSWorkspace.didWakeNotification`
+  and the server runs the sync when the last one is older than the last scheduled time. The same check helps Docker.
+- The app says plainly that an always-on Mac (a mini) is the right host.
+
+## 6. Secrets and safety
+
+| Secret                            | Docker                                        | Mac app                                                                                                    |
+| --------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Token key (encrypts Plaid tokens) | `secrets/*.key`, mounted as a file            | Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), generated on first run, passed on the pipe. |
+| Backup key                        | `secrets/backup.key`                          | Keychain, with an **Export** button: without it, backups are useless.                                      |
+| Plaid client id and secret        | `.env*`                                       | Keychain, entered once in the app; passed on the pipe.                                                     |
+| Plaid access tokens               | in the database, encrypted with the token key | Unchanged.                                                                                                 |
+| Sign-in passphrase                | scrypt hash in `settings`                     | Unchanged: created in the web UI on first run; the Mac app never sees it.                                  |
+| Database password                 | generated in `.env*`                          | Not needed: `peer` auth on a socket in a `0700` folder.                                                    |
+| Tailscale device keys (`tsnet`)   | none                                          | `tailscale/` in the app's data folder, `0700`, deleted on sign-out.                                        |
+
+- **Bind address:** the Go server takes `HOST`, defaults to `127.0.0.1` outside Docker, and refuses anything that is
+  not loopback or a private address, the rule `deploy.sh` applies today. Never `0.0.0.0` natively. Tested. With
+  `tsnet` the tailnet listener is separate and reaches only the tailnet.
+- Until the user turns on phone access the server is on loopback only, so nobody else can claim the passphrase on a
+  fresh install.
+- The shell refuses to start a second copy on the same data folder (Postgres's `postmaster.pid` covers most of it).
+
+## 7. Distribution
+
+- **Direct download, Developer ID, notarized.** Apple Developer Program ($99/year). Sign every binary inside out with
+  `codesign --options runtime` (Go and Postgres need no JIT entitlement), `xcrun notarytool submit`,
+  `xcrun stapler staple`. A DMG on GitHub Releases, built by CI from a tag, like the Docker image.
+- **Updates with Sparkle** (EdDSA-signed appcast): back up, swap the app, restart, migrations run, health check; on
+  failure offer the previous version (migrations stay backward compatible, as the Docker upgrade notes promise).
+- **Mac App Store: not now.** A sandboxed Postgres needs testing (shared-memory names, child processes), the app needs
+  the incoming-network entitlement, and review of a finance app that runs a server is unpredictable.
+- arm64 only unless someone asks for Intel (Go cross-compiles easily; Postgres would need a second build).
+
+## 8. Moving the current installation
+
+The current installation is Docker, named `stillwater-*`, production on 3003 and staging on 3002. Staging stays Docker
+(it is the dev gate, Sandbox only). Production moves in two separate decisions, each the owner's: first to the Go
+server (still in Docker), then, optionally, from Docker to the Mac app. Nothing in this exploration touched it.
+
+1. **Go server on Docker.** Rehearse on a restored production copy (counts, overview totals, `api-snapshot.py
+compare` against the Node server on the same copy), then promote as any release. Same database, same token key,
+   same passphrase; sessions keep working if the cookie is unchanged.
+2. **Docker to the Mac app.** `./scripts/backup.sh production` makes the encrypted dump. The Mac app's **Import a
+   Moneyrill backup** takes the `.dump.enc`, `backup.key`, the production token key and the Plaid keys, restores with
+   `pg_restore --no-owner` (the `stillwater` database user does not matter), runs migrations and shows counts per table
+   next to those `restore-check.sh` prints. Rehearse into a separate data folder first and delete it.
+3. **Cut over.** Stop the Docker app and worker (`docker compose -p stillwater-production stop`, never `down -v`),
+   take a fresh backup, import, sign in with the same passphrase, check accounts and balances.
+4. **Never let both sync.** Plaid's `transactions/sync` keeps one cursor per Item; if the Docker worker and the Mac app
+   both sync, each misses what the other fetched. After the cut-over Docker stays stopped (keep its volume and the
+   dump for a few weeks). Existing Items keep working: **no new Plaid Items**; Reconnect if a bank asks.
+5. **Plaid settings.** Register the new redirect URI (the Mac's Tailscale address) in the Plaid dashboard before
+   connecting OAuth banks from the Mac app.
+
+## 9. Effort and phases
+
+Rough, for one person working with an assistant; each phase ends usable on its own branch, staged and approved as
+usual.
+
+| Phase                      | What                                                                                                                                                                                                                            | Effort    |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| 0. Exploration             | This document; the Postgres and PGlite spikes.                                                                                                                                                                                  | done      |
+| 1. Spike                   | Go server with health, sign-in, link token and exchange; Plaid Link (plain and OAuth, Sandbox) in a minimal Swift window; `tsnet` sign-in and HTTPS on a test device; the Go Docker image. See [Next spike](#next-spike).       | 3-5 days  |
+| 2. Go server, full parity  | Port all 45 routes, sync, schedule (River or cron + lock), prices, archive, imports, seed; `HOST` rule, compression, catch-up sync. Integration test, `api-snapshot.py compare` and smoke test pass; staging runs the Go build. | 3-5 weeks |
+| 3. Go server in production | Rehearsal on a production copy, then promote on the owner's request (still Docker).                                                                                                                                             | 2-3 days  |
+| 4. Mac app MVP             | Swift shell, bundled Postgres built from source, supervision, Keychain, first run, daily encrypted backups, Plaid Link in the window, Safari pass on the UI. Signed, notarized DMG, run on Sandbox data first.                  | 2 weeks   |
+| 5. iPhone access           | Step 1 (`tailscale serve` button, QR pairing in the iOS app), then step 2 (`tsnet` sign-in); keep-awake and wake handling.                                                                                                      | 1-2 weeks |
+| 6. Import from Docker      | Import flow, count comparison, rehearsal; the production cut-over on the owner's decision.                                                                                                                                      | 3-5 days  |
+| 7. Releases                | CI: build Postgres, build Go, sign, notarize, Sparkle appcast; update flow with backup and rollback; Postgres major-upgrade path.                                                                                               | 1-2 weeks |
+| 8. Later, optional         | Native Mac screens from `MoneyrillKit`; Plaid iOS SDK on the phone; LAN mode with a pinned certificate; auth-key Tailscale sign-in; App Store study.                                                                            | open      |
+
+The Go port is the largest part and is worth it only together with the Mac app (or for the smaller Docker image).
+First usable Mac app for the owner: phases 1-5, about 8-10 weeks. Complete for other people: phases 1-7, about 10-13
+weeks.
+
+## Next spike
+
+Throwaway, in a scratch folder, Sandbox only, nothing on staging or production:
+
+1. A Go server on a copy of the current tables (bundled Postgres on a socket), listening on `127.0.0.1`: `/api/health`,
+   the passphrase sign-in (reading a hash made by the Node server, to prove the format), `link/token/create` and the
+   public-token exchange (decryptable by the Node code, to prove the token format).
+2. A minimal Swift window loading it; Plaid Link with Sandbox's plain bank and its OAuth test bank. The owner clicks
+   through Plaid's screens (they are Plaid's pages); the Sandbox keys come from `.env` and are never printed.
+3. `tsnet`: sign in a test device to the owner's tailnet (the owner opens the link), serve a page over HTTPS, open it
+   from the iPhone, check the binary size and reconnecting after sleep, then sign the device out and remove it.
+4. The Go server as a Docker image on a throwaway database: image size, the integration test's first endpoints.
+5. Write the results into this document: what worked, sizes, the redirect setup, and whether Hosted Link is needed.
+
+## Risks to check early
+
+- **OAuth redirect in `WKWebView`** and Plaid's rules for the redirect URI in Production. Fallback: Hosted Link.
+- **Port drift:** a subtle difference (rounding, dates in UTC, sort order, null vs missing) between the Node and Go
+  servers. Mitigated by `api-snapshot.py compare` on the same data and the rehearsal on a production copy.
+- **Safari engine:** charts, date inputs and the hashed inline script under CSP in `WKWebView`.
+- **`tsnet` certificates and sleep:** expected to work; not yet tried here.
+- **Signing a bundled Postgres** with the hardened runtime: every dylib must be signed; notarization finds the rest.
 
 ## Open questions for the owner
 
-1. Is this for you only, or for other people to download? (Decides phase 5, the Apple Developer account, and how
-   much import/upgrade polish is needed.)
-2. Which Mac would be the server: an always-on desktop/mini, or a laptop?
-3. Is Tailscale on the phone acceptable as the only remote path, or is LAN-without-Tailscale a must?
-4. Keep Docker as a supported install alongside the Mac app? (Recommended: yes, same server code.)
-5. Should the Mac app have a Sandbox/demo mode for trying it, or production only (staging stays Docker)?
-6. When (if ever) to move production off Docker: right after phase 4, or after the app has run on Sandbox data for a
-   while?
+1. Is the app for you only, or for other people to download? (Decides phase 7, the Apple Developer account and the
+   import/upgrade polish.)
+2. Is the Go port worth 3-5 weeks on its own merits, or only if the Mac app goes ahead?
+3. Which Mac would be the server: an always-on desktop or mini, or a laptop?
+4. Tailscale step 1 only at first, or go straight to the built-in `tsnet` sign-in?
+5. Is connecting banks on the Mac only (as today) enough, or should the iPhone connect banks too (Plaid iOS SDK)?
+6. Does your Plaid plan include Hosted Link, and which redirect URI is registered today?
+7. When (if ever) to move production: to the Go server on Docker first, then to the Mac app?
