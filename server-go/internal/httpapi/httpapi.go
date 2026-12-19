@@ -21,6 +21,7 @@ import (
 	"github.com/betty1116/moneyrill/server-go/internal/overview"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 	"github.com/betty1116/moneyrill/server-go/internal/readapi"
+	"github.com/betty1116/moneyrill/server-go/internal/syncer"
 	"github.com/betty1116/moneyrill/server-go/internal/writeapi"
 )
 
@@ -133,6 +134,7 @@ func New(cfg *config.Config, d Deps) http.Handler {
 		io.WriteString(w, csv) //nolint:errcheck
 	})
 	registerWrites(mux, writeapi.API{DB: d.DB, Cfg: cfg})
+	registerSync(mux, syncer.New(d.DB, cfg))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "Unknown endpoint"})
 	})

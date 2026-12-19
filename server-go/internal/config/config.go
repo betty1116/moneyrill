@@ -28,6 +28,8 @@ type Config struct {
 	Production    bool
 	Origin        string
 	HasKeys       bool
+	PlaidClientID string
+	PlaidSecret   string
 	RedirectURI   string
 	AllowLan      bool
 	TailscaleHost string
@@ -100,7 +102,7 @@ func Load(get func(string) string) (*Config, error) {
 	}
 	return &Config{
 		AppEnv: appEnv, PlaidEnv: plaidEnv, Production: appEnv == "production", Origin: origin,
-		HasKeys:     get("PLAID_CLIENT_ID") != "" && get("PLAID_SECRET") != "",
+		HasKeys: get("PLAID_CLIENT_ID") != "" && get("PLAID_SECRET") != "", PlaidClientID: get("PLAID_CLIENT_ID"), PlaidSecret: get("PLAID_SECRET"),
 		RedirectURI: get("PLAID_REDIRECT_URI"),
 		AllowLan:    get("ALLOW_LAN") == "true", TailscaleHost: ts, TrustProxy: get("TRUST_PROXY") == "true",
 		SyncCron: cron, SyncTimezone: tz, MarketData: get("MARKET_DATA") != "off",

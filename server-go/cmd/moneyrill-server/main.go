@@ -21,6 +21,7 @@ import (
 	"github.com/betty1116/moneyrill/server-go/internal/config"
 	"github.com/betty1116/moneyrill/server-go/internal/httpapi"
 	"github.com/betty1116/moneyrill/server-go/internal/migrate"
+	"github.com/betty1116/moneyrill/server-go/internal/syncer"
 	"github.com/betty1116/moneyrill/server-go/internal/tokencrypto"
 )
 
@@ -94,6 +95,14 @@ func main() {
 	defer pool.Close()
 	if err := migrate.Run(ctx, pool, moneyrill.Migrations, "server/db/migrations", cfg.PlaidEnv, cfg.Production); err != nil {
 		fatal("db.migrate", err)
+	}
+	// "worker" runs only the schedule (the Docker worker service); RUN_WORKER=true runs it inside the server (the Mac app).
+	if len(os.Args) > 1 && os.Args[1] == "worker" {
+		syncer.New(pool, cfg).RunScheduler(ctx)
+		return
+	}
+	if os.Getenv("RUN_WORKER") == "true" {
+		go syncer.New(pool, cfg).RunScheduler(ctx)
 	}
 	srv := &http.Server{Addr: cfg.ListenAddr(), Handler: httpapi.LogRequests(httpapi.New(cfg, httpapi.Deps{Auth: auth.New(auth.PgStore{Pool: pool}, 400*time.Millisecond), DB: pool, UI: webUI(cfg)})), ReadHeaderTimeout: 10 * time.Second}
 	go func() {

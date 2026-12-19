@@ -9,6 +9,7 @@ import (
 
 	"github.com/betty1116/moneyrill/server-go/internal/apierr"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
+	"github.com/betty1116/moneyrill/server-go/internal/syncer"
 	"github.com/betty1116/moneyrill/server-go/internal/writeapi"
 )
 
@@ -147,5 +148,28 @@ func registerWrites(mux *http.ServeMux, wr writeapi.API) {
 	})
 	writeRoute(mux, "POST /api/transactions/import-monarch", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
 		return wr.ImportMonarch(ctx, b)
+	})
+}
+
+// registerSync adds the routes that talk to Plaid. A sync keeps going if the browser goes away.
+func registerSync(mux *http.ServeMux, sv *syncer.Service) {
+	detached := func(ctx context.Context) context.Context { return context.WithoutCancel(ctx) }
+	writeRoute(mux, "POST /api/sync", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		res, err := sv.SyncAll(detached(ctx))
+		return res.Row(), err
+	})
+	writeRoute(mux, "POST /api/sandbox-samples", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		res, err := sv.SandboxSamples(detached(ctx))
+		return res.Row(), err
+	})
+	writeRoute(mux, "POST /api/link", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return sv.CreateLink(ctx, b)
+	})
+	writeRoute(mux, "POST /api/exchange", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		res, err := sv.Exchange(detached(ctx), b)
+		return res.Row(), err
+	})
+	writeRoute(mux, "POST /api/connections/{id}/disconnect", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return sv.Disconnect(ctx, r.PathValue("id"))
 	})
 }
