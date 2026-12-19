@@ -2,7 +2,9 @@
 
 Status: **proposal, for the owner to decide** (revised 2026-12-18: Go server and built-in Tailscale). Nothing here is
 built. The spikes below ran in a scratch folder on made-up data; staging, production and the iOS demo server were not
-touched. The Go, Plaid Link and Tailscale parts are not spiked yet (see [Next spike](#next-spike)).
+touched. **Plaid Link in a native SwiftUI sheet is verified in Sandbox**, plain and OAuth banks (2026-12-18, see
+[section 4](#4-connecting-banks-with-plaid)). The Go and Tailscale parts are not spiked yet (see
+[Next spike](#next-spike)).
 
 ## The idea
 
@@ -16,8 +18,9 @@ Rewrite the server in **Go**, keeping the API exactly as it is so the web UI and
 **PostgreSQL 17**. The Go server is one static binary with the UI and migrations embedded. It runs in **Docker** for
 development, staging and anyone who self-hosts that way, and inside a **native SwiftUI Mac app** (menu bar + window)
 next to a bundled Postgres that listens only on a Unix socket. The window shows the existing web UI in a `WKWebView`.
-Secrets live in the **Keychain**. **Plaid Link** runs in that window, with OAuth banks returning to the Mac's
-Tailscale HTTPS address; Plaid's Hosted Link in the default browser is the fallback. The iPhone reaches the Mac
+Secrets live in the **Keychain**. **Plaid Link** opens in a sheet from a native SwiftUI button, and an OAuth bank's
+page opens in a separate window the app creates (verified in Sandbox); Plaid's Hosted Link in a system browser sheet
+is the fallback. The iPhone reaches the Mac
 through **Tailscale**: first through the Tailscale app already installed (`tailscale serve`, which works today), then
 through **`tsnet` built into the Go server**, with a Tailscale sign-in inside the Mac app so no separate Tailscale
 install is needed on the Mac. Ship it outside the App Store, signed with Developer ID and notarized, with Sparkle for
@@ -27,13 +30,14 @@ updates.
 
 All in a throwaway scratch folder (not kept), on an M-series Mac, macOS 27:
 
-| Spike                                                                                           | Result                                                                                                                                                                                                                                                                                                      |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bundled PostgreSQL 17.12 (`embedded-postgres` npm binaries), `listen_addresses=''`, Unix socket | `initdb` 2.6 s, empty cluster 39 MB. All 16 migrations applied unchanged in **31 ms**; the current server and pg-boss worker ran against it. `lsof` showed **no TCP listener** for Postgres. Idle Postgres used about 49 MB RSS.                                                                            |
-| Binary size                                                                                     | That package is a universal (x86_64 + arm64) build: **140 MB** of unique files; arm64-only is roughly half. It has `initdb`, `pg_ctl` and `postgres` only: **no `pg_dump`, `pg_restore` or `psql`**, so the product needs its own build (below).                                                            |
-| PGlite 0.6.3 (Postgres in WebAssembly)                                                          | All 16 migrations applied unchanged, but every connection shares **one session**: two clients both got `pg_try_advisory_lock(931877)` (the sync lock, which must be exclusive), and the second client **hung** while the first held a transaction open. The bundled Postgres behaved correctly. Not usable. |
-| Current server as one Node file (`esbuild`)                                                     | Worked (5.5 MB plus migrations), but **superseded** by the Go plan: a Node bundle would also need a ~100 MB runtime and the JIT entitlement.                                                                                                                                                                |
-| Bind address                                                                                    | `server/index.ts` listens on **`0.0.0.0`**: correct inside Docker (Compose publishes `127.0.0.1` only), wrong natively. The Go server must default to `127.0.0.1` and refuse `0.0.0.0` (see Safety).                                                                                                        |
+| Spike                                                                                           | Result                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Bundled PostgreSQL 17.12 (`embedded-postgres` npm binaries), `listen_addresses=''`, Unix socket | `initdb` 2.6 s, empty cluster 39 MB. All 16 migrations applied unchanged in **31 ms**; the current server and pg-boss worker ran against it. `lsof` showed **no TCP listener** for Postgres. Idle Postgres used about 49 MB RSS.                                                                                                                                                                                                           |
+| Binary size                                                                                     | That package is a universal (x86_64 + arm64) build: **140 MB** of unique files; arm64-only is roughly half. It has `initdb`, `pg_ctl` and `postgres` only: **no `pg_dump`, `pg_restore` or `psql`**, so the product needs its own build (below).                                                                                                                                                                                           |
+| PGlite 0.6.3 (Postgres in WebAssembly)                                                          | All 16 migrations applied unchanged, but every connection shares **one session**: two clients both got `pg_try_advisory_lock(931877)` (the sync lock, which must be exclusive), and the second client **hung** while the first held a transaction open. The bundled Postgres behaved correctly. Not usable.                                                                                                                                |
+| Current server as one Node file (`esbuild`)                                                     | Worked (5.5 MB plus migrations), but **superseded** by the Go plan: a Node bundle would also need a ~100 MB runtime and the JIT entitlement.                                                                                                                                                                                                                                                                                               |
+| Plaid Link in a native SwiftUI Mac app (Sandbox, separate throwaway project)                    | **Works**, plain and OAuth banks. A SwiftUI button opened a sheet hosting Link (`WKWebView`); Link's result came back to Swift, a token server on `127.0.0.1` exchanged it. Plain bank: 14 accounts. OAuth bank: Link opened the bank's page in a separate window the app created, it closed after approval, and the exchange returned 9 accounts. No redirect URI was registered. Details in [section 4](#4-connecting-banks-with-plaid). |
+| Bind address                                                                                    | `server/index.ts` listens on **`0.0.0.0`**: correct inside Docker (Compose publishes `127.0.0.1` only), wrong natively. The Go server must default to `127.0.0.1` and refuse `0.0.0.0` (see Safety).                                                                                                                                                                                                                                       |
 
 ## 1. Shape of the app
 
@@ -168,20 +172,42 @@ binds `127.0.0.1`, survives sleep, upgrades).
 The server's part is small and the same in Docker and the Mac app: create a link token, exchange the public token for
 an access token, encrypt and save it, sync. `plaid-go` covers all of it. What needs proving is where **Link** runs.
 
-**A. Link inside the Mac app's window (first choice).** It is today's web flow, in `WKWebView` instead of a browser.
+Plaid has no macOS SDK, so even with native SwiftUI screens Link itself is a web page: the app opens it only for
+connecting or reconnecting a bank.
 
-- Banks without OAuth complete inside the window.
-- OAuth banks (most large US banks) send the user to the bank and back to a **redirect URI registered in the Plaid
-  dashboard** (`PLAID_REDIRECT_URI`, already passed to `linkTokenCreate`). As far as we know, Production requires an
-  `https` redirect URI and `http://localhost` is accepted only in Sandbox (to confirm in Plaid's docs). The Mac's
-  Tailscale address gives one: `https://moneyrill.tail1234.ts.net/plaid/oauth`. Each self-hosted install has its own
-  Plaid keys, so each person registers their own address. The Mac app opens Link at that HTTPS address while
-  connecting a bank, so the redirect lands where Link started.
-- The Swift shell handles the bank page opening a new window (`WKUIDelegate`) and the return to the redirect URI.
-- Check the CSP (Plaid Link is already allowed) and cookies in `WKWebView`.
+**A. A Link sheet opened from native SwiftUI (chosen, verified in Sandbox).**
 
-**B. Plaid Hosted Link in the default browser (fallback).** The server asks Plaid for a hosted Link URL, the app opens
-it in Safari or Chrome, Plaid handles the OAuth round trip on its own pages, and the server polls `/link/token/get`
+1. A native **Connect a bank** button opens a SwiftUI sheet hosting a `WKWebView`.
+2. The sheet loads a small page served by the server (`/plaid/link`) that creates a link token and opens Link with
+   Plaid's `link-initialize.js`.
+3. Link's callbacks go to Swift through a `WKScriptMessageHandler`: `onSuccess` hands over the public token, which
+   Swift sends to the server to exchange; `onExit` closes the sheet; `onEvent` can drive progress or logging.
+4. **OAuth banks:** Link opens the bank's page with `window.open`. The app's `WKUIDelegate` creates a real window for
+   it (`createWebViewWith`) and closes it on `webViewDidClose`. The configuration sets
+   `javaScriptCanOpenWindowsAutomatically = true`, since Link may open that window after an async step rather than
+   inside the click.
+
+**Spike result (2026-12-18, Plaid Sandbox, a throwaway SwiftUI app and a throwaway token server on `127.0.0.1`, no
+Moneyrill code; deleted afterwards along with its 3 Sandbox Items):**
+
+| Bank                                                     | Result                                                                                                                                                                                                                             |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First Platypus Bank (no OAuth), Sandbox test credentials | Connected, 3 times. Link finished in the sheet; `onSuccess` reached Swift; the exchange and `/accounts/get` returned 14 accounts.                                                                                                  |
+| First Platypus Bank – OAuth                              | Connected. Link's `OPEN_OAUTH` opened the bank page in a separate app window; after approval the window closed and Link continued to account selection and success; the exchange returned 9 accounts. **No redirect URI was set.** |
+
+What it showed, and what it did not:
+
+- The OAuth round trip ran in the separate window, so **no redirect URI was needed in Sandbox**. Production may still
+  require one for some banks; Plaid's rules for desktop web are to be confirmed. If it does, the Mac's Tailscale HTTPS
+  address (`https://moneyrill.tail1234.ts.net/plaid/oauth`) can be registered in the Plaid dashboard (each
+  self-hosted install has its own Plaid keys, so its own registration).
+- Sandbox's OAuth page is hosted by Plaid. **A real bank's site may refuse to load in an app's web view.** Only a
+  production Reconnect will show that; option B is the fallback.
+- Size the sheet so Link's buttons stay clear of Plaid's Sandbox-mode panel (the spike used 460 × 900).
+- The page the sheet loads must keep the server's CSP (Plaid Link is already allowed there).
+
+**B. Plaid Hosted Link in a system browser sheet (fallback).** The server asks Plaid for a hosted Link URL, the app
+opens it with `ASWebAuthenticationSession` (real Safari, which banks accept), Plaid handles the OAuth round trip on its own pages, and the server polls `/link/token/get`
 until the public token arrives (no public webhook needed). Avoids the redirect and webview questions; check that the
 owner's Plaid plan includes Hosted Link.
 
@@ -189,7 +215,7 @@ owner's Plaid plan includes Hosted Link.
 optionally, Plaid's native iOS SDK with the same two server calls.
 
 **Reconnect** (update mode) uses the same flow, so existing connections can be repaired without new Items. Never
-create new real Plaid Items to test: everything above is proven in Sandbox, including Sandbox's OAuth test bank.
+create new real Plaid Items to test: test in Sandbox, including Sandbox's OAuth test bank.
 
 ## 5. Reaching the Mac from the iPhone: Tailscale
 
@@ -328,8 +354,8 @@ compare` against the Node server on the same copy), then promote as any release.
 4. **Never let both sync.** Plaid's `transactions/sync` keeps one cursor per Item; if the Docker worker and the Mac app
    both sync, each misses what the other fetched. After the cut-over Docker stays stopped (keep its volume and the
    dump for a few weeks). Existing Items keep working: **no new Plaid Items**; Reconnect if a bank asks.
-5. **Plaid settings.** Register the new redirect URI (the Mac's Tailscale address) in the Plaid dashboard before
-   connecting OAuth banks from the Mac app.
+5. **Plaid settings.** If a bank needs a redirect URI in Production, register the Mac's Tailscale address in the
+   Plaid dashboard before reconnecting it from the Mac app (not needed in the Sandbox test).
 
 ## 9. Effort and phases
 
@@ -338,8 +364,8 @@ usual.
 
 | Phase                      | What                                                                                                                                                                                                                            | Effort    |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| 0. Exploration             | This document; the Postgres and PGlite spikes.                                                                                                                                                                                  | done      |
-| 1. Spike                   | Go server with health, sign-in, link token and exchange; Plaid Link (plain and OAuth, Sandbox) in a minimal Swift window; `tsnet` sign-in and HTTPS on a test device; the Go Docker image. See [Next spike](#next-spike).       | 3-5 days  |
+| 0. Exploration             | This document; the Postgres, PGlite and Plaid Link spikes.                                                                                                                                                                      | done      |
+| 1. Spike                   | Go server with health, sign-in, link token and exchange; `tsnet` sign-in and HTTPS on a test device; the Go Docker image. See [Next spike](#next-spike).                                                                        | 3-5 days  |
 | 2. Go server, full parity  | Port all 45 routes, sync, schedule (River or cron + lock), prices, archive, imports, seed; `HOST` rule, compression, catch-up sync. Integration test, `api-snapshot.py compare` and smoke test pass; staging runs the Go build. | 3-5 weeks |
 | 3. Go server in production | Rehearsal on a production copy, then promote on the owner's request (still Docker).                                                                                                                                             | 2-3 days  |
 | 4. Mac app MVP             | Swift shell, bundled Postgres built from source, supervision, Keychain, first run, daily encrypted backups, Plaid Link in the window, Safari pass on the UI. Signed, notarized DMG, run on Sandbox data first.                  | 2 weeks   |
@@ -359,16 +385,18 @@ Throwaway, in a scratch folder, Sandbox only, nothing on staging or production:
 1. A Go server on a copy of the current tables (bundled Postgres on a socket), listening on `127.0.0.1`: `/api/health`,
    the passphrase sign-in (reading a hash made by the Node server, to prove the format), `link/token/create` and the
    public-token exchange (decryptable by the Node code, to prove the token format).
-2. A minimal Swift window loading it; Plaid Link with Sandbox's plain bank and its OAuth test bank. The owner clicks
-   through Plaid's screens (they are Plaid's pages); the Sandbox keys come from `.env` and are never printed.
-3. `tsnet`: sign in a test device to the owner's tailnet (the owner opens the link), serve a page over HTTPS, open it
+2. `tsnet`: sign in a test device to the owner's tailnet (the owner opens the link), serve a page over HTTPS, open it
    from the iPhone, check the binary size and reconnecting after sleep, then sign the device out and remove it.
-4. The Go server as a Docker image on a throwaway database: image size, the integration test's first endpoints.
-5. Write the results into this document: what worked, sizes, the redirect setup, and whether Hosted Link is needed.
+3. The Go server as a Docker image on a throwaway database: image size, the integration test's first endpoints.
+4. Write the results into this document: what worked, sizes, and the Go server's link-token and exchange calls
+   against the verified Link sheet.
+
+Plaid Link in a native Mac app was spiked on its own and works in Sandbox (section 4).
 
 ## Risks to check early
 
-- **OAuth redirect in `WKWebView`** and Plaid's rules for the redirect URI in Production. Fallback: Hosted Link.
+- **Real banks' OAuth pages in an app's web view** (Sandbox works) and whether Production needs a redirect URI.
+  Fallback: Hosted Link in `ASWebAuthenticationSession`.
 - **Port drift:** a subtle difference (rounding, dates in UTC, sort order, null vs missing) between the Node and Go
   servers. Mitigated by `api-snapshot.py compare` on the same data and the rehearsal on a production copy.
 - **Safari engine:** charts, date inputs and the hashed inline script under CSP in `WKWebView`.
@@ -383,5 +411,5 @@ Throwaway, in a scratch folder, Sandbox only, nothing on staging or production:
 3. Which Mac would be the server: an always-on desktop or mini, or a laptop?
 4. Tailscale step 1 only at first, or go straight to the built-in `tsnet` sign-in?
 5. Is connecting banks on the Mac only (as today) enough, or should the iPhone connect banks too (Plaid iOS SDK)?
-6. Does your Plaid plan include Hosted Link, and which redirect URI is registered today?
+6. Does your Plaid plan include Hosted Link (the fallback), and is a redirect URI registered today?
 7. When (if ever) to move production: to the Go server on Docker first, then to the Mac app?
