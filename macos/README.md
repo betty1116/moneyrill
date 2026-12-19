@@ -1,0 +1,43 @@
+# Moneyrill for Mac (first shell)
+
+A SwiftUI app that carries its own server and database. It shows the existing web UI in a `WKWebView`; the UI, the API and
+the data formats are the ones of the Docker version. Nothing here is distributed or notarized yet.
+
+```
+Moneyrill.app
+ ├─ SwiftUI window ── WKWebView ── http://localhost:3041 (sandbox) / 3043 (production)
+ ├─ Resources/moneyrill-server     the Go server (server-go/), with the web UI inside, listens on 127.0.0.1 only
+ └─ PostgreSQL 17                  Unix socket only (listen_addresses=''), data in ~/Library/Application Support/Moneyrill/<mode>/pg
+```
+
+- **Secrets:** the key that encrypts Plaid tokens is made on first start and kept in the login Keychain
+  (`app.moneyrill.mac`), handed to the server as `TOKEN_KEY`; the Plaid client id and secret are saved there from
+  Settings (⌘,). Nothing secret is written to a file.
+- **Two modes, two databases:** sandbox (fake data) and production never share a database or a key.
+- **Plaid Link** opens in a sheet (`createWebViewWith`), as checked in the Option A spike; bank links open in the browser.
+- **Schedule:** the server runs the sync schedule itself (`RUN_WORKER=true`) while the app is open.
+- **Quitting** stops the server, then Postgres (`pg_ctl -m fast stop`).
+
+## Build and run (development)
+
+```sh
+brew install postgresql@17 xcodegen   # the release app will carry its own Postgres
+npm run build                         # the web UI the server embeds
+cd macos && xcodegen generate
+xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Debug build
+```
+
+The build compiles the Go server into the app (`scripts/build-server.sh`). Postgres is found in the app's
+`Resources/postgres/bin`, else `$MONEYRILL_PG_BIN`, else Homebrew. Logs: `~/Library/Application Support/Moneyrill/logs`.
+
+## Checked
+
+Built with Xcode 27 and started: Postgres came up on its socket only, the server answered on 127.0.0.1:3041, the web UI
+rendered in the window (create-passphrase screen), the token key was in the Keychain, and closing the window stopped
+the server and the database.
+
+## Not done
+
+- Bundle and sign Postgres inside the app; Developer ID signing, notarization, Sparkle updates.
+- Plaid Link was not tried in this shell (only in the spike); production Plaid, Tailscale (`tailscale serve`, then `tsnet`).
+- Moving data from the Docker version (a separate decision; never sync one Plaid Item from both).

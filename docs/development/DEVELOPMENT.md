@@ -14,6 +14,8 @@ npm run format     # fix formatting
 npm run test:ui    # UI tests only (Vitest + React Testing Library)
 ```
 
+The Go server (`server-go/`, in progress, see its README) has its own check: `npm run test:go` (needs Go). CI runs it.
+
 `npm install` enables a pre-commit hook (`.githooks/pre-commit`) that runs `npm run check`; skip it only in an emergency with `git commit --no-verify`. GitHub Actions (`.github/workflows/ci.yml`) runs the same checks on every push, plus the migrations and API integration tests against a throwaway PostgreSQL service, and builds the Docker image. It never receives Plaid credentials.
 
 ## Database migrations

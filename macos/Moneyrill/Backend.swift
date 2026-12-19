@@ -1,0 +1,223 @@
+import AppKit
+import Foundation
+
+/// Which Plaid environment (and so which database) the app runs against. The two never share data.
+enum Mode: String, CaseIterable, Identifiable {
+    case sandbox, production
+    var id: String { rawValue }
+    var port: Int { self == .sandbox ? 3041 : 3043 }
+    var appEnv: String { self == .sandbox ? "staging" : "production" }
+}
+
+struct BackendError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
+/// Starts and stops what the app runs on: a PostgreSQL that listens only on a Unix socket, and the Go server on
+/// 127.0.0.1. The web UI is served by that server and shown in a WKWebView.
+@MainActor
+final class Backend: ObservableObject {
+    enum State {
+        case starting(String)
+        case ready(URL)
+        case failed(String)
+    }
+
+    @Published var state: State = .starting("Starting")
+    private var server: Process?
+    private var pgBin: URL?
+    private var pgData: URL?
+    private var socketDir: URL?
+    private var task: Task<Void, Never>?
+
+    static var mode: Mode {
+        get { Mode(rawValue: UserDefaults.standard.string(forKey: "mode") ?? "") ?? .sandbox }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "mode") }
+    }
+
+    static var supportDir: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Moneyrill", isDirectory: true)
+    }
+
+    static var logsDir: URL { supportDir.appendingPathComponent("logs", isDirectory: true) }
+
+    func start() {
+        task?.cancel()
+        task = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let url = try await self.launch()
+                self.state = .ready(url)
+            } catch {
+                self.stop()
+                self.state = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    func restart() {
+        stop()
+        state = .starting("Restarting")
+        start()
+    }
+
+    // MARK: PostgreSQL
+
+    /// Postgres binaries: inside the app (Resources/postgres/bin), else MONEYRILL_PG_BIN, else a Homebrew install.
+    private func findPostgres() throws -> URL {
+        var candidates: [URL] = []
+        if let res = Bundle.main.resourceURL { candidates.append(res.appendingPathComponent("postgres/bin")) }
+        if let env = ProcessInfo.processInfo.environment["MONEYRILL_PG_BIN"] { candidates.append(URL(fileURLWithPath: env)) }
+        candidates.append(URL(fileURLWithPath: "/opt/homebrew/opt/postgresql@17/bin"))
+        candidates.append(URL(fileURLWithPath: "/usr/local/opt/postgresql@17/bin"))
+        for c in candidates where FileManager.default.isExecutableFile(atPath: c.appendingPathComponent("pg_ctl").path) { return c }
+        throw BackendError(message: "PostgreSQL 17 was not found. The release app carries its own; for development install it with: brew install postgresql@17")
+    }
+
+    @discardableResult
+    private func run(_ tool: String, _ args: [String], env: [String: String] = [:]) async throws -> String {
+        guard let bin = pgBin else { throw BackendError(message: "PostgreSQL is not set up") }
+        let p = Process()
+        p.executableURL = bin.appendingPathComponent(tool)
+        p.arguments = args
+        // LC_ALL: without a valid locale macOS starts postgres multithreaded and it refuses to run.
+        p.environment = ProcessInfo.processInfo.environment.merging(["LC_ALL": "en_US.UTF-8"].merging(env) { $1 }) { $1 }
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = pipe
+        try p.run()
+        let data = await Task.detached { pipe.fileHandleForReading.readDataToEndOfFile() }.value
+        p.waitUntilExit()
+        let text = String(decoding: data, as: UTF8.self)
+        if p.terminationStatus != 0 { throw BackendError(message: "\(tool) failed: \(text.suffix(600))") }
+        return text
+    }
+
+    /// A Unix socket path is limited to about 100 bytes; a long home folder path falls back to a short one.
+    private func socketFolder(under dir: URL) throws -> URL {
+        let preferred = dir.appendingPathComponent("sock", isDirectory: true)
+        let path = preferred.path
+        let chosen = path.utf8.count <= 80 ? preferred : URL(fileURLWithPath: "/tmp/moneyrill-\(getuid())-\(Self.mode.rawValue)", isDirectory: true)
+        try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        return chosen
+    }
+
+    private func startPostgres() async throws -> String {
+        state = .starting("Starting the database")
+        let bin = try findPostgres()
+        pgBin = bin
+        let dir = Self.supportDir.appendingPathComponent(Self.mode.rawValue, isDirectory: true)
+        let data = dir.appendingPathComponent("pg", isDirectory: true)
+        let sock = try socketFolder(under: dir)
+        pgData = data
+        socketDir = sock
+        try FileManager.default.createDirectory(at: Self.logsDir, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: data.appendingPathComponent("PG_VERSION").path) {
+            try FileManager.default.createDirectory(at: data.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try await run("initdb", ["-D", data.path, "-U", "moneyrill", "--auth=trust", "--encoding=UTF8", "--locale=en_US.UTF-8"])
+        }
+        let status = (try? await run("pg_ctl", ["-D", data.path, "status"])) ?? ""
+        if !status.contains("server is running") {
+            let options = "-c listen_addresses='' -c unix_socket_directories='\(sock.path)' -c unix_socket_permissions=0700 -c fsync=on"
+            try await run("pg_ctl", ["-D", data.path, "-l", Self.logsDir.appendingPathComponent("postgres.log").path, "-o", options, "-w", "start"])
+        }
+        let exists = try await run("psql", ["-h", sock.path, "-U", "moneyrill", "-d", "postgres", "-tAc", "SELECT 1 FROM pg_database WHERE datname='moneyrill'"])
+        if !exists.contains("1") { try await run("createdb", ["-h", sock.path, "-U", "moneyrill", "moneyrill"]) }
+        return "postgres://moneyrill@/moneyrill?host=" + (sock.path.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "/").union(.urlQueryAllowed)) ?? sock.path)
+    }
+
+    // MARK: Go server
+
+    private func freePort(preferred: Int) -> Int {
+        func canBind(_ port: Int) -> Bool {
+            let fd = socket(AF_INET, SOCK_STREAM, 0)
+            guard fd >= 0 else { return false }
+            defer { close(fd) }
+            var addr = sockaddr_in()
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = in_port_t(port).bigEndian
+            addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+            return withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0 } }
+        }
+        if canBind(preferred) { return preferred }
+        for _ in 0..<50 { let p = Int.random(in: 49152...65000); if canBind(p) { return p } }
+        return preferred
+    }
+
+    private func launch() async throws -> URL {
+        let mode = Self.mode
+        let databaseURL = try await startPostgres()
+        state = .starting("Starting the server")
+        guard let exe = Bundle.main.resourceURL?.appendingPathComponent("moneyrill-server"), FileManager.default.isExecutableFile(atPath: exe.path) else {
+            throw BackendError(message: "The server is missing from the app (Resources/moneyrill-server)")
+        }
+        guard let key = Keychain.tokenKey(mode: mode.rawValue) else { throw BackendError(message: "Could not create the token key in the Keychain") }
+        let port = freePort(preferred: mode.port)
+        var env: [String: String] = [
+            "APP_ENV": mode.appEnv,
+            "PLAID_ENV": mode.rawValue,
+            "DATABASE_URL": databaseURL,
+            "HOST": "127.0.0.1",
+            "PORT": String(port),
+            "PUBLIC_ORIGIN": "http://localhost:\(port)",
+            "TOKEN_KEY": key,
+            "RUN_WORKER": "true",
+            "INSTANCE_NAME": "",
+        ]
+        if let id = Keychain.get("plaid-client-id-\(mode.rawValue)") { env["PLAID_CLIENT_ID"] = id }
+        if let secret = Keychain.get("plaid-secret-\(mode.rawValue)") { env["PLAID_SECRET"] = secret }
+        let log = Self.logsDir.appendingPathComponent("server.log")
+        FileManager.default.createFile(atPath: log.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: log)
+        let p = Process()
+        p.executableURL = exe
+        p.environment = env // only what the server needs: nothing of the app's own environment
+        p.standardOutput = handle
+        p.standardError = handle
+        try p.run()
+        server = p
+        let base = URL(string: "http://localhost:\(port)")!
+        for _ in 0..<120 {
+            if !p.isRunning { throw BackendError(message: "The server stopped: " + Self.tail(of: log)) }
+            if await Self.healthy(base) { return base }
+            try await Task.sleep(nanoseconds: 250_000_000)
+        }
+        throw BackendError(message: "The server did not answer in 30 seconds: " + Self.tail(of: log))
+    }
+
+    private static func healthy(_ base: URL) async -> Bool {
+        var req = URLRequest(url: base.appendingPathComponent("api/health"))
+        req.timeoutInterval = 2
+        guard let (_, res) = try? await URLSession.shared.data(for: req) else { return false }
+        return (res as? HTTPURLResponse)?.statusCode == 200
+    }
+
+    private static func tail(of file: URL) -> String {
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return "(no log)" }
+        return String(text.suffix(500))
+    }
+
+    // MARK: Stopping
+
+    /// Stops the server, then the database (fast shutdown: open connections are closed, nothing is lost).
+    func stop() {
+        task?.cancel()
+        if let p = server, p.isRunning {
+            p.terminate()
+            let deadline = Date().addingTimeInterval(8)
+            while p.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
+            if p.isRunning { kill(p.processIdentifier, SIGKILL) }
+        }
+        server = nil
+        if let bin = pgBin, let data = pgData {
+            let p = Process()
+            p.executableURL = bin.appendingPathComponent("pg_ctl")
+            p.arguments = ["-D", data.path, "-m", "fast", "-w", "stop"]
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try? p.run()
+            p.waitUntilExit()
+        }
+    }
+}

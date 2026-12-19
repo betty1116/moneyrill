@@ -40,6 +40,15 @@ jobs:
         run: npm run check
       - name: Build
         run: npm run build
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Go server, first slice (vet, tests, migrations on an empty database)
+        env:
+          TEST_DATABASE_URL: postgres://moneyrill:ci-only@localhost:5432/gotest
+        run: |
+          psql -h localhost -U moneyrill -d moneyrill -c 'CREATE DATABASE gotest'
+          npm run test:go
       - name: Migrations on an empty database
         env:
           DATABASE_URL: postgres://moneyrill:ci-only@localhost:5432/migtest

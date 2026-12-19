@@ -8,6 +8,22 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 
 - [x] **Tailscale** for private phone/laptop access: `TAILSCALE_HOST` + `tailscale serve` (HTTPS on the tailnet, the app stays on localhost; see `docs/development/OPERATIONS.md`). Still open: check Plaid Link/Reconnect from a phone through it (OAuth banks may need `PLAID_REDIRECT_URI` on the ts.net name).
 
+## Go server and Mac app
+
+- [x] Go server, first slice (`server-go/`): config, bind rule, migrations, token and passphrase formats, `/api/health`, small Docker image. See `server-go/README.md`.
+- [x] Go sign-in: sessions, lockout, setup, change, logout, the API gate (same sessions table as Node).
+- [x] Go serves the web UI (embedded or from `dist/`) and `GET /api/overview`, identical to Node.
+- [x] Go read routes: categories, rules, sync schedule, investment cash flows.
+- [x] Go transactions list (filters, splits, brokerage activity, paging).
+- [x] Go reports (cash flow, categories).
+- [x] Go export (JSON, CSV). Every read route is ported.
+- [x] Go writes: accounts, manual holdings, transactions, splits, categories, groups, rules, settings, archive and Monarch imports.
+- [x] Go sync, worker, market data and Plaid calls (checked against Plaid Sandbox next to the Node server).
+- [x] Mac shell (`macos/`): SwiftUI + WKWebView, Postgres on a socket, Go server, Keychain, Plaid Link sheet; builds and starts.
+- [ ] Mac app: bundle and sign Postgres, notarize, Sparkle; try Plaid Link in it.
+- [ ] Go server: run `tests/integration.ts` and `scripts/api-snapshot.py compare` against it; check Yahoo downloads live; then the Mac shell.
+- [ ] The macOS app (SwiftUI shell, bundled PostgreSQL, Keychain, Tailscale sign-in with `tsnet`): see `docs/plans/macos-app.md` on `feature/macos-app-plan`.
+
 ## Transactions
 
 - [ ] Manual transactions do not move account balances. If you want a 401(k) or equity-awards balance to follow what you record (contributions, vests), that needs a rule for how a transaction changes a manual account's balance; today you enter the balance yourself.
