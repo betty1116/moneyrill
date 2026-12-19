@@ -21,14 +21,15 @@ Moneyrill.app
 ## Build and run (development)
 
 ```sh
-brew install postgresql@17 xcodegen   # the release app will carry its own Postgres
+brew install postgresql@17 xcodegen   # the build copies this Postgres into the app (scripts/bundle-postgres.sh)
 npm run build                         # the web UI the server embeds
 cd macos && xcodegen generate
 xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Debug build
 ```
 
 The build compiles the Go server into the app (`scripts/build-server.sh`). Postgres is found in the app's
-`Resources/postgres/bin`, else `$MONEYRILL_PG_BIN`, else Homebrew. Logs: `~/Library/Application Support/Moneyrill/logs`.
+`Resources/postgres` (copied from Homebrew's by the build, so the built app runs without Homebrew), else
+`$MONEYRILL_PG_BIN`, else Homebrew. Building still needs Homebrew's `postgresql@17` (see TODO.md). Logs: `~/Library/Application Support/Moneyrill/logs`.
 
 ## Checked
 
@@ -38,6 +39,7 @@ the server and the database.
 
 ## Not done
 
-- Bundle and sign Postgres inside the app; Developer ID signing, notarization, Sparkle updates.
+- A Postgres built for the app (the bundled one is Homebrew's); Developer ID signing, notarization, Sparkle updates.
+  A development build is signed ad hoc, so macOS asks again for Keychain access after each rebuild.
 - Plaid Link was not tried in this shell (only in the spike); production Plaid, Tailscale (`tailscale serve`, then `tsnet`).
 - Moving data from the Docker version (a separate decision; never sync one Plaid Item from both).

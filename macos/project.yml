@@ -42,3 +42,6 @@ targets:
       - name: Build the Go server into the app
         script: '"$SRCROOT/scripts/build-server.sh"'
         basedOnDependencyAnalysis: false
+      - name: Bundle PostgreSQL into the app
+        script: '"$SRCROOT/scripts/bundle-postgres.sh"'
+        basedOnDependencyAnalysis: false

@@ -67,7 +67,7 @@ final class Backend: ObservableObject {
     /// Postgres binaries: inside the app (Resources/postgres/bin), else MONEYRILL_PG_BIN, else a Homebrew install.
     private func findPostgres() throws -> URL {
         var candidates: [URL] = []
-        if let res = Bundle.main.resourceURL { candidates.append(res.appendingPathComponent("postgres/bin")) }
+        if let res = Bundle.main.resourceURL { if let found = try? FileManager.default.contentsOfDirectory(at: res.appendingPathComponent("postgres/Cellar/postgresql@17"), includingPropertiesForKeys: nil).first { candidates.append(found.appendingPathComponent("bin")) } }
         if let env = ProcessInfo.processInfo.environment["MONEYRILL_PG_BIN"] { candidates.append(URL(fileURLWithPath: env)) }
         candidates.append(URL(fileURLWithPath: "/opt/homebrew/opt/postgresql@17/bin"))
         candidates.append(URL(fileURLWithPath: "/usr/local/opt/postgresql@17/bin"))
