@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	moneyrill "github.com/betty1116/moneyrill"
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
 	"github.com/betty1116/moneyrill/server-go/internal/auth"
+	"github.com/betty1116/moneyrill/server-go/internal/backup"
 	"github.com/betty1116/moneyrill/server-go/internal/config"
 	"github.com/betty1116/moneyrill/server-go/internal/httpapi"
 	"github.com/betty1116/moneyrill/server-go/internal/migrate"
@@ -70,6 +72,12 @@ func webUI(cfg *config.Config) fs.FS {
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck())
+	}
+	// moneyrill-server decrypt-backup FILE: the plain dump on stdout (BACKUP_KEY in the environment), for
+	//   BACKUP_KEY=... moneyrill-server decrypt-backup staging-....dump.enc | pg_restore -d DATABASE
+	// The same works for a backup that scripts/backup.sh made.
+	if len(os.Args) > 2 && os.Args[1] == "decrypt-backup" {
+		os.Exit(decryptBackup(os.Args[2]))
 	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -127,12 +135,32 @@ func main() {
 	}
 	app := httpapi.LogRequests(httpapi.New(cfg, httpapi.Deps{Auth: auth.New(auth.PgStore{Pool: pool}, 400*time.Millisecond), DB: pool, UI: webUI(cfg)}))
 	handler := app
+	// Daily encrypted backups, when the Mac app gives a folder, a key and the PostgreSQL tools (Docker uses scripts/backup.sh).
+	var backups *backup.Manager
+	if dir, key, bin := os.Getenv("BACKUP_DIR"), os.Getenv("BACKUP_KEY"), os.Getenv("PG_BIN"); dir != "" && key != "" && bin != "" {
+		if _, err := tokencrypto.ParseKey(key, "BACKUP_KEY"); err != nil {
+			fatal("config.invalid", err)
+		}
+		env := "staging"
+		if cfg.Production {
+			env = "production"
+		}
+		backups = backup.New(backup.Config{Dir: dir, Env: env, Key: key, DatabaseURL: cfg.DatabaseURL, PGBin: bin, Keep: 14})
+		if os.Getenv("RUN_WORKER") == "true" {
+			go backups.RunDaily(ctx)
+		}
+	}
 	// The Mac app signs the Mac in to Tailscale from inside the server (tsnet). Its control routes exist only on this
 	// loopback listener, behind the token the app made for this launch; the tailnet gets just `app`.
 	if token, dir := os.Getenv("CONTROL_TOKEN"), os.Getenv("TAILNET_DIR"); token != "" && dir != "" {
 		tn := tailnet.New(dir, app, config.SetTailnetName)
 		mux := http.NewServeMux()
-		mux.Handle("/control/", tailnet.Control(tn, token))
+		mux.Handle("/control/tailscale", tailnet.Control(tn, token))
+		mux.Handle("/control/tailscale/", tailnet.Control(tn, token))
+		if backups != nil {
+			mux.Handle("/control/backups", backup.Control(backups, token))
+			mux.Handle("/control/backups/", backup.Control(backups, token))
+		}
 		mux.Handle("/", app)
 		handler = mux
 		go func() { <-ctx.Done(); tn.Disconnect() }()
@@ -149,4 +177,23 @@ func main() {
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fatal("server.listen", err)
 	}
+}
+
+func decryptBackup(path string) int {
+	key := strings.TrimSpace(os.Getenv("BACKUP_KEY"))
+	if _, err := tokencrypto.ParseKey(key, "BACKUP_KEY"); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer f.Close()
+	if err := backup.DecryptDump(os.Stdout, f, key); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
 }

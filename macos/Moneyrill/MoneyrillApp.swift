@@ -31,12 +31,14 @@ struct MoneyrillApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var backend: Backend
     @StateObject private var tailnet: TailnetModel
+    @StateObject private var backups: BackupModel
     @Environment(\.openWindow) private var openWindow
 
     init() {
         let b = Backend()
         _backend = StateObject(wrappedValue: b)
         _tailnet = StateObject(wrappedValue: TailnetModel(backend: b))
+        _backups = StateObject(wrappedValue: BackupModel(backend: b))
     }
 
     private var statusText: String {
@@ -72,6 +74,6 @@ struct MoneyrillApp: App {
             Divider()
             Button("Quit Moneyrill") { NSApp.terminate(nil) }
         }
-        Settings { SettingsView(backend: backend, tailnet: tailnet, power: delegate.power) }
+        Settings { SettingsView(backend: backend, tailnet: tailnet, backups: backups, power: delegate.power) }
     }
 }

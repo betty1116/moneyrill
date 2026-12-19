@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var backend: Backend
     @ObservedObject var tailnet: TailnetModel
+    @ObservedObject var backups: BackupModel
     @State private var keepAwake = Power.keepAwakeWanted
     @State private var launchAtLogin = Power.launchAtLogin
     var power: Power
@@ -34,6 +35,9 @@ struct SettingsView: View {
             Divider()
             Text("iPhone").font(.headline)
             PhoneView(tailnet: tailnet)
+            Divider()
+            Text("Backups").font(.headline)
+            BackupView(model: backups)
             Divider()
             Toggle("Keep this Mac awake so the iPhone can reach it", isOn: $keepAwake)
                 .onChange(of: keepAwake) { _, on in Power.keepAwakeWanted = on; power.apply(on) }

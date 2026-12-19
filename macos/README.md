@@ -20,6 +20,12 @@ Moneyrill.app
   exist only on the loopback listener, never on the tailnet.
 - **Keeps running:** closing the window leaves the server running (menu-bar item); quit from there or with ⌘Q. Settings
   also has keep-awake and open-at-login. A server whose app disappeared stops itself.
+- **Backups:** the server makes an encrypted backup each day while the app runs (and on opening after a missed day),
+  keeps 14, and checks each one by reading it back. Same format as `scripts/backup.sh`, so a Docker backup restores
+  here and the reverse. The key is in the Keychain: Settings → Backups → Copy backup key, and keep it somewhere safe.
+  To restore: `BACKUP_KEY=… moneyrill-server decrypt-backup FILE | pg_restore -d DATABASE`.
+- **Restarts:** if the server or the database stops on its own, the app starts both again (it gives up and says so after
+  four restarts in five minutes).
 - **Schedule:** the server runs the sync schedule itself (`RUN_WORKER=true`) while the app is open.
 - **Quitting** stops the server, then Postgres (`pg_ctl -m fast stop`).
 

@@ -13,13 +13,14 @@ CELLAR="$(cd "$SRC" && pwd -P)"                       # .../Cellar/postgresql@17
 PREFIX="$(cd "$CELLAR/../../.." && pwd -P)"           # /opt/homebrew
 DEST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/postgres"
 STAMP="$DEST/.from"
-if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$CELLAR" ] && [ -z "${FORCE_BUNDLE:-}" ]; then exit 0; fi
+WANT="$CELLAR $(shasum "$0" | cut -d" " -f1)" # a new Postgres, or a change to this script, bundles again
+if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$WANT" ] && [ -z "${FORCE_BUNDLE:-}" ]; then exit 0; fi
 rm -rf "$DEST"
 # The server finds its share and lib folders relative to its own bin folder, using the layout it was built with.
 BIN="$DEST/Cellar/postgresql@17/$(basename "$CELLAR")/bin"
 SHARE="$DEST/share/postgresql@17"; LIB="$DEST/lib/postgresql@17"; LIBS="$DEST/libs"
 mkdir -p "$BIN" "$SHARE" "$LIB" "$LIBS"
-for t in postgres initdb pg_ctl psql createdb; do cp "$CELLAR/bin/$t" "$BIN/$t"; done
+for t in postgres initdb pg_ctl psql createdb pg_dump pg_restore; do cp "$CELLAR/bin/$t" "$BIN/$t"; done
 cp -R "$CELLAR/share/postgresql/." "$SHARE/"
 cp "$CELLAR"/lib/postgresql/*.dylib "$LIB/"
 python3 - "$BIN" "$LIB" "$LIBS" "$CELLAR" <<'PY'
@@ -61,4 +62,4 @@ PY
 # development signature does not have: use it only with a real identity.
 RUNTIME=(); [ "${CODE_SIGN_IDENTITY:--}" != "-" ] && RUNTIME=(--options runtime)
 find "$DEST" \( -name "*.dylib" -o -path "*/bin/*" \) -type f -exec codesign --force --sign "${CODE_SIGN_IDENTITY:--}" ${RUNTIME[@]+"${RUNTIME[@]}"} {} \;
-echo "$CELLAR" > "$STAMP"
+echo "$WANT" > "$STAMP"

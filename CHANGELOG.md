@@ -14,6 +14,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - **The Go server seeds the same demo data as the Node server** (staging only, `SEED_DEMO=false` turns it off) and `./scripts/integration-go.sh` runs the API integration test against it on a disposable database.
 
+- **Daily encrypted backups in the Mac app**: made by the Go server (`internal/backup`) in the `scripts/backup.sh` format, verified by reading them back, 14 kept, with Back up now and the key in Settings; `moneyrill-server decrypt-backup` restores one. The app also restarts its server and database if they stop.
+
 ### Fixed
 
 - **Investments showed a stale price for today after the US market closed**: Yahoo's daily bars lag the closing price, for hours some tickers had no bar for the day at all, so evening syncs kept the previous close, and the day's balance kept the prices of the last sync before the close. Prices and benchmarks now take the latest day from Yahoo's regular-market price (the official close once the market has closed), and each sync re-prices the balances of the last 3 days at their own day's close.

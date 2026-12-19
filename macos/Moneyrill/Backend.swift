@@ -33,6 +33,9 @@ final class Backend: ObservableObject {
     private var pgData: URL?
     private var socketDir: URL?
     private var task: Task<Void, Never>?
+    private var watchdog: Task<Void, Never>?
+    private var stopping = false
+    private var restarts: [Date] = []
 
     static var mode: Mode {
         get { Mode(rawValue: UserDefaults.standard.string(forKey: "mode") ?? "") ?? .sandbox }
@@ -43,15 +46,21 @@ final class Backend: ObservableObject {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Moneyrill", isDirectory: true)
     }
 
+    /// The folder the backups of a mode go to, and the Keychain account of the key that encrypts them.
+    static func backupsDir(_ mode: Mode) -> URL { supportDir.appendingPathComponent(mode.rawValue, isDirectory: true).appendingPathComponent("backups", isDirectory: true) }
+    static func backupKey(_ mode: Mode) -> String? { Keychain.tokenKey(mode: "backup-" + mode.rawValue) }
+
     static var logsDir: URL { supportDir.appendingPathComponent("logs", isDirectory: true) }
 
     func start() {
+        stopping = false
         task?.cancel()
         task = Task { [weak self] in
             guard let self else { return }
             do {
                 let url = try await self.launch()
                 self.state = .ready(url)
+                self.startWatchdog()
             } catch {
                 self.stop()
                 self.state = .failed(error.localizedDescription)
@@ -172,9 +181,12 @@ final class Backend: ObservableObject {
             "INSTANCE_NAME": "",
             "SEED_DEMO": "false", // the Mac app starts empty: its sandbox shows only what Plaid Sandbox returns
             "CONTROL_TOKEN": controlToken,
+            "PG_BIN": pgBin?.path ?? "",
+            "BACKUP_DIR": Self.backupsDir(mode).path,
             "PARENT_PID": String(ProcessInfo.processInfo.processIdentifier),
             "TAILNET_DIR": Self.supportDir.appendingPathComponent(mode.rawValue, isDirectory: true).appendingPathComponent("tailscale", isDirectory: true).path,
         ]
+        if let backupKey = Self.backupKey(mode) { env["BACKUP_KEY"] = backupKey }
         if let id = Keychain.get("plaid-client-id-\(mode.rawValue)") { env["PLAID_CLIENT_ID"] = id }
         if let secret = Keychain.get("plaid-secret-\(mode.rawValue)") { env["PLAID_SECRET"] = secret }
         let log = Self.logsDir.appendingPathComponent("server.log")
@@ -209,11 +221,46 @@ final class Backend: ObservableObject {
         return String(text.suffix(500))
     }
 
+    // MARK: Supervision
+
+    /// Looks every ten seconds: if the server or the database died (a crash, or something killed it), start both again.
+    /// Four restarts within five minutes mean something is wrong that restarting will not fix: say so instead.
+    private func startWatchdog() {
+        watchdog?.cancel()
+        watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                await self?.checkHealth()
+            }
+        }
+    }
+
+    private func checkHealth() async {
+        guard case .ready = state, !stopping else { return }
+        let serverUp = server?.isRunning ?? false
+        var databaseUp = true
+        if let data = pgData {
+            let status = (try? await run("pg_ctl", ["-D", data.path, "status"])) ?? ""
+            databaseUp = status.contains("server is running")
+        }
+        guard !(serverUp && databaseUp), !stopping else { return }
+        restarts.removeAll { Date().timeIntervalSince($0) > 300 }
+        restarts.append(Date())
+        if restarts.count > 3 {
+            stop()
+            state = .failed("Moneyrill's \(serverUp ? "database" : "server") stopped four times in five minutes. The logs say why.")
+            return
+        }
+        restart()
+    }
+
     // MARK: Stopping
 
     /// Stops the server, then the database (fast shutdown: open connections are closed, nothing is lost).
     func stop() {
+        stopping = true
         task?.cancel()
+        watchdog?.cancel()
         if let p = server, p.isRunning {
             p.terminate()
             let deadline = Date().addingTimeInterval(8)
