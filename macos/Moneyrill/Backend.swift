@@ -38,6 +38,7 @@ final class Backend: ObservableObject {
     private var task: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
     private var stopping = false
+    private var databaseURL = ""
     private var restarts: [Date] = []
 
     static var mode: Mode {
@@ -167,6 +168,7 @@ final class Backend: ObservableObject {
     private func launch() async throws -> URL {
         let mode = Self.mode
         let databaseURL = try await startPostgres()
+        self.databaseURL = databaseURL
         state = .starting("Starting the server")
         guard let exe = Bundle.main.resourceURL?.appendingPathComponent("moneyrill-server"), FileManager.default.isExecutableFile(atPath: exe.path) else {
             throw BackendError(message: "The server is missing from the app (Resources/moneyrill-server)")
@@ -236,6 +238,62 @@ final class Backend: ObservableObject {
         req.setValue(controlToken, forHTTPHeaderField: "X-Moneyrill-Control")
         req.timeoutInterval = 110
         _ = try? await URLSession.shared.data(for: req)
+    }
+
+    // MARK: Moving another installation in
+
+    /// Moves an installation into this one from one of its encrypted backups: the server stops (the database keeps
+    /// running), `moneyrill-server import-backup` restores it aside, checks it and puts it in place, the installation's
+    /// token key goes to the Keychain (it opens the bank connections), and the server starts again. Only into an
+    /// empty installation; the answer is a summary or what went wrong.
+    func importBackup(file: URL, backupKey: String, tokenKey: String) async -> (ok: Bool, message: String) {
+        guard let bin = pgBin, !databaseURL.isEmpty, let exe = Bundle.main.resourceURL?.appendingPathComponent("moneyrill-server") else {
+            return (false, "Moneyrill is not running yet.")
+        }
+        stopping = true // the watchdog must not restart the server meanwhile
+        watchdog?.cancel()
+        if let p = server, p.isRunning {
+            p.terminate()
+            let deadline = Date().addingTimeInterval(8)
+            while p.isRunning && Date() < deadline { try? await Task.sleep(nanoseconds: 50_000_000) }
+        }
+        server = nil
+        state = .starting("Importing")
+        let p = Process()
+        p.executableURL = exe
+        p.arguments = ["import-backup", file.path]
+        p.environment = [
+            "DATABASE_URL": databaseURL, "PG_BIN": bin.path, "PLAID_ENV": Self.mode.rawValue,
+            "BACKUP_KEY": backupKey.trimmingCharacters(in: .whitespacesAndNewlines),
+            "IMPORT_TOKEN_KEY": tokenKey.trimmingCharacters(in: .whitespacesAndNewlines),
+        ]
+        let out = Pipe(), err = Pipe()
+        p.standardOutput = out
+        p.standardError = err
+        var result: (Bool, String)
+        do {
+            try p.run()
+            let (o, e) = await Task.detached { (out.fileHandleForReading.readDataToEndOfFile(), err.fileHandleForReading.readDataToEndOfFile()) }.value
+            p.waitUntilExit()
+            if p.terminationStatus == 0 {
+                Keychain.set("token-key-\(Self.mode.rawValue)", tokenKey.trimmingCharacters(in: .whitespacesAndNewlines))
+                result = (true, Self.describe(summary: o))
+            } else {
+                result = (false, String(decoding: e, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        } catch {
+            result = (false, error.localizedDescription)
+        }
+        restart()
+        return result
+    }
+
+    private static func describe(summary: Data) -> String {
+        guard let json = try? JSONSerialization.jsonObject(with: summary) as? [String: Any], let counts = json["counts"] as? [String: Int] else {
+            return "Imported."
+        }
+        let parts = ["accounts", "transactions", "balance_snapshots", "connections"].compactMap { k in counts[k].map { "\($0) \(k.replacingOccurrences(of: "_", with: " "))" } }
+        return "Imported: " + parts.joined(separator: ", ") + "."
     }
 
     // MARK: Supervision

@@ -48,6 +48,15 @@ libraries only: no ICU, OpenSSL or readline, which the app does not need) on the
 `~/Library/Caches/Moneyrill`, and copied into `Resources/postgres` (19 MB) by `scripts/bundle-postgres.sh`. No Homebrew
 needed. Logs: `~/Library/Application Support/Moneyrill/logs`.
 
+## Moving an installation in
+
+Settings → Move in takes an encrypted backup of another installation (the Docker version's `scripts/backup.sh`, or another
+Mac), its backup key and its token key. It goes only into an empty Moneyrill: the server stops, `moneyrill-server
+import-backup` restores the backup into a scratch database, checks it is the same kind of installation (sandbox or
+production) and that the token key opens every bank connection in it, then puts it in place; the token key goes to the
+Keychain and the server starts again. Stop the other installation's syncing first: two installations must never sync
+the same bank connections. Checked with a backup made the `scripts/backup.sh` way: every row came across.
+
 ## Releasing
 
 `macos/scripts/release.sh --dry-run` builds Release ad hoc signed, checks that every executable and library inside is
@@ -74,4 +83,4 @@ the server and the database.
   A development build is signed ad hoc, so macOS asks again for Keychain access after each rebuild.
 - Plaid Link was not tried in this shell (only in the spike); production Plaid.
 - Tailscale after a real sign-in (the running state, the QR code and the iPhone), keep-awake and open-at-login.
-- Moving data from the Docker version (a separate decision; never sync one Plaid Item from both).
+- Moving your own production data in is your decision (the tool is there: Settings → Move in).

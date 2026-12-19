@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -78,6 +79,11 @@ func main() {
 	// The same works for a backup that scripts/backup.sh made.
 	if len(os.Args) > 2 && os.Args[1] == "decrypt-backup" {
 		os.Exit(decryptBackup(os.Args[2]))
+	}
+	// moneyrill-server import-backup FILE: moves an installation into this empty one (the Mac app runs it with the
+	// server stopped). BACKUP_KEY, IMPORT_TOKEN_KEY, DATABASE_URL, PG_BIN and PLAID_ENV in the environment; prints a JSON summary.
+	if len(os.Args) > 2 && os.Args[1] == "import-backup" {
+		os.Exit(importBackup(os.Args[2]))
 	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -195,5 +201,18 @@ func decryptBackup(path string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	return 0
+}
+
+func importBackup(path string) int {
+	sum, err := backup.Import(context.Background(), backup.ImportOptions{
+		File: path, BackupKey: strings.TrimSpace(os.Getenv("BACKUP_KEY")), TokenKey: strings.TrimSpace(os.Getenv("IMPORT_TOKEN_KEY")),
+		DatabaseURL: os.Getenv("DATABASE_URL"), PGBin: os.Getenv("PG_BIN"), PlaidEnv: os.Getenv("PLAID_ENV"),
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	_ = json.NewEncoder(os.Stdout).Encode(sum)
 	return 0
 }
