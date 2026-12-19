@@ -15,6 +15,7 @@ import (
 
 	moneyrill "github.com/betty1116/moneyrill"
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
+	"github.com/betty1116/moneyrill/server-go/internal/auth"
 	"github.com/betty1116/moneyrill/server-go/internal/config"
 	"github.com/betty1116/moneyrill/server-go/internal/httpapi"
 	"github.com/betty1116/moneyrill/server-go/internal/migrate"
@@ -65,7 +66,7 @@ func main() {
 	if err := migrate.Run(ctx, pool, moneyrill.Migrations, "server/db/migrations", cfg.PlaidEnv, cfg.Production); err != nil {
 		fatal("db.migrate", err)
 	}
-	srv := &http.Server{Addr: cfg.ListenAddr(), Handler: httpapi.LogRequests(httpapi.New(cfg)), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: cfg.ListenAddr(), Handler: httpapi.LogRequests(httpapi.New(cfg, auth.New(auth.PgStore{Pool: pool}, 400*time.Millisecond))), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

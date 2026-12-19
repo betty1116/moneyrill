@@ -77,10 +77,19 @@ func TestRunAgainstDisposableDatabase(t *testing.T) {
 	if err := run("production", true); err == nil {
 		t.Fatal("a sandbox database must refuse production")
 	}
+	var real string
+	if err := pool.QueryRow(ctx, "SELECT checksum FROM schema_migrations WHERE version='001_baseline.sql'").Scan(&real); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, "UPDATE schema_migrations SET checksum='0' WHERE version='001_baseline.sql'"); err != nil {
 		t.Fatal(err)
 	}
-	if err := run("sandbox", false); err == nil || !strings.Contains(err.Error(), "changed after it was applied") {
+	err = run("sandbox", false)
+	// Put it back: other tests share this database.
+	if _, e := pool.Exec(ctx, "UPDATE schema_migrations SET checksum=$1 WHERE version='001_baseline.sql'", real); e != nil {
+		t.Fatal(e)
+	}
+	if err == nil || !strings.Contains(err.Error(), "changed after it was applied") {
 		t.Fatalf("an edited migration must be refused: %v", err)
 	}
 }

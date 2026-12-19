@@ -11,7 +11,8 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 ## Go server and Mac app
 
 - [x] Go server, first slice (`server-go/`): config, bind rule, migrations, token and passphrase formats, `/api/health`, small Docker image. See `server-go/README.md`.
-- [ ] Port the remaining routes, sessions, sync and schedule, prices, archive and imports; serve the built UI; check each against the Node server (`tests/integration.ts`, `scripts/api-snapshot.py compare`).
+- [x] Go sign-in: sessions, lockout, setup, change, logout, the API gate (same sessions table as Node).
+- [ ] Port the remaining routes, sync and schedule, prices, archive and imports; serve the built UI; check each against the Node server (`tests/integration.ts`, `scripts/api-snapshot.py compare`).
 - [ ] The macOS app (SwiftUI shell, bundled PostgreSQL, Keychain, Tailscale sign-in with `tsnet`): see `docs/plans/macos-app.md` on `feature/macos-app-plan`.
 
 ## Transactions

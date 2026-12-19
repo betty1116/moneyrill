@@ -5,19 +5,20 @@ the web UI and the iOS app do not change. It runs in Docker (a ~22 MB image) and
 bundled PostgreSQL 17. The plan and the reasons are in `docs/plans/macos-app.md` (on the `feature/macos-app-plan`
 branch). **The Node server is still the live one**: nothing deploys this yet.
 
-## What is ported so far (first slice)
+## What is ported so far (two slices)
 
-| Part                                                | Go                                     | Node original                         |
-| --------------------------------------------------- | -------------------------------------- | ------------------------------------- |
-| Configuration and its checks                        | `internal/config`                      | `server/lib/config.ts`                |
-| Bind address rule (`HOST`)                          | `internal/config` (`CheckBindAddress`) | new (see below)                       |
-| Host / Origin rules                                 | `internal/hosts`                       | `server/lib/hosts.ts`                 |
-| Migrations (same table, checksums, lock, env check) | `internal/migrate`, `embed.go`         | `server/db/migrate.ts`                |
-| Plaid token encryption (AES-256-GCM)                | `internal/tokencrypto`                 | `server/services/token-crypto.ts`     |
-| Sign-in passphrase (scrypt)                         | `internal/passphrase`                  | `server/auth/passphrase.ts`           |
-| `GET /api/health` and the request guards            | `internal/httpapi`                     | `server/app.ts`, `routes/overview.ts` |
+| Part                                                | Go                                                | Node original                                          |
+| --------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------ |
+| Configuration and its checks                        | `internal/config`                                 | `server/lib/config.ts`                                 |
+| Bind address rule (`HOST`)                          | `internal/config` (`CheckBindAddress`)            | new (see below)                                        |
+| Host / Origin rules                                 | `internal/hosts`                                  | `server/lib/hosts.ts`                                  |
+| Migrations (same table, checksums, lock, env check) | `internal/migrate`, `embed.go`                    | `server/db/migrate.ts`                                 |
+| Plaid token encryption (AES-256-GCM)                | `internal/tokencrypto`                            | `server/services/token-crypto.ts`                      |
+| Sign-in passphrase (scrypt)                         | `internal/passphrase`                             | `server/auth/passphrase.ts`                            |
+| Sign-in: sessions, lockout, setup, change, logout   | `internal/auth`, `internal/httpapi/authroutes.go` | `server/auth/service.ts`, `store.ts`, `routes/auth.ts` |
+| `GET /api/health` and the request guards            | `internal/httpapi`                                | `server/app.ts`, `routes/overview.ts`                  |
 
-Not ported yet: every other route, sessions, sync and its schedule, Plaid calls, prices, archive and imports, the
+Not ported yet: every other route (they answer 401 signed out, 404 "Unknown endpoint" signed in), sync and its schedule, Plaid calls, prices, archive and imports, the
 staging seed, serving the built UI. Port route by route and keep each one checked against the Node server (see
 "Same server" below).
 
@@ -37,7 +38,11 @@ staging seed, serving the built UI. Port route by route and keep each one checke
   `go test ./server-go/internal/compat -update`) are read by Node. All values are made up.
 - `internal/migrate` against a disposable database: a database migrated by Go is a no-op for Node and the other way
   round (checked by hand when this slice was written; CI runs the Go side).
-- Ported unit cases: `internal/hosts`, `internal/config`.
+- Ported unit cases: `internal/hosts`, `internal/config`, and `tests/auth.test.ts` (`internal/httpapi/auth_test.go`:
+  the gate, encoded `/api` paths, lockout per address, setup races, change signs every device out).
+- Both servers on **one database** (checked by hand when the sign-in slice was written, 29 requests, 0 differences):
+  the same request to each gives the same status, body and cookie attributes; a session created by one is accepted by
+  the other; a passphrase set or changed by one is accepted by the other, and changing it signs the other's sessions out.
 - Still to add as routes arrive: `tests/integration.ts` and `scripts/api-snapshot.py compare` against the Go server.
 
 ## Commands

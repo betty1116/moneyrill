@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
+	"github.com/betty1116/moneyrill/server-go/internal/auth"
 	"github.com/betty1116/moneyrill/server-go/internal/config"
 	"github.com/betty1116/moneyrill/server-go/internal/hosts"
 )
@@ -18,16 +19,17 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// New builds the handler for cfg.
-func New(cfg *config.Config) http.Handler {
+// New builds the handler: guards (Host, Origin), then the sign-in gate, then the routes.
+func New(cfg *config.Config, svc *auth.Service) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true, "mode": cfg.PlaidEnv, "version": cfg.Version})
 	})
+	authRoutes(mux, cfg, svc)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 404, map[string]string{"error": "Not found"})
+		writeJSON(w, 404, map[string]string{"error": "Unknown endpoint"})
 	})
-	return guard(cfg, mux)
+	return guard(cfg, gate(svc, mux))
 }
 
 func guard(cfg *config.Config, next http.Handler) http.Handler {
