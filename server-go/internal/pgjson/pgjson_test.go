@@ -2,7 +2,6 @@ package pgjson
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"testing"
 
@@ -20,10 +19,11 @@ func TestConvertMatchesNodePostgres(t *testing.T) {
 		{20, "9007199254740993", `"9007199254740993"`}, // bigint: string, never rounded
 		{1700, "1234.500", `"1234.500"`},               // numeric keeps its digits
 		{701, "1.5", `1.5`},
-		{25, `a "quoted" <b>`, `"a \"quoted\" \u003cb\u003e"`},
+		{25, `a "quoted" <b>`, `"a \"quoted\" <b>"`},
 		{1082, "2026-03-01", `"2026-03-01T00:00:00.000Z"`},
 		{1184, "2026-03-01 10:20:30.5+00", `"2026-03-01T10:20:30.500Z"`},
 		{1184, "2026-03-01 12:20:30+02", `"2026-03-01T10:20:30.000Z"`},
+		{25, "line\u2028sep", "\"line\u2028sep\""},
 		{3802, `{"a":  [1, 2]}`, `{"a":[1,2]}`},
 	}
 	for _, c := range cases {
@@ -31,7 +31,7 @@ func TestConvertMatchesNodePostgres(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%d %q: %v", c.oid, c.in, err)
 		}
-		b, _ := json.Marshal(v)
+		b, _ := Marshal(v)
 		if string(b) != c.want {
 			t.Errorf("oid %d %q: got %s, want %s", c.oid, c.in, b, c.want)
 		}
@@ -46,9 +46,9 @@ func TestConvertMatchesNodePostgres(t *testing.T) {
 
 func TestRowsKeepColumnOrderAndRepeatedNames(t *testing.T) {
 	var r Row
-	r.set("b", int64(1))
-	r.set("a", "x")
-	r.set("b", int64(2)) // like a JS object: first position, last value
+	r.Set("b", int64(1))
+	r.Set("a", "x")
+	r.Set("b", int64(2)) // like a JS object: first position, last value
 	b, _ := Rows{r}.MarshalJSON()
 	if string(b) != `[{"b":2,"a":"x"}]` {
 		t.Fatal(string(b))

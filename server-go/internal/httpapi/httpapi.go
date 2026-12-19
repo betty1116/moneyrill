@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"io/fs"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 	"github.com/betty1116/moneyrill/server-go/internal/config"
 	"github.com/betty1116/moneyrill/server-go/internal/hosts"
 	"github.com/betty1116/moneyrill/server-go/internal/overview"
+	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
+	"github.com/betty1116/moneyrill/server-go/internal/readapi"
 )
 
 // Deps is what the routes use: sign-in, the database, and the built web UI (nil when not built).
@@ -49,6 +52,28 @@ func New(cfg *config.Config, d Deps) http.Handler {
 			applog.Warn("request.failed", applog.Fields{"method": r.Method, "route": r.URL.Path, "code": "write failed"})
 		}
 	})
+	data := readapi.API{DB: d.DB, Cfg: cfg}
+	for path, fn := range map[string]func(context.Context) (any, error){
+		"/api/categories":             data.Categories,
+		"/api/rules":                  data.Rules,
+		"/api/sync/schedule":          data.SyncSchedule,
+		"/api/investments/cash-flows": data.CashFlows,
+	} {
+		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
+			v, err := fn(r.Context())
+			if err != nil {
+				fail(w, r, err)
+				return
+			}
+			b, err := pgjson.Marshal(v)
+			if err != nil {
+				fail(w, r, err)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Write(b) //nolint:errcheck
+		})
+	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "Unknown endpoint"})
 	})

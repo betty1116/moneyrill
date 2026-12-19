@@ -27,7 +27,8 @@ type Row struct {
 	vals []any
 }
 
-func (r *Row) set(key string, v any) {
+// Set adds a column or replaces its value in place (a repeated name keeps its first position, as a JS object does).
+func (r *Row) Set(key string, v any) {
 	for i, k := range r.keys {
 		if k == key {
 			r.vals[i] = v
@@ -67,6 +68,31 @@ func (r Row) writeTo(w io.Writer) error {
 	return err
 }
 
+// Marshal writes v as JSON the way JSON.stringify does: no HTML escaping, objects in insertion order. v may be nil,
+// bool, ints, float64, string, json.RawMessage, Row, Rows or []any.
+func Marshal(v any) ([]byte, error) {
+	var b bytes.Buffer
+	err := writeValue(&b, v)
+	return b.Bytes(), err
+}
+
+func (r Row) MarshalJSON() ([]byte, error) { return Marshal(r) }
+
+func writeString(w io.Writer, s string) error {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(s); err != nil {
+		return err
+	}
+	// Encode adds a newline; JSON.stringify writes U+2028/2029 as they are, Go escapes them.
+	out := strings.TrimSuffix(b.String(), "\n")
+	out = strings.ReplaceAll(out, `\u2028`, "\u2028")
+	out = strings.ReplaceAll(out, `\u2029`, "\u2029")
+	_, err := io.WriteString(w, out)
+	return err
+}
+
 func writeValue(w io.Writer, v any) error {
 	switch x := v.(type) {
 	case nil:
@@ -75,14 +101,42 @@ func writeValue(w io.Writer, v any) error {
 	case json.RawMessage:
 		_, err := w.Write(x)
 		return err
-	default:
+	case string:
+		return writeString(w, x)
+	case bool:
+		_, err := io.WriteString(w, strconv.FormatBool(x))
+		return err
+	case int:
+		_, err := io.WriteString(w, strconv.Itoa(x))
+		return err
+	case int64:
+		_, err := io.WriteString(w, strconv.FormatInt(x, 10))
+		return err
+	case float64:
 		b, err := json.Marshal(x)
 		if err != nil {
 			return err
 		}
 		_, err = w.Write(b)
 		return err
+	case Row:
+		return x.writeTo(w)
+	case Rows:
+		return x.WriteJSON(w)
+	case []any:
+		io.WriteString(w, "[") //nolint:errcheck
+		for i, e := range x {
+			if i > 0 {
+				io.WriteString(w, ",") //nolint:errcheck
+			}
+			if err := writeValue(w, e); err != nil {
+				return err
+			}
+		}
+		_, err := io.WriteString(w, "]")
+		return err
 	}
+	return fmt.Errorf("pgjson: cannot write %T", v)
 }
 
 // Rows is a result set; it marshals as a JSON array of objects.
@@ -125,7 +179,7 @@ func Query(ctx context.Context, pool *pgxpool.Pool, sql string, args ...any) (Ro
 			if err != nil {
 				return nil, fmt.Errorf("column %s: %w", fd.Name, err)
 			}
-			r.set(fd.Name, v)
+			r.Set(fd.Name, v)
 		}
 		out = append(out, r)
 	}
@@ -184,4 +238,20 @@ func convert(oid uint32, b []byte) (any, error) {
 		return json.RawMessage(buf.Bytes()), nil
 	}
 	return nil, fmt.Errorf("unsupported column type oid %d (%s)", oid, strings.TrimSpace(s))
+}
+
+// AsNumber turns bigint columns (strings, as node-postgres gives them) into JSON numbers, like Number(row.id) does.
+func (rs Rows) AsNumber(keys ...string) error {
+	for i := range rs {
+		for _, k := range keys {
+			if s, ok := rs[i].Get(k).(string); ok {
+				n, err := strconv.ParseInt(s, 10, 64)
+				if err != nil {
+					return err
+				}
+				rs[i].Set(k, n)
+			}
+		}
+	}
+	return nil
 }
