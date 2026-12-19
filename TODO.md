@@ -15,7 +15,8 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Go serves the web UI (embedded or from `dist/`) and `GET /api/overview`, identical to Node.
 - [x] Go read routes: categories, rules, sync schedule, investment cash flows.
 - [x] Go transactions list (filters, splits, brokerage activity, paging).
-- [ ] Port the remaining read routes (reports, export), then writes, sync and schedule, prices, archive and imports; serve the built UI; check each against the Node server (`tests/integration.ts`, `scripts/api-snapshot.py compare`).
+- [x] Go reports (cash flow, categories).
+- [ ] Port the remaining read routes (export), then writes, sync, then writes, sync and schedule, prices, archive and imports; serve the built UI; check each against the Node server (`tests/integration.ts`, `scripts/api-snapshot.py compare`).
 - [ ] The macOS app (SwiftUI shell, bundled PostgreSQL, Keychain, Tailscale sign-in with `tsnet`): see `docs/plans/macos-app.md` on `feature/macos-app-plan`.
 
 ## Transactions

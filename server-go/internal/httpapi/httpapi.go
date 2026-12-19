@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -84,20 +85,26 @@ func New(cfg *config.Config, d Deps) http.Handler {
 			w.Write(b) //nolint:errcheck
 		})
 	}
-	mux.HandleFunc("GET /api/transactions", func(w http.ResponseWriter, r *http.Request) {
-		v, err := data.Transactions(r.Context(), r.URL.Query())
-		if err != nil {
-			fail(w, r, err)
-			return
-		}
-		b, err := pgjson.Marshal(v)
-		if err != nil {
-			fail(w, r, err)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Write(b) //nolint:errcheck
-	})
+	for path, fn := range map[string]func(context.Context, url.Values) (any, error){
+		"/api/transactions":       data.Transactions,
+		"/api/reports/cash-flow":  data.ReportCashFlow,
+		"/api/reports/categories": data.ReportCategories,
+	} {
+		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
+			v, err := fn(r.Context(), r.URL.Query())
+			if err != nil {
+				fail(w, r, err)
+				return
+			}
+			b, err := pgjson.Marshal(v)
+			if err != nil {
+				fail(w, r, err)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Write(b) //nolint:errcheck
+		})
+	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "Unknown endpoint"})
 	})

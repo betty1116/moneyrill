@@ -113,6 +113,9 @@ func writeValue(w io.Writer, v any) error {
 		_, err := io.WriteString(w, strconv.FormatInt(x, 10))
 		return err
 	case float64:
+		if x == 0 { // JSON.stringify(-0) is "0"
+			x = 0
+		}
 		b, err := json.Marshal(x)
 		if err != nil {
 			return err

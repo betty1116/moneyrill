@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	neturl "net/url"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -127,12 +128,22 @@ func TestRoutesOnAnEmptyDatabase(t *testing.T) {
 	}
 	for _, qs := range []string{"", "limit=5&merchant=x", "type=expense&q=a&categories=1,2&accounts=a,b&from=2026-01-01&to=2026-02-01"} {
 		vals, _ := neturl.ParseQuery(qs)
-		v, err := a.Transactions(ctx, vals)
-		if err != nil {
-			t.Fatalf("transactions %q: %v", qs, err)
-		}
-		if b, err := pgjson.Marshal(v); err != nil || !json.Valid(b) {
-			t.Fatalf("transactions %q: %s %v", qs, b, err)
+		for name, fn := range map[string]func(context.Context, neturl.Values) (any, error){
+			"transactions": a.Transactions, "cash-flow report": a.ReportCashFlow, "category report": a.ReportCategories,
+		} {
+			if name != "transactions" && strings.Contains(qs, "limit") {
+				continue
+			}
+			v, err := fn(ctx, vals)
+			if err != nil {
+				if _, bad := err.(BadRequest); bad && name != "transactions" {
+					continue // report filters differ from transaction filters
+				}
+				t.Fatalf("%s %q: %v", name, qs, err)
+			}
+			if b, err := pgjson.Marshal(v); err != nil || !json.Valid(b) {
+				t.Fatalf("%s %q: %s %v", name, qs, b, err)
+			}
 		}
 	}
 	v, _ := a.SyncSchedule(ctx)

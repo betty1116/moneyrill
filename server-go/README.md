@@ -20,6 +20,7 @@ branch). **The Node server is still the live one**: nothing deploys this yet.
 | `GET /api/overview`                                                                               | `internal/overview`, `internal/pgjson`                 | `server/db/queries.ts`                                                 |
 | `GET /api/categories`, `/api/rules`, `/api/sync/schedule`, `/api/investments/cash-flows`          | `internal/readapi`                                     | `server/services/{categories,rules,sync-schedule,investment-flows}.ts` |
 | `GET /api/transactions` (filters, split parts, brokerage activity, cursor paging, merchant total) | `internal/readapi/transactions.go`, `query.go`         | `server/services/transactions.ts`, `investment-transactions.ts`        |
+| `GET /api/reports/cash-flow`, `/api/reports/categories`                                           | `internal/readapi/reports.go`                          | `server/services/reports.ts`, `server/lib/reports.ts`                  |
 | `GET /api/health` and the request guards                                                          | `internal/httpapi`                                     | `server/app.ts`, `routes/overview.ts`                                  |
 
 Where the UI comes from: `UI_DIR`, else `./dist` if it exists, else the copy compiled in with `-tags embedui`
@@ -29,9 +30,9 @@ an error, not a guess.
 
 Checked on a seeded database: `/api/overview` from Go is byte-for-byte the same as from Node (2 MB, 204 KB gzipped),
 `index.html` and the assets match, the Content-Security-Policy is identical, and the real UI signs in and shows the net
-worth from the Go server. The four `readapi` routes were compared the same way on one database in many states (rules with `<`, `&`, U+2028 and emoji, every schedule kind, a corrupt saved schedule, a cash-flow override): 0 differences. `GET /api/transactions` was compared over 266 requests (every filter, bad values, paging through every page at two sizes, before and after a split, a user category and date, and an investment category): 0 differences. Everything else the UI calls still answers 404 until it is ported.
+worth from the Go server. The four `readapi` routes were compared the same way on one database in many states (rules with `<`, `&`, U+2028 and emoji, every schedule kind, a corrupt saved schedule, a cash-flow override): 0 differences. `GET /api/transactions` was compared over 266 requests (every filter, bad values, paging through every page at two sizes, before and after a split, a user category and date, and an investment category): 0 differences. The two reports were compared over 600 requests (every interval, type, range, breakdown range, account, category and merchant filter, bad values, before and after a split and a categorised investment row): 0 differences. Everything else the UI calls still answers 404 until it is ported.
 
-Not ported yet (read routes left: `/api/reports/*`, `/api/export*`): every other route (they answer 401 signed out, 404 "Unknown endpoint" signed in), sync and its schedule, Plaid calls, prices, archive and imports, the
+Not ported yet (read routes left: `/api/export*`): every other route (they answer 401 signed out, 404 "Unknown endpoint" signed in), sync and its schedule, Plaid calls, prices, archive and imports, the
 staging seed, serving the built UI. Port route by route and keep each one checked against the Node server (see
 "Same server" below).
 
