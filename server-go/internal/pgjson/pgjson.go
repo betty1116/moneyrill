@@ -255,3 +255,6 @@ func (rs Rows) AsNumber(keys ...string) error {
 	}
 	return nil
 }
+
+// Keys lists the columns in order.
+func (r Row) Keys() []string { return r.keys }

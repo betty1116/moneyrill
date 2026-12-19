@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"github.com/betty1116/moneyrill/server-go/internal/readapi"
 	"io"
 	"net"
 	"net/http"
@@ -23,8 +24,11 @@ var open = map[string]bool{
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var ae *auth.Error
 	status, msg := 400, err.Error()
+	var bad readapi.BadRequest
 	if errors.As(err, &ae) {
 		status = ae.Status
+	} else if errors.As(err, &bad) {
+		status = 400
 	} else {
 		status, msg = 500, "Request failed" // database and other internal errors: never leak details
 	}

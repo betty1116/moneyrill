@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io/fs"
@@ -30,7 +31,12 @@ type Deps struct {
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
+	// Like JSON.stringify: no HTML escaping and no trailing newline.
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	w.Write(bytes.TrimSuffix(b.Bytes(), []byte("\n"))) //nolint:errcheck
 }
 
 // New builds the handler: guards (Host, Origin), then the sign-in gate, then the routes.
@@ -38,7 +44,11 @@ func New(cfg *config.Config, d Deps) http.Handler {
 	svc := d.Auth
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"ok": true, "mode": cfg.PlaidEnv, "version": cfg.Version})
+		writeJSON(w, 200, struct {
+			OK      bool           `json:"ok"`
+			Mode    string         `json:"mode"`
+			Version config.Version `json:"version"`
+		}{true, cfg.PlaidEnv, cfg.Version})
 	})
 	authRoutes(mux, cfg, svc)
 	mux.HandleFunc("GET /api/overview", func(w http.ResponseWriter, r *http.Request) {
@@ -74,6 +84,20 @@ func New(cfg *config.Config, d Deps) http.Handler {
 			w.Write(b) //nolint:errcheck
 		})
 	}
+	mux.HandleFunc("GET /api/transactions", func(w http.ResponseWriter, r *http.Request) {
+		v, err := data.Transactions(r.Context(), r.URL.Query())
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		b, err := pgjson.Marshal(v)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Write(b) //nolint:errcheck
+	})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "Unknown endpoint"})
 	})

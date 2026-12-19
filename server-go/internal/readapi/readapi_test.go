@@ -3,6 +3,7 @@ package readapi
 import (
 	"context"
 	"encoding/json"
+	neturl "net/url"
 	"os"
 	"testing"
 
@@ -122,6 +123,16 @@ func TestRoutesOnAnEmptyDatabase(t *testing.T) {
 		b, err := pgjson.Marshal(v)
 		if err != nil || !json.Valid(b) {
 			t.Fatalf("%s: invalid JSON %s (%v)", name, b, err)
+		}
+	}
+	for _, qs := range []string{"", "limit=5&merchant=x", "type=expense&q=a&categories=1,2&accounts=a,b&from=2026-01-01&to=2026-02-01"} {
+		vals, _ := neturl.ParseQuery(qs)
+		v, err := a.Transactions(ctx, vals)
+		if err != nil {
+			t.Fatalf("transactions %q: %v", qs, err)
+		}
+		if b, err := pgjson.Marshal(v); err != nil || !json.Valid(b) {
+			t.Fatalf("transactions %q: %s %v", qs, b, err)
 		}
 	}
 	v, _ := a.SyncSchedule(ctx)
