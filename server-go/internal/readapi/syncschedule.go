@@ -233,3 +233,6 @@ func (a API) SyncSchedule(ctx context.Context) (any, error) {
 	s.Set("default", fb)
 	return s, nil
 }
+
+// ValidTime is the HH:MM (24 hour) check.
+func ValidTime(s string) bool { return timeRe.MatchString(s) }

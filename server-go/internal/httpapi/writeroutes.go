@@ -136,4 +136,16 @@ func registerWrites(mux *http.ServeMux, wr writeapi.API) {
 		}
 		return wr.DeleteRule(ctx, id, r.URL.Query().Get("revert") == "true")
 	})
+	writeRoute(mux, "PUT /api/sync/schedule", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.SetSyncSchedule(ctx, b)
+	})
+	writeRoute(mux, "PUT /api/investments/cash-flows-from", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.SetCashFlowsFrom(ctx, b)
+	})
+	writeRoute(mux, "POST /api/import", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.ImportArchive(ctx, b)
+	})
+	writeRoute(mux, "POST /api/transactions/import-monarch", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.ImportMonarch(ctx, b)
+	})
 }

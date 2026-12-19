@@ -17,8 +17,8 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Go transactions list (filters, splits, brokerage activity, paging).
 - [x] Go reports (cash flow, categories).
 - [x] Go export (JSON, CSV). Every read route is ported.
-- [x] Go writes: accounts, manual holdings, transactions, splits, categories, groups, rules.
-- [ ] Port the writes (import, settings), then sync and Plaid, then writes, sync and schedule, prices, archive and imports; serve the built UI; check each against the Node server (`tests/integration.ts`, `scripts/api-snapshot.py compare`).
+- [x] Go writes: accounts, manual holdings, transactions, splits, categories, groups, rules, settings, archive and Monarch imports.
+- [ ] Go server: port sync, the worker, prices, benchmarks and the Plaid calls (sandbox only); then check the whole API against the Node server (`tests/integration.ts`, `scripts/api-snapshot.py compare`).
 - [ ] The macOS app (SwiftUI shell, bundled PostgreSQL, Keychain, Tailscale sign-in with `tsnet`): see `docs/plans/macos-app.md` on `feature/macos-app-plan`.
 
 ## Transactions

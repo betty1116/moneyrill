@@ -25,6 +25,7 @@ var open = map[string]bool{
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var ae *auth.Error
 	status, msg := 400, err.Error()
+	cause := ""
 	var bad readapi.BadRequest
 	var api *apierr.Error
 	if errors.As(err, &ae) {
@@ -34,9 +35,17 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	} else if errors.As(err, &bad) {
 		status = 400
 	} else {
-		status, msg = 500, "Request failed" // database and other internal errors: never leak details
+		status, msg = 500, "Request failed" // database and other internal errors: never leak details to the client
+		cause = err.Error()                 // the log gets the error text (a database error's message and code, not its row detail)
+		if len(cause) > 300 {
+			cause = cause[:300]
+		}
 	}
-	applog.Warn("request.failed", applog.Fields{"method": r.Method, "route": r.URL.Path, "code": msg})
+	f := applog.Fields{"method": r.Method, "route": r.URL.Path, "code": msg}
+	if cause != "" {
+		f["cause"] = cause
+	}
+	applog.Warn("request.failed", f)
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 

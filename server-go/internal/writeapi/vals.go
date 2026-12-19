@@ -4,6 +4,7 @@ package writeapi
 
 import (
 	"context"
+	"github.com/betty1116/moneyrill/server-go/internal/jstext"
 	"math"
 	"regexp"
 	"strconv"
@@ -147,7 +148,7 @@ func trimmed(v any, max int) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	s = strings.TrimSpace(s)
+	s = jstext.Trim(s)
 	return s, s != "" && utf16Len(s) <= max
 }
 

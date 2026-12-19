@@ -26,6 +26,9 @@ branch). **The Node server is still the live one**: nothing deploys this yet.
 | Writes: `POST/PUT/PATCH/DELETE /api/transactions…` (create, edit, delete, splits, brokerage activity) | `internal/writeapi/transactions.go`                    | `server/services/transactions.ts`                                      |
 | Writes: categories and groups                                                                         | `internal/writeapi/categories.go`                      | `server/services/categories.ts`                                        |
 | Writes: rules (create, edit, preview, apply, order, delete) and the rules engine                      | `internal/writeapi/rules.go`, `internal/rules`         | `server/services/rules.ts`, `server/lib/rules.ts`                      |
+| Writes: sync schedule, cash-flows start date                                                          | `internal/writeapi/settings.go`                        | `server/services/sync-schedule.ts`, `investment-flows.ts`              |
+| Writes: archive import (`POST /api/import`)                                                           | `internal/writeapi/archive.go`                         | `server/services/archive.ts`                                           |
+| Writes: Monarch CSV import (dry run and commit)                                                       | `internal/writeapi/monarch.go`, `internal/monarch`     | `server/services/monarch-import.ts`, `server/lib/monarch.ts`           |
 | `GET /api/health` and the request guards                                                              | `internal/httpapi`                                     | `server/app.ts`, `routes/overview.ts`                                  |
 
 Where the UI comes from: `UI_DIR`, else `./dist` if it exists, else the copy compiled in with `-tags embedui`
