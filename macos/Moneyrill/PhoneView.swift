@@ -24,7 +24,7 @@ struct PhoneView: View {
                         if let qr = QRCode.image(for: address, size: 160) { Image(nsImage: qr).interpolation(.none).frame(width: 160, height: 160) }
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Scan this in the Moneyrill iPhone app, or type the address:").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            Text(address).font(.callout.monospaced()).textSelection(.enabled)
+                            Text(address).font(.callout.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             Button("Copy address") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(address, forType: .string) }
                         }
                     }
