@@ -22,6 +22,7 @@ import (
 	"github.com/betty1116/moneyrill/server-go/internal/config"
 	"github.com/betty1116/moneyrill/server-go/internal/httpapi"
 	"github.com/betty1116/moneyrill/server-go/internal/migrate"
+	"github.com/betty1116/moneyrill/server-go/internal/seed"
 	"github.com/betty1116/moneyrill/server-go/internal/syncer"
 	"github.com/betty1116/moneyrill/server-go/internal/tailnet"
 	"github.com/betty1116/moneyrill/server-go/internal/tokencrypto"
@@ -114,6 +115,12 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "worker" {
 		syncer.New(pool, cfg).RunScheduler(ctx)
 		return
+	}
+	// Staging's made-up demo data (never in production), once; SEED_DEMO=false leaves a staging database empty (the Mac app).
+	if !cfg.Production && os.Getenv("SEED_DEMO") != "false" {
+		if err := seed.Run(ctx, pool, time.Now()); err != nil {
+			fatal("db.seed", err)
+		}
 	}
 	if os.Getenv("RUN_WORKER") == "true" {
 		go syncer.New(pool, cfg).RunScheduler(ctx)

@@ -45,7 +45,7 @@ Checked on a seeded database: `/api/overview` from Go is byte-for-byte the same 
 worth from the Go server. The four `readapi` routes were compared the same way on one database in many states (rules with `<`, `&`, U+2028 and emoji, every schedule kind, a corrupt saved schedule, a cash-flow override): 0 differences. `GET /api/transactions` was compared over 266 requests (every filter, bad values, paging through every page at two sizes, before and after a split, a user category and date, and an investment category): 0 differences. The two reports were compared over 600 requests (every interval, type, range, breakdown range, account, category and merchant filter, bad values, before and after a split and a categorised investment row): 0 differences. Export (JSON and CSV, with formula-looking names) is byte-identical apart from the time it was made. Everything else the UI calls still answers 404 until it is ported.
 
 Not ported yet (every read route is ported, and writes are being ported (a write is checked by sending the same request to a Node server and a Go server on two copies of one database, then comparing the answers and the data: accounts and holdings, 43 requests, 0 differences)): every other route (they answer 401 signed out, 404 "Unknown endpoint" signed in), sync and its schedule, Plaid calls, prices, archive and imports, the
-staging seed, serving the built UI. Port route by route and keep each one checked against the Node server (see
+serving the built UI. Port route by route and keep each one checked against the Node server (see
 "Same server" below).
 
 ## Safety rules kept
@@ -69,7 +69,12 @@ staging seed, serving the built UI. Port route by route and keep each one checke
 - Both servers on **one database** (checked by hand when the sign-in slice was written, 29 requests, 0 differences):
   the same request to each gives the same status, body and cookie attributes; a session created by one is accepted by
   the other; a passphrase set or changed by one is accepted by the other, and changing it signs the other's sessions out.
-- Still to add as routes arrive: `tests/integration.ts` and `scripts/api-snapshot.py compare` against the Go server.
+- `./scripts/integration-go.sh` runs `tests/integration.ts` against the Go server on a disposable database (all five
+  groups pass). The demo seed (`internal/seed`, a port of `server/db/seed.ts`; `SEED_DEMO=false` turns it off) was
+  checked against Node's: six tables, 5,510 holdings and the net-worth series are identical row for row. A fused
+  multiply-add in Go changed the generator's numbers on arm64 until it was written so it rounds twice, as JavaScript does.
+- `scripts/api-snapshot.py` sends no sign-in, so it only hashes 401 answers: it cannot tell the two servers apart (it
+  needs to sign in first before it can be used for Node against Go).
 
 ## Commands
 

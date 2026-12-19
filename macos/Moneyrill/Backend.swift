@@ -170,6 +170,7 @@ final class Backend: ObservableObject {
             "TOKEN_KEY": key,
             "RUN_WORKER": "true",
             "INSTANCE_NAME": "",
+            "SEED_DEMO": "false", // the Mac app starts empty: its sandbox shows only what Plaid Sandbox returns
             "CONTROL_TOKEN": controlToken,
             "PARENT_PID": String(ProcessInfo.processInfo.processIdentifier),
             "TAILNET_DIR": Self.supportDir.appendingPathComponent(mode.rawValue, isDirectory: true).appendingPathComponent("tailscale", isDirectory: true).path,
