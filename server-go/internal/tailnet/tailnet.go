@@ -142,6 +142,19 @@ func (m *Manager) run(ctx context.Context) {
 				m.set(Status{State: Failed, Error: "MagicDNS is off for this tailnet: turn on MagicDNS and HTTPS in the Tailscale admin console (DNS page)."})
 				continue
 			}
+			// The first HTTPS certificate takes a while to issue (long enough for a phone's first request to time out):
+			// get it now, and say "connected" only when the address will answer at once.
+			m.set(Status{State: Starting, Host: host})
+			cctx, ccancel := context.WithTimeout(ctx, 3*time.Minute)
+			_, _, certErr := lc.CertPair(cctx, host)
+			ccancel()
+			if ctx.Err() != nil {
+				return
+			}
+			if certErr != nil {
+				m.set(Status{State: Failed, Host: host, Error: "Could not get an HTTPS certificate: turn on MagicDNS and HTTPS in the Tailscale admin console (DNS page), then connect again."})
+				return
+			}
 			ln, err := srv.ListenTLS("tcp", ":443")
 			if err != nil {
 				m.set(Status{State: Failed, Host: host, Error: "HTTPS certificates are off for this tailnet: turn on MagicDNS and HTTPS in the Tailscale admin console (DNS page), then connect again."})
