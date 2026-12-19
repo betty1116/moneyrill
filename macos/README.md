@@ -24,8 +24,13 @@ Moneyrill.app
   keeps 14, and checks each one by reading it back. Same format as `scripts/backup.sh`, so a Docker backup restores
   here and the reverse. The key is in the Keychain: Settings → Backups → Copy backup key, and keep it somewhere safe.
   To restore: `BACKUP_KEY=… moneyrill-server decrypt-backup FILE | pg_restore -d DATABASE`.
-- **Restarts:** if the server or the database stops on its own, the app starts both again (it gives up and says so after
-  four restarts in five minutes).
+- **Starts with the app, not the window:** the database and the server start at launch, so a relaunch with the window
+  closed (it runs on from the menu bar) still serves the phone.
+- **Restarts:** if the server or the database stops on its own, the app starts both again within about ten seconds, on
+  the same port (it gives up and says so after four restarts in five minutes). A server whose app is gone stops itself.
+- **First run:** a welcome sheet says where the data is, asks to copy the backup key, and points to iPhone access.
+- **Development:** `MONEYRILL_SUPPORT_DIR` and `MONEYRILL_KEYCHAIN_SERVICE` run a second copy on its own data and Keychain
+  items. Each ad hoc rebuild makes macOS ask again for Keychain items an earlier build created.
 - **Schedule:** the server runs the sync schedule itself (`RUN_WORKER=true`) while the app is open.
 - **Quitting** stops the server, then Postgres (`pg_ctl -m fast stop`).
 
@@ -44,7 +49,8 @@ The build compiles the Go server into the app (`scripts/build-server.sh`). Postg
 
 ## Checked
 
-Built with Xcode 27 and started: Postgres came up on its socket only, the server answered on 127.0.0.1:3041, the web UI
+Checked (2026-12-19) on an isolated copy: killing the server, or the database's postmaster, brought both back on the
+same port; a plain `kill` with the first-run sheet open stopped everything. Earlier: built with Xcode 27 and started: Postgres came up on its socket only, the server answered on 127.0.0.1:3041, the web UI
 rendered in the window (create-passphrase screen), the token key was in the Keychain, and closing the window stopped
 the server and the database.
 

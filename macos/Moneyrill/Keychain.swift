@@ -3,7 +3,8 @@ import Security
 
 /// Secrets live in the login Keychain: the key that encrypts Plaid access tokens, and the Plaid keys.
 enum Keychain {
-    static let service = "app.moneyrill.mac"
+    /// MONEYRILL_KEYCHAIN_SERVICE: development only, to run a second copy that does not touch the real items.
+    static let service = ProcessInfo.processInfo.environment["MONEYRILL_KEYCHAIN_SERVICE"] ?? "app.moneyrill.mac"
 
     static func get(_ account: String) -> String? {
         let query: [String: Any] = [

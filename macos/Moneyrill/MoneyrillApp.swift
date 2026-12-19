@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var backend: Backend?
     let power = Power()
 
     /// Closing the window keeps the server running (the iPhone still needs it): quit from the menu bar item or ⌘Q.
@@ -10,10 +9,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         power.apply(Power.keepAwakeWanted)
+        MainActor.assumeIsolated { Backend.shared.start() }
         // A plain `kill` (or a shutdown) quits the app the normal way, so the server and database stop with it.
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        source.setEventHandler { NSApp.terminate(nil) }
+        source.setEventHandler {
+            // Stop the server and the database first: AppKit can decline to quit (an open sheet), and a shutdown
+            // will not wait for it.
+            MainActor.assumeIsolated { Backend.shared.stop() }
+            NSApp.terminate(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { exit(0) }
+        }
         source.resume()
         termSource = source
     }
@@ -22,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         power.apply(false)
-        MainActor.assumeIsolated { backend?.stop() }
+        MainActor.assumeIsolated { Backend.shared.stop() }
     }
 }
 
@@ -35,7 +41,7 @@ struct MoneyrillApp: App {
     @Environment(\.openWindow) private var openWindow
 
     init() {
-        let b = Backend()
+        let b = Backend.shared
         _backend = StateObject(wrappedValue: b)
         _tailnet = StateObject(wrappedValue: TailnetModel(backend: b))
         _backups = StateObject(wrappedValue: BackupModel(backend: b))
@@ -51,11 +57,7 @@ struct MoneyrillApp: App {
 
     var body: some Scene {
         Window("Moneyrill", id: "main") {
-            ContentView(backend: backend)
-                .onAppear {
-                    delegate.backend = backend
-                    if case .starting = backend.state { backend.start() }
-                }
+            ContentView(backend: backend, backups: backups)
         }
         .commands {
             CommandGroup(after: .appInfo) {

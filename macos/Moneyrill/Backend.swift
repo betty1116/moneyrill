@@ -24,6 +24,9 @@ final class Backend: ObservableObject {
         case failed(String)
     }
 
+    /// One per app: started at launch (not when a window appears: the app runs on from the menu bar with no window).
+    static let shared = Backend()
+
     @Published var state: State = .starting("Starting")
     /// Made fresh for each launch and given only to the server: the Tailscale control routes need it.
     private(set) var controlToken = ""
@@ -43,7 +46,9 @@ final class Backend: ObservableObject {
     }
 
     static var supportDir: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Moneyrill", isDirectory: true)
+        // MONEYRILL_SUPPORT_DIR: development only, to run a second copy on its own data.
+        if let dir = ProcessInfo.processInfo.environment["MONEYRILL_SUPPORT_DIR"] { return URL(fileURLWithPath: dir, isDirectory: true) }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Moneyrill", isDirectory: true)
     }
 
     /// The folder the backups of a mode go to, and the Keychain account of the key that encrypts them.
@@ -146,6 +151,9 @@ final class Backend: ObservableObject {
             let fd = socket(AF_INET, SOCK_STREAM, 0)
             guard fd >= 0 else { return false }
             defer { close(fd) }
+            // As the Go server listens (SO_REUSEADDR): a port its last run just released still counts as free.
+            var one: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
             var addr = sockaddr_in()
             addr.sin_family = sa_family_t(AF_INET)
             addr.sin_port = in_port_t(port).bigEndian
