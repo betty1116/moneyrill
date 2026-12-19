@@ -4,12 +4,57 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let power = Power()
 
-    /// Closing the window keeps the server running (the iPhone still needs it): quit from the menu bar item or ⌘Q.
+    /// Set by the menu bar's Quit and by a `kill`: only those (and a logout, restart or shutdown) stop Moneyrill.
+    var quitForReal = false
+
+    /// Closing the window keeps the server running (the iPhone still needs it).
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Quit from the Dock or ⌘Q closes the windows and leaves Moneyrill in the menu bar, still serving the phone. A
+    /// logout, restart or shutdown (a quit event that carries a reason) and the menu bar's Quit really quit.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if quitForReal || Self.systemIsQuitting() { return .terminateNow }
+        for window in NSApp.windows where window.isVisible && window.canBecomeMain { window.close() }
+        NSApp.setActivationPolicy(.accessory)
+        return .terminateCancel
+    }
+
+    private static func systemIsQuitting() -> Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent,
+              event.eventClass == AEEventClass(kCoreEventClass), event.eventID == AEEventID(kAEQuitApplication)
+        else { return false }
+        return event.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil
+    }
+
+    /// The Dock icon is there while a window is: with none open, Moneyrill lives in the menu bar only.
+    private func followWindows() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
+            if let w = note.object as? NSWindow, w.canBecomeMain, NSApp.activationPolicy() != .regular {
+                NSApp.setActivationPolicy(.regular)
+            }
+        }
+        center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.async { Self.hideDockIconIfNoWindow() }
+        }
+    }
+
+    static func hideDockIconIfNoWindow() {
+        if !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) { NSApp.setActivationPolicy(.accessory) }
+    }
+
+    /// Shows the main window again (from the menu bar), with its Dock icon.
+    static func showMainWindow(_ open: () -> Void) {
+        NSApp.setActivationPolicy(.regular)
+        open()
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         power.apply(Power.keepAwakeWanted)
         MainActor.assumeIsolated { Backend.shared.start() }
+        followWindows()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Self.hideDockIconIfNoWindow() } // relaunched with no window
         // A plain `kill` (or a shutdown) quits the app the normal way, so the server and database stop with it.
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
@@ -17,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Stop the server and the database first: AppKit can decline to quit (an open sheet), and a shutdown
             // will not wait for it.
             MainActor.assumeIsolated { Backend.shared.stop() }
+            self.quitForReal = true
             NSApp.terminate(nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { exit(0) }
         }
@@ -72,11 +118,11 @@ struct MoneyrillApp: App {
         MenuBarExtra("Moneyrill", systemImage: "chart.line.uptrend.xyaxis") {
             Text(statusText)
             Divider()
-            Button("Open Moneyrill") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+            Button("Open Moneyrill") { AppDelegate.showMainWindow { openWindow(id: "main") } }
             if tailnet.status.state == "needs_login" { Button("Sign in to Tailscale…") { tailnet.openSignIn() } }
             SettingsLink { Text("Settings…") }
             Divider()
-            Button("Quit Moneyrill") { NSApp.terminate(nil) }
+            Button("Quit Moneyrill") { delegate.quitForReal = true; NSApp.terminate(nil) }
         }
         Settings { SettingsView(backend: backend, tailnet: tailnet, backups: backups, power: delegate.power) }
     }

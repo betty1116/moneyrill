@@ -18,7 +18,10 @@ Moneyrill.app
 - **iPhone access:** Settings → iPhone signs this Mac in to Tailscale from the app (the server runs `tsnet`; no Tailscale app
   is needed on the Mac), then shows the address as a QR code. Its control routes need a token made for each launch and
   exist only on the loopback listener, never on the tailnet.
-- **Keeps running:** closing the window leaves the server running (menu-bar item); quit from there or with ⌘Q. Settings
+- **Keeps running:** with its window open Moneyrill has a Dock icon; with the window closed it lives in the menu bar
+  only. Quit from the Dock or ⌘Q closes the window and keeps serving the phone; Quit Moneyrill in the menu bar (or a
+  logout, restart or shutdown) really quits. Settings also has keep-awake and open-at-login. A server whose app is gone
+  stops itself. Settings
   also has keep-awake and open-at-login. A server whose app disappeared stops itself.
 - **Backups:** the server makes an encrypted backup each day while the app runs (and on opening after a missed day),
   keeps 14, and checks each one by reading it back. Same format as `scripts/backup.sh`, so a Docker backup restores
