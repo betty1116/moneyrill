@@ -41,7 +41,7 @@ const syncLock = 931877
 
 func (s *Service) provenance() string { return "plaid_" + s.Cfg.PlaidEnv }
 
-func (s *Service) key() ([]byte, error) { return tokencrypto.KeyFromFile(s.Cfg.KeyFile) }
+func (s *Service) key() ([]byte, error) { return tokencrypto.Load(s.Cfg.TokenKey, s.Cfg.KeyFile) }
 
 func (s *Service) encrypt(v string) (string, error) {
 	k, err := s.key()

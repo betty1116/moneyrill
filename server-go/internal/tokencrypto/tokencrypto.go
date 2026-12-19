@@ -32,6 +32,15 @@ func KeyFromFile(path string) ([]byte, error) {
 	return ParseKey(string(b), path)
 }
 
+// Load is the key from TOKEN_KEY when it is set (the Mac app keeps the key in the Keychain and hands it over this way,
+// never in a file), else from the key file.
+func Load(keyHex, path string) ([]byte, error) {
+	if strings.TrimSpace(keyHex) != "" {
+		return ParseKey(keyHex, "TOKEN_KEY")
+	}
+	return KeyFromFile(path)
+}
+
 // ParseKey checks 64 hex characters (openssl rand -hex 32).
 func ParseKey(text, where string) ([]byte, error) {
 	text = strings.TrimSpace(text)

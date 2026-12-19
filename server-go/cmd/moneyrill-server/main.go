@@ -73,7 +73,7 @@ func main() {
 		fatal("config.invalid", err)
 	}
 	// Say it at start-up, not at the first sync; the app still runs (manual accounts and reports need no key).
-	if _, err := tokencrypto.KeyFromFile(cfg.KeyFile); err != nil {
+	if _, err := tokencrypto.Load(cfg.TokenKey, cfg.KeyFile); err != nil {
 		applog.Error("config.token_key", applog.Fields{"problem": err.Error()})
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
