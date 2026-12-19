@@ -56,6 +56,21 @@ final class Backend: ObservableObject {
     static func backupsDir(_ mode: Mode) -> URL { supportDir.appendingPathComponent(mode.rawValue, isDirectory: true).appendingPathComponent("backups", isDirectory: true) }
     static func backupKey(_ mode: Mode) -> String? { Keychain.tokenKey(mode: "backup-" + mode.rawValue) }
 
+    /// Time Machine keeps the encrypted backups, but not the live database (a copy of a running cluster can be
+    /// inconsistent: the daily backups are the copy to restore) nor the Tailscale keys (they must not sit in an
+    /// unencrypted backup). The exclusion is an attribute on the folder, so it is set again at each start and after a
+    /// Tailscale sign-out recreated the folder.
+    static func excludeFromTimeMachine(_ mode: Mode) {
+        let dir = supportDir.appendingPathComponent(mode.rawValue, isDirectory: true)
+        for name in ["pg", "tailscale"] {
+            var url = dir.appendingPathComponent(name, isDirectory: true)
+            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? url.setResourceValues(values)
+        }
+    }
+
     static var logsDir: URL { supportDir.appendingPathComponent("logs", isDirectory: true) }
 
     func start() {
@@ -130,6 +145,7 @@ final class Backend: ObservableObject {
         pgData = data
         socketDir = sock
         try FileManager.default.createDirectory(at: Self.logsDir, withIntermediateDirectories: true)
+        Self.excludeFromTimeMachine(Self.mode)
         if !FileManager.default.fileExists(atPath: data.appendingPathComponent("PG_VERSION").path) {
             try FileManager.default.createDirectory(at: data.deletingLastPathComponent(), withIntermediateDirectories: true)
             try await run("initdb", ["-D", data.path, "-U", "moneyrill", "--auth=trust", "--encoding=UTF8", "--locale=en_US.UTF-8"])

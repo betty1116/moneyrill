@@ -26,6 +26,8 @@ Moneyrill.app
   To restore: `BACKUP_KEY=… moneyrill-server decrypt-backup FILE | pg_restore -d DATABASE`.
 - **Starts with the app, not the window:** the database and the server start at launch, so a relaunch with the window
   closed (it runs on from the menu bar) still serves the phone.
+- **Time Machine:** keeps `backups/` but not the live database (`pg/`) or the Tailscale keys (`tailscale/`); the app
+  marks those two at each start.
 - **Restarts:** if the server or the database stops on its own, the app starts both again within about ten seconds, on
   the same port (it gives up and says so after four restarts in five minutes). A server whose app is gone stops itself.
 - **First run:** a welcome sheet says where the data is, asks to copy the backup key, and points to iPhone access.

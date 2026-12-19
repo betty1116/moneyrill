@@ -35,7 +35,13 @@ final class TailnetModel: ObservableObject {
         if let s = await request("control/tailscale", post: false) { status = s; unreachable = false } else { unreachable = true }
     }
 
-    func connect() { Task { if let s = await request("control/tailscale/connect", post: true) { status = s }; startPolling() } }
+    func connect() {
+        Task {
+            if let s = await request("control/tailscale/connect", post: true) { status = s }
+            Backend.excludeFromTimeMachine(Backend.mode) // a sign-out deleted the folder: the new one is excluded too
+            startPolling()
+        }
+    }
     func disconnect() { Task { if let s = await request("control/tailscale/disconnect", post: true) { status = s } } }
     func signOut() { Task { if let s = await request("control/tailscale/signout", post: true) { status = s } } }
 
