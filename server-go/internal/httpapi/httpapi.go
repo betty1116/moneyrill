@@ -21,6 +21,7 @@ import (
 	"github.com/betty1116/moneyrill/server-go/internal/overview"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 	"github.com/betty1116/moneyrill/server-go/internal/readapi"
+	"github.com/betty1116/moneyrill/server-go/internal/writeapi"
 )
 
 // Deps is what the routes use: sign-in, the database, and the built web UI (nil when not built).
@@ -131,6 +132,7 @@ func New(cfg *config.Config, d Deps) http.Handler {
 		w.Header().Set("Content-Type", "text/csv")
 		io.WriteString(w, csv) //nolint:errcheck
 	})
+	registerWrites(mux, writeapi.API{DB: d.DB, Cfg: cfg})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "Unknown endpoint"})
 	})

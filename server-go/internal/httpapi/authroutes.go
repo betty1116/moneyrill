@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"github.com/betty1116/moneyrill/server-go/internal/apierr"
 	"github.com/betty1116/moneyrill/server-go/internal/readapi"
 	"io"
 	"net"
@@ -25,8 +26,11 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var ae *auth.Error
 	status, msg := 400, err.Error()
 	var bad readapi.BadRequest
+	var api *apierr.Error
 	if errors.As(err, &ae) {
 		status = ae.Status
+	} else if errors.As(err, &api) {
+		status = api.Status
 	} else if errors.As(err, &bad) {
 		status = 400
 	} else {

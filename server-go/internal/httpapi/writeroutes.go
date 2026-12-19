@@ -1,0 +1,81 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/betty1116/moneyrill/server-go/internal/apierr"
+	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
+	"github.com/betty1116/moneyrill/server-go/internal/writeapi"
+)
+
+// jsonBody reads a request body the way Fastify does: none without a content type, JSON when the type says so (an
+// empty or invalid body is a 400), plain text as a string. limit is the body limit in bytes.
+func jsonBody(w http.ResponseWriter, r *http.Request, limit int64) (any, error) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	if err != nil {
+		return nil, apierr.New(413, "Request body is too large")
+	}
+	ct := strings.ToLower(r.Header.Get("Content-Type"))
+	switch {
+	case ct == "":
+		return nil, nil
+	case strings.HasPrefix(ct, "application/json"):
+		if len(raw) == 0 {
+			return nil, apierr.Bad("Body cannot be empty when content-type is set to 'application/json'")
+		}
+		var v any
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return nil, apierr.Bad("Body is not valid JSON but content-type is set to 'application/json'")
+		}
+		return v, nil
+	case strings.HasPrefix(ct, "text/plain"):
+		return string(raw), nil
+	}
+	return nil, apierr.New(415, "Unsupported Media Type: "+r.Header.Get("Content-Type"))
+}
+
+type writeFn func(ctx context.Context, r *http.Request, body any) (any, error)
+
+// writeRoute registers a route that answers with a JSON value (200) or an error.
+func writeRoute(mux *http.ServeMux, pattern string, limit int64, fn writeFn) {
+	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		var body any
+		if r.Method != http.MethodGet && r.Method != http.MethodDelete {
+			var err error
+			if body, err = jsonBody(w, r, limit); err != nil {
+				fail(w, r, err)
+				return
+			}
+		}
+		v, err := fn(r.Context(), r, body)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		b, err := pgjson.Marshal(v)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Write(b) //nolint:errcheck
+	})
+}
+
+const defaultBodyLimit = 12 * 1024 * 1024
+
+func registerWrites(mux *http.ServeMux, wr writeapi.API) {
+	writeRoute(mux, "POST /api/accounts", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.CreateAccount(ctx, b)
+	})
+	writeRoute(mux, "PATCH /api/accounts/{id}", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.UpdateAccount(ctx, r.PathValue("id"), b)
+	})
+	writeRoute(mux, "PUT /api/accounts/{id}/holdings", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.SetManualHoldings(ctx, r.PathValue("id"), b)
+	})
+}

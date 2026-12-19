@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	moneyrill "github.com/betty1116/moneyrill"
@@ -79,7 +80,14 @@ func main() {
 	if cfg.DatabaseURL == "" {
 		fatal("config.invalid", errors.New("DATABASE_URL is required"))
 	}
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "DATABASE_URL:", err)
+		os.Exit(1)
+	}
+	// Text-format results and client-side parameters: numeric and dates come back exactly as Postgres prints them.
+	poolCfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		fatal("db.connect", err)
 	}
