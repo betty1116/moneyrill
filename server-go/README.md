@@ -7,18 +7,19 @@ branch). **The Node server is still the live one**: nothing deploys this yet.
 
 ## What is ported so far (three slices)
 
-| Part                                                                                   | Go                                                     | Node original                                          |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
-| Configuration and its checks                                                           | `internal/config`                                      | `server/lib/config.ts`                                 |
-| Bind address rule (`HOST`)                                                             | `internal/config` (`CheckBindAddress`)                 | new (see below)                                        |
-| Host / Origin rules                                                                    | `internal/hosts`                                       | `server/lib/hosts.ts`                                  |
-| Migrations (same table, checksums, lock, env check)                                    | `internal/migrate`, `embed.go`                         | `server/db/migrate.ts`                                 |
-| Plaid token encryption (AES-256-GCM)                                                   | `internal/tokencrypto`                                 | `server/services/token-crypto.ts`                      |
-| Sign-in passphrase (scrypt)                                                            | `internal/passphrase`                                  | `server/auth/passphrase.ts`                            |
-| Sign-in: sessions, lockout, setup, change, logout                                      | `internal/auth`, `internal/httpapi/authroutes.go`      | `server/auth/service.ts`, `store.ts`, `routes/auth.ts` |
-| The web UI: static files, single-page fallback, the same Content-Security-Policy, gzip | `internal/httpapi/static.go`, `gzip.go`, `ui_embed.go` | `server/app.ts`                                        |
-| `GET /api/overview` (the first data route)                                             | `internal/overview`, `internal/pgjson`                 | `server/db/queries.ts`                                 |
-| `GET /api/health` and the request guards                                               | `internal/httpapi`                                     | `server/app.ts`, `routes/overview.ts`                  |
+| Part                                                                                     | Go                                                     | Node original                                                          |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------- |
+| Configuration and its checks                                                             | `internal/config`                                      | `server/lib/config.ts`                                                 |
+| Bind address rule (`HOST`)                                                               | `internal/config` (`CheckBindAddress`)                 | new (see below)                                                        |
+| Host / Origin rules                                                                      | `internal/hosts`                                       | `server/lib/hosts.ts`                                                  |
+| Migrations (same table, checksums, lock, env check)                                      | `internal/migrate`, `embed.go`                         | `server/db/migrate.ts`                                                 |
+| Plaid token encryption (AES-256-GCM)                                                     | `internal/tokencrypto`                                 | `server/services/token-crypto.ts`                                      |
+| Sign-in passphrase (scrypt)                                                              | `internal/passphrase`                                  | `server/auth/passphrase.ts`                                            |
+| Sign-in: sessions, lockout, setup, change, logout                                        | `internal/auth`, `internal/httpapi/authroutes.go`      | `server/auth/service.ts`, `store.ts`, `routes/auth.ts`                 |
+| The web UI: static files, single-page fallback, the same Content-Security-Policy, gzip   | `internal/httpapi/static.go`, `gzip.go`, `ui_embed.go` | `server/app.ts`                                                        |
+| `GET /api/overview`                                                                      | `internal/overview`, `internal/pgjson`                 | `server/db/queries.ts`                                                 |
+| `GET /api/categories`, `/api/rules`, `/api/sync/schedule`, `/api/investments/cash-flows` | `internal/readapi`                                     | `server/services/{categories,rules,sync-schedule,investment-flows}.ts` |
+| `GET /api/health` and the request guards                                                 | `internal/httpapi`                                     | `server/app.ts`, `routes/overview.ts`                                  |
 
 Where the UI comes from: `UI_DIR`, else `./dist` if it exists, else the copy compiled in with `-tags embedui`
 (`npm run build` first; the Docker image does both). `pgjson` turns rows into the JSON node-postgres would give
@@ -27,9 +28,9 @@ an error, not a guess.
 
 Checked on a seeded database: `/api/overview` from Go is byte-for-byte the same as from Node (2 MB, 204 KB gzipped),
 `index.html` and the assets match, the Content-Security-Policy is identical, and the real UI signs in and shows the net
-worth from the Go server. Everything else the UI calls still answers 404 until it is ported.
+worth from the Go server. The four `readapi` routes were compared the same way on one database in many states (rules with `<`, `&`, U+2028 and emoji, every schedule kind, a corrupt saved schedule, a cash-flow override): 0 differences. Everything else the UI calls still answers 404 until it is ported.
 
-Not ported yet: every other route (they answer 401 signed out, 404 "Unknown endpoint" signed in), sync and its schedule, Plaid calls, prices, archive and imports, the
+Not ported yet (read routes left: `/api/transactions`, `/api/reports/*`, `/api/export*`): every other route (they answer 401 signed out, 404 "Unknown endpoint" signed in), sync and its schedule, Plaid calls, prices, archive and imports, the
 staging seed, serving the built UI. Port route by route and keep each one checked against the Node server (see
 "Same server" below).
 
