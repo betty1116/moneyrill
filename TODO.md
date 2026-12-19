@@ -8,6 +8,12 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 
 - [x] **Tailscale** for private phone/laptop access: `TAILSCALE_HOST` + `tailscale serve` (HTTPS on the tailnet, the app stays on localhost; see `docs/development/OPERATIONS.md`). Still open: check Plaid Link/Reconnect from a phone through it (OAuth banks may need `PLAID_REDIRECT_URI` on the ts.net name).
 
+## Go server and Mac app
+
+- [x] Go server, first slice (`server-go/`): config, bind rule, migrations, token and passphrase formats, `/api/health`, small Docker image. See `server-go/README.md`.
+- [ ] Port the remaining routes, sessions, sync and schedule, prices, archive and imports; serve the built UI; check each against the Node server (`tests/integration.ts`, `scripts/api-snapshot.py compare`).
+- [ ] The macOS app (SwiftUI shell, bundled PostgreSQL, Keychain, Tailscale sign-in with `tsnet`): see `docs/plans/macos-app.md` on `feature/macos-app-plan`.
+
 ## Transactions
 
 - [ ] Manual transactions do not move account balances. If you want a 401(k) or equity-awards balance to follow what you record (contributions, vests), that needs a rule for how a transaction changes a manual account's balance; today you enter the balance yourself.

@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test:all",
     "test:ui": "vitest run",
+    "test:go": "go vet ./server-go/... . && go test ./server-go/... .",
     "test:all": "npm test && npm run test:ui",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
   },

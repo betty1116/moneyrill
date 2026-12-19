@@ -1,0 +1,14 @@
+{
+  "note": "Made-up values written by the Node server code. Regenerate with: npx tsx tests/gen-go-fixtures.ts",
+  "tokenKeyHex": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+  "token": "access-sandbox-0000-made-up-token",
+  "encryptedToken": "NGJW3ZPXxj/OSb0q03b7azfOr20hLC5k198QuIL0cmwV0zA1z+sPU00CSNgOlMjeBHwZq2/raus4lJvF1Q==",
+  "passphrase": "correct horse battery staple, ünïcode ＡＢＣ",
+  "passphraseRecord": {
+    "salt": "5VD2Q/m+pBok0V20HiFcWQ==",
+    "hash": "RESzwg177uNArwgFtGFaUb6x6A32skDz5iQJXnKD+YFYbMeK5wLQ6lU3+iq0qAO5tEYcXR8rpNNJwXasFAeGBg==",
+    "N": 32768,
+    "r": 8,
+    "p": 1
+  }
+}

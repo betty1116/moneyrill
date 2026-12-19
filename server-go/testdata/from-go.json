@@ -1,0 +1,14 @@
+{
+  "note": "Made-up values written by the Go server code. Regenerate with: go test ./server-go/internal/compat -update",
+  "tokenKeyHex": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+  "token": "access-sandbox-0000-made-up-token",
+  "encryptedToken": "XROZ3CSBQxYpaTwpL59fEMX9kmUC/2CBPFJd2VBOEdaIWNkBjjOZrm0gdk5NwnoL2SRLXRndsNR4Y8pI0g==",
+  "passphrase": "correct horse battery staple, ünïcode ＡＢＣ",
+  "passphraseRecord": {
+    "salt": "LZyM6p5RnP6et4D3xJtnXg==",
+    "hash": "I54+dX/Uj5IacGmYcxy1DqNwBMIjKtN3oUi5qNZ5dz4qSCO5RNipPtiNb0o0Rp5e6QldKLldoxRrbGtliS+Jhw==",
+    "N": 32768,
+    "r": 8,
+    "p": 1
+  }
+}

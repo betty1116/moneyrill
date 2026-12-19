@@ -4,6 +4,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+
+- **A first slice of a Go server** (`server-go/`, not used yet): the same configuration checks, Host/Origin rules, migrations, token encryption and passphrase format as the Node server, `GET /api/health`, and a ~22 MB Docker image. It reads and writes the same database and secrets formats as the Node server (tested in both directions). It refuses to listen on every network interface outside a container.
+
 ### Fixed
 
 - **Investments showed a stale price for today after the US market closed**: Yahoo's daily bars lag the closing price, for hours some tickers had no bar for the day at all, so evening syncs kept the previous close, and the day's balance kept the prices of the last sync before the close. Prices and benchmarks now take the latest day from Yahoo's regular-market price (the official close once the market has closed), and each sync re-prices the balances of the last 3 days at their own day's close.
