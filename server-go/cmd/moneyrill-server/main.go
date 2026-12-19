@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/betty1116/moneyrill/server-go/internal/httpapi"
 	"github.com/betty1116/moneyrill/server-go/internal/migrate"
 	"github.com/betty1116/moneyrill/server-go/internal/syncer"
+	"github.com/betty1116/moneyrill/server-go/internal/tailnet"
 	"github.com/betty1116/moneyrill/server-go/internal/tokencrypto"
 )
 
@@ -78,6 +80,18 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	// The Mac app sets PARENT_PID: if the app is gone (crashed or killed) the server must not keep running on its own.
+	if want := os.Getenv("PARENT_PID"); want != "" {
+		go func() {
+			for range time.Tick(2 * time.Second) {
+				if strconv.Itoa(os.Getppid()) != want {
+					applog.Info("server.parent_gone", applog.Fields{})
+					stop()
+					return
+				}
+			}
+		}()
+	}
 	if cfg.DatabaseURL == "" {
 		fatal("config.invalid", errors.New("DATABASE_URL is required"))
 	}
@@ -104,7 +118,20 @@ func main() {
 	if os.Getenv("RUN_WORKER") == "true" {
 		go syncer.New(pool, cfg).RunScheduler(ctx)
 	}
-	srv := &http.Server{Addr: cfg.ListenAddr(), Handler: httpapi.LogRequests(httpapi.New(cfg, httpapi.Deps{Auth: auth.New(auth.PgStore{Pool: pool}, 400*time.Millisecond), DB: pool, UI: webUI(cfg)})), ReadHeaderTimeout: 10 * time.Second}
+	app := httpapi.LogRequests(httpapi.New(cfg, httpapi.Deps{Auth: auth.New(auth.PgStore{Pool: pool}, 400*time.Millisecond), DB: pool, UI: webUI(cfg)}))
+	handler := app
+	// The Mac app signs the Mac in to Tailscale from inside the server (tsnet). Its control routes exist only on this
+	// loopback listener, behind the token the app made for this launch; the tailnet gets just `app`.
+	if token, dir := os.Getenv("CONTROL_TOKEN"), os.Getenv("TAILNET_DIR"); token != "" && dir != "" {
+		tn := tailnet.New(dir, app, config.SetTailnetName)
+		mux := http.NewServeMux()
+		mux.Handle("/control/", tailnet.Control(tn, token))
+		mux.Handle("/", app)
+		handler = mux
+		go func() { <-ctx.Done(); tn.Disconnect() }()
+		tn.Resume()
+	}
+	srv := &http.Server{Addr: cfg.ListenAddr(), Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

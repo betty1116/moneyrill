@@ -15,6 +15,11 @@ Moneyrill.app
   Settings (⌘,). Nothing secret is written to a file.
 - **Two modes, two databases:** sandbox (fake data) and production never share a database or a key.
 - **Plaid Link** opens in a sheet (`createWebViewWith`), as checked in the Option A spike; bank links open in the browser.
+- **iPhone access:** Settings → iPhone signs this Mac in to Tailscale from the app (the server runs `tsnet`; no Tailscale app
+  is needed on the Mac), then shows the address as a QR code. Its control routes need a token made for each launch and
+  exist only on the loopback listener, never on the tailnet.
+- **Keeps running:** closing the window leaves the server running (menu-bar item); quit from there or with ⌘Q. Settings
+  also has keep-awake and open-at-login. A server whose app disappeared stops itself.
 - **Schedule:** the server runs the sync schedule itself (`RUN_WORKER=true`) while the app is open.
 - **Quitting** stops the server, then Postgres (`pg_ctl -m fast stop`).
 
@@ -41,5 +46,6 @@ the server and the database.
 
 - A Postgres built for the app (the bundled one is Homebrew's); Developer ID signing, notarization, Sparkle updates.
   A development build is signed ad hoc, so macOS asks again for Keychain access after each rebuild.
-- Plaid Link was not tried in this shell (only in the spike); production Plaid, Tailscale (`tailscale serve`, then `tsnet`).
+- Plaid Link was not tried in this shell (only in the spike); production Plaid.
+- Tailscale after a real sign-in (the running state, the QR code and the iPhone), keep-awake and open-at-login.
 - Moving data from the Docker version (a separate decision; never sync one Plaid Item from both).

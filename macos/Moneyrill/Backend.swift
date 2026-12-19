@@ -25,6 +25,9 @@ final class Backend: ObservableObject {
     }
 
     @Published var state: State = .starting("Starting")
+    /// Made fresh for each launch and given only to the server: the Tailscale control routes need it.
+    private(set) var controlToken = ""
+    private(set) var baseURL: URL?
     private var server: Process?
     private var pgBin: URL?
     private var pgData: URL?
@@ -154,6 +157,9 @@ final class Backend: ObservableObject {
         }
         guard let key = Keychain.tokenKey(mode: mode.rawValue) else { throw BackendError(message: "Could not create the token key in the Keychain") }
         let port = freePort(preferred: mode.port)
+        var tokenBytes = [UInt8](repeating: 0, count: 24)
+        _ = SecRandomCopyBytes(kSecRandomDefault, tokenBytes.count, &tokenBytes)
+        controlToken = tokenBytes.map { String(format: "%02x", $0) }.joined()
         var env: [String: String] = [
             "APP_ENV": mode.appEnv,
             "PLAID_ENV": mode.rawValue,
@@ -164,6 +170,9 @@ final class Backend: ObservableObject {
             "TOKEN_KEY": key,
             "RUN_WORKER": "true",
             "INSTANCE_NAME": "",
+            "CONTROL_TOKEN": controlToken,
+            "PARENT_PID": String(ProcessInfo.processInfo.processIdentifier),
+            "TAILNET_DIR": Self.supportDir.appendingPathComponent(mode.rawValue, isDirectory: true).appendingPathComponent("tailscale", isDirectory: true).path,
         ]
         if let id = Keychain.get("plaid-client-id-\(mode.rawValue)") { env["PLAID_CLIENT_ID"] = id }
         if let secret = Keychain.get("plaid-secret-\(mode.rawValue)") { env["PLAID_SECRET"] = secret }
@@ -178,6 +187,7 @@ final class Backend: ObservableObject {
         try p.run()
         server = p
         let base = URL(string: "http://localhost:\(port)")!
+        baseURL = base
         for _ in 0..<120 {
             if !p.isRunning { throw BackendError(message: "The server stopped: " + Self.tail(of: log)) }
             if await Self.healthy(base) { return base }

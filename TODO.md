@@ -21,6 +21,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Go sync, worker, market data and Plaid calls (checked against Plaid Sandbox next to the Node server).
 - [x] Mac shell (`macos/`): SwiftUI + WKWebView, Postgres on a socket, Go server, Keychain, Plaid Link sheet; builds and starts.
 - [ ] Mac app: notarize, Sparkle; try Plaid Link in it.
+- [ ] Mac app: sign in to Tailscale for real and check the running state, the QR code, the iPhone app against the Go server, and reconnecting after sleep; try keep-awake and open-at-login; `tailscale serve` as a fallback; daily encrypted backups.
 - [ ] Mac app: `macos/scripts/bundle-postgres.sh` copies the Homebrew PostgreSQL 17, so it only works on a machine with Homebrew (without it the build warns and the app cannot start its database). Replace it with a PostgreSQL built from source for the app (macOS 14+, arm64 and x86_64, relocatable, ICU bundled, no Homebrew paths), built and cached by CI, with the exact version and checksum pinned; the script then only copies that.
 - [ ] Go server: run `tests/integration.ts` and `scripts/api-snapshot.py compare` against it; check Yahoo downloads live; then the Mac shell.
 - [ ] The macOS app (SwiftUI shell, bundled PostgreSQL, Keychain, Tailscale sign-in with `tsnet`): see `docs/plans/macos-app.md` on `feature/macos-app-plan`.

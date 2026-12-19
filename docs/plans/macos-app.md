@@ -1,10 +1,25 @@
 # A macOS app with the server built in
 
-Status: **proposal, for the owner to decide** (revised 2026-12-18: Go server and built-in Tailscale). Nothing here is
-built. The spikes below ran in a scratch folder on made-up data; staging, production and the iOS demo server were not
-touched. **Plaid Link in a native SwiftUI sheet is verified in Sandbox**, plain and OAuth banks (2026-12-18, see
-[section 4](#4-connecting-banks-with-plaid)). The Go and Tailscale parts are not spiked yet (see
-[Next spike](#next-spike)).
+Status: **decided and being built** (updated 2026-12-18). The owner chose the Go server (same API, still runs in Docker)
+and a SwiftUI Mac shell around the existing web UI, with the server and database inside the app, usable as the server
+for the iOS app. Progress is in [Where it stands](#where-it-stands). The spikes ran in a scratch folder on made-up
+data; staging, production and the iOS demo server were not touched. **Plaid Link in a native SwiftUI sheet is verified
+in Sandbox**, plain and OAuth banks (see [section 4](#4-connecting-banks-with-plaid)).
+
+## Where it stands
+
+Branch `feature/macos-app-plan` (the plan plus `feature/go-server`); nothing is on `main`, production still runs the
+Node server in Docker.
+
+| Part                                                      | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Go server (`server-go/`)                                  | **Every route ported**: sign-in, reads, reports, export, all writes, rules engine, settings, imports, Plaid link/exchange/disconnect, sync, market data, the schedule (replaces pg-boss, with catch-up after sleep). Compression was built in.                                                                                                                                                                                                                            |
+| Same server as Node                                       | Compared request by request on two copies of one database for each write slice (about 500 requests, 0 differences), and against Plaid Sandbox. Not yet run: `tests/integration.ts` and `api-snapshot.py compare` against Go; Yahoo live.                                                                                                                                                                                                                                  |
+| Mac shell (`macos/`)                                      | SwiftUI window with the web UI in a `WKWebView`; starts Postgres (Unix socket only) and the Go server; token key and Plaid keys in the Keychain; Plaid Link pop-up in a sheet. Built and started; the UI rendered.                                                                                                                                                                                                                                                        |
+| PostgreSQL in the app                                     | Bundled by a build step that copies **Homebrew's** PostgreSQL 17 (works only where Homebrew is installed). **TODO:** a Postgres built from source for the app, pinned and built by CI.                                                                                                                                                                                                                                                                                    |
+| iPhone access                                             | **Step 2 built** (sign-in inside the app, `tsnet`): token-gated control routes in the server, and a panel in the Mac app (Connect, Sign in to Tailscale, QR code, Disconnect, Sign out). Checked against Tailscale's servers up to the sign-in link, and sign-out deleting the device state. **Not checked yet:** the running state after a real sign-in (needs the owner's tailnet), the iPhone side, reconnecting after sleep. `tailscale serve` (step 1) is not built. |
+| Keep awake, launch at login, menu bar                     | Built: a menu-bar item (the server keeps running when the window closes), keep-awake and launch-at-login settings, catch-up sync after sleep (tested). The keep-awake and launch-at-login switches are not tried yet.                                                                                                                                                                                                                                                     |
+| Backups, Plaid Link in the shell, Docker import, releases | Not started. Developer ID signing, notarization and Sparkle need the owner's Apple account.                                                                                                                                                                                                                                                                                                                                                                               |
 
 ## The idea
 
@@ -21,9 +36,9 @@ next to a bundled Postgres that listens only on a Unix socket. The window shows 
 Secrets live in the **Keychain**. **Plaid Link** opens in a sheet from a native SwiftUI button, and an OAuth bank's
 page opens in a separate window the app creates (verified in Sandbox); Plaid's Hosted Link in a system browser sheet
 is the fallback. The iPhone reaches the Mac
-through **Tailscale**: first through the Tailscale app already installed (`tailscale serve`, which works today), then
+through **Tailscale**: first through the Tailscale app already installed (`tailscale serve`, which works today, kept as a fallback), and mainly
 through **`tsnet` built into the Go server**, with a Tailscale sign-in inside the Mac app so no separate Tailscale
-install is needed on the Mac. Ship it outside the App Store, signed with Developer ID and notarized, with Sparkle for
+install is needed on the Mac. The owner asked for that sign-in workflow, so it is built first. Ship it outside the App Store, signed with Developer ID and notarized, with Sparkle for
 updates.
 
 ## What the spikes showed so far
@@ -285,8 +300,7 @@ go http.Serve(ln, app)
 - The tailnet name appears in public certificate-transparency logs, so it must not contain anything personal.
 - Sign-in with a pasted auth key can come later for people who manage their tailnet that way.
 
-To check in the spike: certificates from `tsnet` with MagicDNS and HTTPS on, the binary growth, and reconnecting after
-sleep.
+Built: `server-go/internal/tailnet`. Binary growth is measured: the server went to **25 MB** stripped with `tsnet` in it. Still to check: certificates with MagicDNS and HTTPS on (needs the owner's tailnet) and reconnecting after sleep.
 
 **Data size over the phone link.** The API has no response compression and `/overview` is 8.4 MB (1.1 MB gzipped).
 The Go server should compress responses and the API performance work should shrink `/overview` before the phone is
@@ -362,17 +376,17 @@ compare` against the Node server on the same copy), then promote as any release.
 Rough, for one person working with an assistant; each phase ends usable on its own branch, staged and approved as
 usual.
 
-| Phase                      | What                                                                                                                                                                                                                            | Effort    |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| 0. Exploration             | This document; the Postgres, PGlite and Plaid Link spikes.                                                                                                                                                                      | done      |
-| 1. Spike                   | Go server with health, sign-in, link token and exchange; `tsnet` sign-in and HTTPS on a test device; the Go Docker image. See [Next spike](#next-spike).                                                                        | 3-5 days  |
-| 2. Go server, full parity  | Port all 45 routes, sync, schedule (River or cron + lock), prices, archive, imports, seed; `HOST` rule, compression, catch-up sync. Integration test, `api-snapshot.py compare` and smoke test pass; staging runs the Go build. | 3-5 weeks |
-| 3. Go server in production | Rehearsal on a production copy, then promote on the owner's request (still Docker).                                                                                                                                             | 2-3 days  |
-| 4. Mac app MVP             | Swift shell, bundled Postgres built from source, supervision, Keychain, first run, daily encrypted backups, Plaid Link in the window, Safari pass on the UI. Signed, notarized DMG, run on Sandbox data first.                  | 2 weeks   |
-| 5. iPhone access           | Step 1 (`tailscale serve` button, QR pairing in the iOS app), then step 2 (`tsnet` sign-in); keep-awake and wake handling.                                                                                                      | 1-2 weeks |
-| 6. Import from Docker      | Import flow, count comparison, rehearsal; the production cut-over on the owner's decision.                                                                                                                                      | 3-5 days  |
-| 7. Releases                | CI: build Postgres, build Go, sign, notarize, Sparkle appcast; update flow with backup and rollback; Postgres major-upgrade path.                                                                                               | 1-2 weeks |
-| 8. Later, optional         | Native Mac screens from `MoneyrillKit`; Plaid iOS SDK on the phone; LAN mode with a pinned certificate; auth-key Tailscale sign-in; App Store study.                                                                            | open      |
+| Phase                      | What                                                                                                                                                                                                                                             | Effort                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| 0. Exploration             | This document; the Postgres, PGlite and Plaid Link spikes.                                                                                                                                                                                       | done                         |
+| 1. Spike                   | Go server with health, sign-in, link token and exchange; `tsnet` sign-in and HTTPS on a test device; the Go Docker image. See [Next spike](#next-spike).                                                                                         | done (folded into 2)         |
+| 2. Go server, full parity  | Port all 45 routes, sync, schedule (River or cron + lock), prices, archive, imports, seed; `HOST` rule, compression, catch-up sync. Integration test, `api-snapshot.py compare` and smoke test pass; staging runs the Go build.                  | built, parity checks pending |
+| 3. Go server in production | Rehearsal on a production copy, then promote on the owner's request (still Docker).                                                                                                                                                              | 2-3 days                     |
+| 4. Mac app MVP             | Swift shell, bundled Postgres built from source, supervision, Keychain, first run, daily encrypted backups, Plaid Link in the window, Safari pass on the UI. Signed, notarized DMG, run on Sandbox data first.                                   | started                      |
+| 5. iPhone access           | The owner asked for the Tailscale sign-in inside the app, so **step 2 (`tsnet`) first**, `tailscale serve` as a fallback; QR pairing in the iOS app; keep-awake, launch at login, menu bar, catch-up sync after wake (done in the Go scheduler). | in progress                  |
+| 6. Import from Docker      | Import flow, count comparison, rehearsal; the production cut-over on the owner's decision.                                                                                                                                                       | 3-5 days                     |
+| 7. Releases                | CI: build Postgres, build Go, sign, notarize, Sparkle appcast; update flow with backup and rollback; Postgres major-upgrade path.                                                                                                                | 1-2 weeks                    |
+| 8. Later, optional         | Native Mac screens from `MoneyrillKit`; Plaid iOS SDK on the phone; LAN mode with a pinned certificate; auth-key Tailscale sign-in; App Store study.                                                                                             | open                         |
 
 The Go port is the largest part and is worth it only together with the Mac app (or for the smaller Docker image).
 First usable Mac app for the owner: phases 1-5, about 8-10 weeks. Complete for other people: phases 1-7, about 10-13
@@ -409,7 +423,8 @@ Plaid Link in a native Mac app was spiked on its own and works in Sandbox (secti
    import/upgrade polish.)
 2. Is the Go port worth 3-5 weeks on its own merits, or only if the Mac app goes ahead?
 3. Which Mac would be the server: an always-on desktop or mini, or a laptop?
-4. Tailscale step 1 only at first, or go straight to the built-in `tsnet` sign-in?
+4. ~~Tailscale step 1 only at first, or go straight to the built-in `tsnet` sign-in?~~ **Decided: the sign-in inside
+   the app (`tsnet`) first**; `tailscale serve` stays as a fallback for people who already run the Tailscale app.
 5. Is connecting banks on the Mac only (as today) enough, or should the iPhone connect banks too (Plaid iOS SDK)?
 6. Does your Plaid plan include Hosted Link (the fallback), and is a redirect URI registered today?
 7. When (if ever) to move production: to the Go server on Docker first, then to the Mac app?

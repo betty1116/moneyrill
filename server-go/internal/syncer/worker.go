@@ -115,6 +115,28 @@ func (c Cron) Matches(t time.Time) bool {
 	return domOK || dowOK
 }
 
+// catchUpWindow is how far back a missed scheduled sync is still worth running (a Mac that slept or was closed).
+const catchUpWindow = 36 * time.Hour
+
+// LastDue is the latest scheduled minute at or before now (within the window), in the schedule's zone.
+func (c Cron) LastDue(now time.Time, window time.Duration) (time.Time, bool) {
+	m := now.Truncate(time.Minute)
+	for i := 0; i <= int(window/time.Minute); i++ {
+		if t := m.Add(-time.Duration(i) * time.Minute); c.Matches(t) {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// missedSync says whether the sync due at `due` never ran: there is an earlier run (so this is not a first start) and
+// none started since. The app is not always awake or open at the scheduled minute.
+func (s *Service) missedSync(ctx context.Context, due time.Time) bool {
+	var earlier, since int
+	err := s.DB.QueryRow(ctx, "SELECT count(*) FILTER (WHERE started_at < $1), count(*) FILTER (WHERE started_at >= $1) FROM sync_runs", due).Scan(&earlier, &since)
+	return err == nil && earlier > 0 && since == 0
+}
+
 // Schedule is the saved choice (or the deployment's default), as the worker needs it.
 type Schedule struct {
 	Enabled  bool
@@ -142,6 +164,7 @@ func (s *Service) RunScheduler(ctx context.Context) {
 	var loc *time.Location
 	var enabled bool
 	lastMinute := ""
+	caughtUp := ""
 	check := func(now time.Time) {
 		sch, err := s.schedule(ctx)
 		if err != nil {
@@ -167,15 +190,23 @@ func (s *Service) RunScheduler(ctx context.Context) {
 			return
 		}
 		minute := now.In(loc).Truncate(time.Minute)
-		if mk := minute.Format(time.RFC3339); cron.Matches(minute) && mk != lastMinute {
-			lastMinute = mk
+		run := func(why string) {
 			go func() {
 				if r, err := s.SyncAll(context.WithoutCancel(ctx)); err != nil {
 					applog.Error("sync.scheduled_failed", applog.Fields{"message": err.Error()})
 				} else {
-					applog.Info("sync.scheduled", applog.Fields{"status": r.Status})
+					applog.Info("sync.scheduled", applog.Fields{"status": r.Status, "why": why})
 				}
 			}()
+		}
+		if mk := minute.Format(time.RFC3339); cron.Matches(minute) && mk != lastMinute {
+			lastMinute = mk
+			run("on time")
+		} else if due, ok := cron.LastDue(minute, catchUpWindow); ok && due.Format(time.RFC3339) != caughtUp && due.Before(minute) {
+			caughtUp = due.Format(time.RFC3339) // ask once per missed minute, whatever the answer
+			if s.missedSync(ctx, due) {
+				run("catch-up")
+			}
 		}
 	}
 	check(time.Now())

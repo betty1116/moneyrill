@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	_ "time/tzdata" // IANA zones for SYNC_TIMEZONE, with no zoneinfo on the host
 
@@ -20,6 +21,24 @@ import (
 type Version struct {
 	Commit  string  `json:"commit"`
 	BuiltAt *string `json:"builtAt"`
+}
+
+// tailName is this Mac's tailnet name once the built-in Tailscale (tsnet) is signed in; it is set while running, so the
+// host and origin checks accept it. TAILSCALE_HOST (the `tailscale serve` setup) is the other way to name it.
+var tailName atomic.Pointer[string]
+
+// SetTailnetName records (or, with "", forgets) the name the built-in Tailscale serves on.
+func SetTailnetName(name string) { n := strings.ToLower(strings.TrimSpace(name)); tailName.Store(&n) }
+
+// TailscaleName is the name the host and origin checks accept besides localhost.
+func (c *Config) TailscaleName() string {
+	if c.TailscaleHost != "" {
+		return c.TailscaleHost
+	}
+	if n := tailName.Load(); n != nil {
+		return *n
+	}
+	return ""
 }
 
 type Config struct {

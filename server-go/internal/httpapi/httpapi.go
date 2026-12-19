@@ -162,11 +162,11 @@ func guard(cfg *config.Config, csp string, next http.Handler) http.Handler {
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Cache-Control", "no-store")
-			if !hosts.IsAllowedHost(r.Host, cfg.AllowLan, cfg.TailscaleHost) {
+			if !hosts.IsAllowedHost(r.Host, cfg.AllowLan, cfg.TailscaleName()) {
 				writeJSON(w, 403, map[string]string{"error": "Local access only"})
 				return
 			}
-			if o := r.Header.Get("Origin"); o != "" && !hosts.IsAllowedOrigin(o, r.Host, cfg.Origin, cfg.AllowLan, cfg.TailscaleHost) {
+			if o := r.Header.Get("Origin"); o != "" && !hosts.IsAllowedOrigin(o, r.Host, cfg.Origin, cfg.AllowLan, cfg.TailscaleName()) {
 				writeJSON(w, 403, map[string]string{"error": "Origin not allowed"})
 				return
 			}

@@ -211,6 +211,20 @@ func TestSyncAgainstFakePlaid(t *testing.T) {
 	if err := s.storeToken(ctx, "item1", "access-sandbox-abc", []string{"transactions"}); err != nil {
 		t.Fatal(err)
 	}
+	// A scheduled sync that never ran is caught up, but only after an earlier run exists (not on a first start).
+	due := time.Now().Add(-3 * time.Hour)
+	if s.missedSync(ctx, due) {
+		t.Fatal("no earlier run: nothing to catch up")
+	}
+	pool.Exec(ctx, "INSERT INTO sync_runs(status, started_at) VALUES('ok', $1)", due.Add(-24*time.Hour))
+	if !s.missedSync(ctx, due) {
+		t.Fatal("the run before the due time is old and none since: missed")
+	}
+	pool.Exec(ctx, "INSERT INTO sync_runs(status, started_at) VALUES('ok', $1)", due.Add(time.Minute))
+	if s.missedSync(ctx, due) {
+		t.Fatal("a run since the due time: not missed")
+	}
+	pool.Exec(ctx, "DELETE FROM sync_runs")
 	count := func(sql string, args ...any) (n int) {
 		if err := pool.QueryRow(ctx, sql, args...).Scan(&n); err != nil {
 			t.Fatal(err)
@@ -258,4 +272,26 @@ func TestSyncAgainstFakePlaid(t *testing.T) {
 	}
 	lock.Exec(ctx, `SELECT pg_advisory_unlock(931877)`)
 	lock.Release()
+}
+
+func TestLastDueFindsTheMissedMinute(t *testing.T) {
+	c, err := ParseCron("0 13 * * *")
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc := time.UTC
+	now := time.Date(2026, 3, 10, 16, 30, 0, 0, loc)
+	due, ok := c.LastDue(now, 36*time.Hour)
+	if !ok || !due.Equal(time.Date(2026, 3, 10, 13, 0, 0, 0, loc)) {
+		t.Fatalf("got %v %v", due, ok)
+	}
+	if due, _ := c.LastDue(time.Date(2026, 3, 10, 13, 0, 20, 0, loc), time.Hour); !due.Equal(time.Date(2026, 3, 10, 13, 0, 0, 0, loc)) {
+		t.Fatalf("the minute itself is due: %v", due)
+	}
+	if _, ok := c.LastDue(time.Date(2026, 3, 10, 16, 30, 0, 0, loc), time.Hour); ok {
+		t.Fatal("nothing was due in the last hour")
+	}
+	if _, ok := c.LastDue(now, 36*time.Hour); !ok {
+		t.Fatal("expected one in the window")
+	}
 }
