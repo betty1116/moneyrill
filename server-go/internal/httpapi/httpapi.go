@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -105,6 +106,31 @@ func New(cfg *config.Config, d Deps) http.Handler {
 			w.Write(b) //nolint:errcheck
 		})
 	}
+	mux.HandleFunc("GET /api/export", func(w http.ResponseWriter, r *http.Request) {
+		v, err := data.Export(r.Context())
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		b, err := pgjson.Marshal(v)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Disposition", `attachment; filename="moneyrill-archive.json"`)
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Write(b) //nolint:errcheck
+	})
+	mux.HandleFunc("GET /api/export.csv", func(w http.ResponseWriter, r *http.Request) {
+		csv, err := data.AccountsCSV(r.Context())
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Disposition", `attachment; filename="accounts.csv"`)
+		w.Header().Set("Content-Type", "text/csv")
+		io.WriteString(w, csv) //nolint:errcheck
+	})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "Unknown endpoint"})
 	})

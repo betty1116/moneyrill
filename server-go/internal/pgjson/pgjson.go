@@ -261,3 +261,14 @@ func (rs Rows) AsNumber(keys ...string) error {
 
 // Keys lists the columns in order.
 func (r Row) Keys() []string { return r.keys }
+
+// Delete removes a column.
+func (r *Row) Delete(key string) {
+	for i, k := range r.keys {
+		if k == key {
+			r.keys = append(r.keys[:i:i], r.keys[i+1:]...)
+			r.vals = append(r.vals[:i:i], r.vals[i+1:]...)
+			return
+		}
+	}
+}

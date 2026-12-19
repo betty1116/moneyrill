@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	accountsSQL = `SELECT a.*,a.holdings_as_of::text,b.current_balance AS balance,b.holdings_adjustment AS balance_adjustment,b.date::text AS balance_date,b.provenance FROM accounts a LEFT JOIN LATERAL (SELECT * FROM balance_snapshots WHERE account_id=a.id ORDER BY date DESC LIMIT 1)b ON true ORDER BY a.kind,a.name`
+	AccountsSQL = `SELECT a.*,a.holdings_as_of::text,b.current_balance AS balance,b.holdings_adjustment AS balance_adjustment,b.date::text AS balance_date,b.provenance FROM accounts a LEFT JOIN LATERAL (SELECT * FROM balance_snapshots WHERE account_id=a.id ORDER BY date DESC LIMIT 1)b ON true ORDER BY a.kind,a.name`
 	balancesSQL = `SELECT account_id,date::text,current_balance,provenance FROM balance_snapshots ORDER BY date`
 	holdingsSQL = `SELECT h.*,h.date::text,s.symbol,s.name,s.asset_class FROM holding_snapshots h JOIN securities s ON s.id=h.security_id ORDER BY h.date`
 	// Typed in by hand: shown only while the provider has no holdings for the account at its latest date.
@@ -46,7 +46,7 @@ func Build(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config) (*Result
 		sql string
 		dst *pgjson.Rows
 	}{
-		{accountsSQL, &r.Accounts}, {balancesSQL, &r.Balances}, {holdingsSQL, &r.Holdings}, {manualHoldingsSQL, &manual},
+		{AccountsSQL, &r.Accounts}, {balancesSQL, &r.Balances}, {holdingsSQL, &r.Holdings}, {manualHoldingsSQL, &manual},
 		{pricesSQL, &r.Prices}, {benchmarksSQL, &r.Benchmarks}, {runsSQL, &r.Runs},
 		{connectionsSQL, &r.Connections}, {netWorthSQL, &r.NetWorth},
 	} {

@@ -146,6 +146,14 @@ func TestRoutesOnAnEmptyDatabase(t *testing.T) {
 			}
 		}
 	}
+	if v, err := a.Export(ctx); err != nil {
+		t.Fatalf("export: %v", err)
+	} else if b, err := pgjson.Marshal(v); err != nil || !json.Valid(b) {
+		t.Fatalf("export: %s %v", b, err)
+	}
+	if csv, err := a.AccountsCSV(ctx); err != nil || !strings.HasPrefix(csv, "name,institution,kind,currency,balance,source") {
+		t.Fatalf("csv: %q %v", csv, err)
+	}
 	v, _ := a.SyncSchedule(ctx)
 	b, _ := pgjson.Marshal(v)
 	var m map[string]any

@@ -6,7 +6,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Added
 
-- **A first slice of a Go server** (`server-go/`, not used yet): serves the web UI and the read routes overview, categories, rules, sync schedule, investment cash flows, the transactions list and the reports (byte-identical to the Node server), sign-in (sessions, lockout, first-run setup, change, sign-out) that shares sessions and passphrase with the Node server, and the same configuration checks, Host/Origin rules, migrations, token encryption and passphrase format as the Node server, `GET /api/health`, and a ~22 MB Docker image. It reads and writes the same database and secrets formats as the Node server (tested in both directions). It refuses to listen on every network interface outside a container.
+- **A first slice of a Go server** (`server-go/`, not used yet): serves the web UI and the read routes overview, categories, rules, sync schedule, investment cash flows, the transactions list, the reports and the export (byte-identical to the Node server), sign-in (sessions, lockout, first-run setup, change, sign-out) that shares sessions and passphrase with the Node server, and the same configuration checks, Host/Origin rules, migrations, token encryption and passphrase format as the Node server, `GET /api/health`, and a ~22 MB Docker image. It reads and writes the same database and secrets formats as the Node server (tested in both directions). It refuses to listen on every network interface outside a container.
 
 ### Fixed
 
