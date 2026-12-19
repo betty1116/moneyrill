@@ -18,7 +18,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Row is one result row.
@@ -165,8 +164,13 @@ func (rs Rows) MarshalJSON() ([]byte, error) {
 	return b.Bytes(), err
 }
 
+// Querier is a pool or a transaction.
+type Querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
 // Query runs sql and converts every row.
-func Query(ctx context.Context, pool *pgxpool.Pool, sql string, args ...any) (Rows, error) {
+func Query(ctx context.Context, pool Querier, sql string, args ...any) (Rows, error) {
 	rows, err := pool.Query(ctx, sql, append([]any{pgx.QueryExecModeSimpleProtocol}, args...)...)
 	if err != nil {
 		return nil, err

@@ -9,6 +9,29 @@ import (
 
 // Rules is GET /api/rules.
 func (a API) Rules(ctx context.Context) (any, error) {
+	out, err := a.RuleRows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return obj("rules", out), nil
+}
+
+// OneRule is oneRule(): {rule}, or false when it does not exist.
+func (a API) OneRule(ctx context.Context, id int64) (any, bool, error) {
+	out, err := a.RuleRows(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, r := range out {
+		if r.Get("id") == id {
+			return obj("rule", r), true, nil
+		}
+	}
+	return nil, false, nil
+}
+
+// RuleRows are the shaped rules in order.
+func (a API) RuleRows(ctx context.Context) (pgjson.Rows, error) {
 	rows, err := pgjson.Query(ctx, a.DB, `SELECT r.*,c.name AS category_name,c.emoji AS category_emoji FROM rules r
        JOIN categories c ON c.id=r.category_id ORDER BY r.sort_order,r.id`)
 	if err != nil {
@@ -28,5 +51,5 @@ func (a API) Rules(ctx context.Context) (any, error) {
 			"last_applied_count", r.Get("last_applied_count"),
 		))
 	}
-	return obj("rules", out), nil
+	return out, nil
 }

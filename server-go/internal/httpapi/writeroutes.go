@@ -93,4 +93,47 @@ func registerWrites(mux *http.ServeMux, wr writeapi.API) {
 	writeRoute(mux, "DELETE /api/transactions/{id}/splits", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
 		return wr.RemoveSplits(ctx, r.PathValue("id"))
 	})
+	idRoute := func(method, path string, fn func(ctx context.Context, id int64, body any) (any, error)) {
+		writeRoute(mux, method+" "+path, defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+			id, err := writeapi.IDParam(r.PathValue("id"))
+			if err != nil {
+				return nil, err
+			}
+			return fn(ctx, id, b)
+		})
+	}
+	writeRoute(mux, "POST /api/categories", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.CreateCategory(ctx, b)
+	})
+	idRoute("PATCH", "/api/categories/{id}", wr.UpdateCategory)
+	idRoute("DELETE", "/api/categories/{id}", func(ctx context.Context, id int64, _ any) (any, error) { return wr.DeleteCategory(ctx, id) })
+	writeRoute(mux, "POST /api/category-groups", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.CreateGroup(ctx, b)
+	})
+	idRoute("PATCH", "/api/category-groups/{id}", wr.UpdateGroup)
+	idRoute("DELETE", "/api/category-groups/{id}", func(ctx context.Context, id int64, _ any) (any, error) { return wr.DeleteGroup(ctx, id) })
+	writeRoute(mux, "POST /api/rules", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.CreateRule(ctx, b)
+	})
+	writeRoute(mux, "POST /api/rules/preview", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.PreviewRule(ctx, b)
+	})
+	writeRoute(mux, "POST /api/rules/order", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.ReorderRules(ctx, b)
+	})
+	idRoute("PATCH", "/api/rules/{id}", wr.UpdateRule)
+	writeRoute(mux, "POST /api/rules/{id}/apply", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		id, err := writeapi.IDParam(r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		return wr.ApplyRule(ctx, id)
+	})
+	writeRoute(mux, "DELETE /api/rules/{id}", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		id, err := writeapi.IDParam(r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		return wr.DeleteRule(ctx, id, r.URL.Query().Get("revert") == "true")
+	})
 }
