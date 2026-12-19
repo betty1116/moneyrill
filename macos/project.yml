@@ -10,15 +10,27 @@ settings:
     SWIFT_VERSION: '5.0'
     MARKETING_VERSION: '0.1.0'
     CURRENT_PROJECT_VERSION: '1'
-    ENABLE_HARDENED_RUNTIME: YES
+    # The hardened runtime only loads frameworks with the app's Team ID, which an ad hoc signature does not have: it is
+    # on for a Developer ID release (scripts/release.sh), off for development builds.
+    ENABLE_HARDENED_RUNTIME: NO
     CODE_SIGN_IDENTITY: '-' # ad hoc: Developer ID signing and notarization come with distribution
     DEVELOPMENT_TEAM: ''
+    # Updates (Sparkle): both empty means no updater. scripts/release.sh sets them for a release build.
+    SPARKLE_FEED_URL: ''
+    SPARKLE_PUBLIC_KEY: ''
+packages:
+  # Sparkle: updates for an app distributed outside the App Store (signed appcast, EdDSA-signed archives).
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: '2.11.0'
 targets:
   Moneyrill:
     type: application
     platform: macOS
     sources:
       - path: Moneyrill
+    dependencies:
+      - package: Sparkle
     info:
       path: Moneyrill/Info.plist
       properties:
@@ -29,6 +41,9 @@ targets:
         LSMinimumSystemVersion: '14.0'
         LSApplicationCategoryType: public.app-category.finance
         NSHumanReadableCopyright: Moneyrill
+        SUFeedURL: $(SPARKLE_FEED_URL)
+        SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
+        SUEnableAutomaticChecks: true
     entitlements:
       path: Moneyrill/Moneyrill.entitlements
       properties:

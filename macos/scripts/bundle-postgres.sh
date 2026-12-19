@@ -18,6 +18,6 @@ cp -R "$SRC/share" "$DEST/share"
 # The hardened runtime (library validation) only lets binaries load libraries with the same Team ID, which an ad hoc
 # development signature does not have: use it only with a real identity.
 RUNTIME=()
-[ "${CODE_SIGN_IDENTITY:--}" != "-" ] && RUNTIME=(--options runtime)
+[ "${CODE_SIGN_IDENTITY:--}" != "-" ] && RUNTIME=(--options runtime --timestamp)
 find "$DEST" -type f \( -name "*.dylib" -o -path "*/bin/*" \) -exec codesign --force --sign "${CODE_SIGN_IDENTITY:--}" ${RUNTIME[@]+"${RUNTIME[@]}"} {} \;
 echo "$WANT" >"$STAMP"

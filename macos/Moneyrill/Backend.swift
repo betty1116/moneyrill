@@ -228,6 +228,16 @@ final class Backend: ObservableObject {
         return String(text.suffix(500))
     }
 
+    /// Asks the server for a backup now (before an update). Errors are in the server's log and in Settings.
+    func backupNow() async {
+        guard let base = baseURL else { return }
+        var req = URLRequest(url: base.appendingPathComponent("control/backups/run"))
+        req.httpMethod = "POST"
+        req.setValue(controlToken, forHTTPHeaderField: "X-Moneyrill-Control")
+        req.timeoutInterval = 110
+        _ = try? await URLSession.shared.data(for: req)
+    }
+
     // MARK: Supervision
 
     /// Looks every ten seconds: if the server or the database died (a crash, or something killed it), start both again.

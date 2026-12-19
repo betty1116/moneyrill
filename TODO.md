@@ -20,7 +20,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Go writes: accounts, manual holdings, transactions, splits, categories, groups, rules, settings, archive and Monarch imports.
 - [x] Go sync, worker, market data and Plaid calls (checked against Plaid Sandbox next to the Node server).
 - [x] Mac shell (`macos/`): SwiftUI + WKWebView, Postgres on a socket, Go server, Keychain, Plaid Link sheet; builds and starts.
-- [ ] Mac app: notarize, Sparkle. Plaid Link works in it in Sandbox; still check that an OAuth bank uses the pop-up sheet.
+- [ ] Mac app: run `macos/scripts/release.sh` for real (Developer ID, notary profile, Sparkle keys and a feed host from the owner); the dry run passes. Plaid Link works in Sandbox; still check that an OAuth bank uses the pop-up sheet.
 - [ ] Mac app: check the iOS app's screens against the Go server, reconnecting after sleep, and that the first connection after a fresh Tailscale sign-in is fast now that the server fetches the certificate first (the iOS API client already passes against Go); try keep-awake and open-at-login; `tailscale serve` as a fallback; daily encrypted backups.
 - [x] Mac app: PostgreSQL 17.12 built from source for the app (`macos/scripts/build-postgres.sh`), no Homebrew.
 - [x] Go server: `tests/integration.ts` passes against it (`./scripts/integration-go.sh`), with the demo seed ported.

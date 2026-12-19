@@ -38,6 +38,7 @@ struct MoneyrillApp: App {
     @StateObject private var backend: Backend
     @StateObject private var tailnet: TailnetModel
     @StateObject private var backups: BackupModel
+    private let updates = Updates()
     @Environment(\.openWindow) private var openWindow
 
     init() {
@@ -61,6 +62,7 @@ struct MoneyrillApp: App {
         }
         .commands {
             CommandGroup(after: .appInfo) {
+                if updates.enabled { Button("Check for Updates…") { updates.checkForUpdates() } }
                 Button("Open in Browser") {
                     if case .ready(let url) = backend.state { NSWorkspace.shared.open(url) }
                 }

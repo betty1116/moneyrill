@@ -48,6 +48,16 @@ libraries only: no ICU, OpenSSL or readline, which the app does not need) on the
 `~/Library/Caches/Moneyrill`, and copied into `Resources/postgres` (19 MB) by `scripts/bundle-postgres.sh`. No Homebrew
 needed. Logs: `~/Library/Application Support/Moneyrill/logs`.
 
+## Releasing
+
+`macos/scripts/release.sh --dry-run` builds Release ad hoc signed, checks that every executable and library inside is
+signed, starts the app once on throwaway data, and makes `macos/build/release/Moneyrill-<version>.dmg` (20 MB).
+Without `--dry-run` it signs with Developer ID and the hardened runtime, notarizes and staples the DMG, and with Sparkle's
+tools writes the appcast. It needs, from the owner's Apple Developer account: `DEVELOPER_ID`, `TEAM_ID`,
+`NOTARY_PROFILE` (`xcrun notarytool store-credentials`), and for updates `SPARKLE_FEED_URL`, `SPARKLE_PUBLIC_KEY`
+(Sparkle's `generate_keys`) and `SPARKLE_BIN`. Updates use Sparkle 2 (Swift package); a build without a feed URL and key
+has no updater, and before an update installs the app asks the server for a backup.
+
 ## Checked
 
 Checked (2026-12-19): `tests/integration.ts` passes on the source-built PostgreSQL with the app's own server binary, and
@@ -58,7 +68,8 @@ the server and the database.
 
 ## Not done
 
-- Developer ID signing, notarization, Sparkle updates (need the owner's Apple account). Postgres is built for arm64
+- A real release: signing with Developer ID, notarization and a Sparkle feed need the owner's Apple account and a
+  place to host the DMG and the appcast. `release.sh --dry-run` passes. Postgres is built for arm64
   only; an Intel build needs `ARCH=x86_64` and a universal app.
   A development build is signed ad hoc, so macOS asks again for Keychain access after each rebuild.
 - Plaid Link was not tried in this shell (only in the spike); production Plaid.

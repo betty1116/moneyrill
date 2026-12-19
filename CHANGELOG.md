@@ -18,6 +18,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - **The Mac app carries a PostgreSQL built from source** (`macos/scripts/build-postgres.sh`: 17.12, pinned checksum, system libraries only, 19 MB), so building it no longer needs Homebrew.
 
+- **A release pipeline for the Mac app** (`macos/scripts/release.sh`): Release build, every signature checked, the app started once, DMG, notarization and stapling, and Sparkle 2 updates (off unless a feed and key are configured; a backup is made before an update installs). The dry run passes; a real release needs a Developer ID.
+
 ### Fixed
 
 - **Investments showed a stale price for today after the US market closed**: Yahoo's daily bars lag the closing price, for hours some tickers had no bar for the day at all, so evening syncs kept the previous close, and the day's balance kept the prices of the last sync before the close. Prices and benchmarks now take the latest day from Yahoo's regular-market price (the official close once the market has closed), and each sync re-prices the balances of the last 3 days at their own day's close.
