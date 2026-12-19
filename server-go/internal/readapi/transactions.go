@@ -367,3 +367,22 @@ func (a API) activity(ctx context.Context, q TxQuery, categories []int64, cur *c
 	}
 	return out, nil
 }
+
+// OneTransaction is oneTransaction(): one shaped bank row, or nil when it does not exist (or is removed).
+func (a API) OneTransaction(ctx context.Context, id string) (pgjson.Row, error) {
+	rows, err := pgjson.Query(ctx, a.DB, txSelect+` WHERE t.id=$1 AND t.removed_at IS NULL`, id)
+	if err != nil || len(rows) == 0 {
+		return pgjson.Row{}, err
+	}
+	s, err := txShape(rows[0])
+	return s, err
+}
+
+// OneActivity is oneActivity(): one shaped brokerage row, or false when there is none.
+func (a API) OneActivity(ctx context.Context, id string) (pgjson.Row, bool, error) {
+	rows, err := pgjson.Query(ctx, a.DB, actSelect+` WHERE i.id=$1 AND i.removed_at IS NULL`, id)
+	if err != nil || len(rows) == 0 {
+		return pgjson.Row{}, false, err
+	}
+	return actShape(rows[0]), true, nil
+}

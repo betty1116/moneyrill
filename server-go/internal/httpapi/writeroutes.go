@@ -78,4 +78,19 @@ func registerWrites(mux *http.ServeMux, wr writeapi.API) {
 	writeRoute(mux, "PUT /api/accounts/{id}/holdings", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
 		return wr.SetManualHoldings(ctx, r.PathValue("id"), b)
 	})
+	writeRoute(mux, "POST /api/transactions", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.CreateTransaction(ctx, b)
+	})
+	writeRoute(mux, "PATCH /api/transactions/{id}", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.UpdateTransaction(ctx, r.PathValue("id"), b)
+	})
+	writeRoute(mux, "DELETE /api/transactions/{id}", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.DeleteTransaction(ctx, r.PathValue("id"))
+	})
+	writeRoute(mux, "PUT /api/transactions/{id}/splits", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.SetSplits(ctx, r.PathValue("id"), b)
+	})
+	writeRoute(mux, "DELETE /api/transactions/{id}/splits", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
+		return wr.RemoveSplits(ctx, r.PathValue("id"))
+	})
 }
