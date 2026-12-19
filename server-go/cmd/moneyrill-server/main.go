@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/signal"
@@ -41,6 +42,26 @@ func healthcheck() int {
 	return 0
 }
 
+// webUI finds the built UI: UI_DIR, else ./dist next to where it runs, else the copy compiled in (-tags embedui).
+func webUI(cfg *config.Config) fs.FS {
+	dir := cfg.UIDir
+	if dir == "" {
+		if st, err := os.Stat("dist"); err == nil && st.IsDir() {
+			dir = "dist"
+		}
+	}
+	if dir != "" {
+		return os.DirFS(dir)
+	}
+	if moneyrill.HasEmbeddedUI {
+		sub, err := fs.Sub(moneyrill.UI, "dist")
+		if err == nil {
+			return sub
+		}
+	}
+	return nil
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck())
@@ -66,7 +87,7 @@ func main() {
 	if err := migrate.Run(ctx, pool, moneyrill.Migrations, "server/db/migrations", cfg.PlaidEnv, cfg.Production); err != nil {
 		fatal("db.migrate", err)
 	}
-	srv := &http.Server{Addr: cfg.ListenAddr(), Handler: httpapi.LogRequests(httpapi.New(cfg, auth.New(auth.PgStore{Pool: pool}, 400*time.Millisecond))), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: cfg.ListenAddr(), Handler: httpapi.LogRequests(httpapi.New(cfg, httpapi.Deps{Auth: auth.New(auth.PgStore{Pool: pool}, 400*time.Millisecond), DB: pool, UI: webUI(cfg)})), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

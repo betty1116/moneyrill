@@ -22,7 +22,7 @@ func serve(t *testing.T, kv map[string]string, host string, hdr map[string]strin
 		req.Header.Set(k, v)
 	}
 	rec := httptest.NewRecorder()
-	New(cfg, auth.New(auth.NewMemoryStore(), 0)).ServeHTTP(rec, req)
+	New(cfg, Deps{Auth: auth.New(auth.NewMemoryStore(), 0)}).ServeHTTP(rec, req)
 	return rec
 }
 

@@ -5,18 +5,29 @@ the web UI and the iOS app do not change. It runs in Docker (a ~22 MB image) and
 bundled PostgreSQL 17. The plan and the reasons are in `docs/plans/macos-app.md` (on the `feature/macos-app-plan`
 branch). **The Node server is still the live one**: nothing deploys this yet.
 
-## What is ported so far (two slices)
+## What is ported so far (three slices)
 
-| Part                                                | Go                                                | Node original                                          |
-| --------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------ |
-| Configuration and its checks                        | `internal/config`                                 | `server/lib/config.ts`                                 |
-| Bind address rule (`HOST`)                          | `internal/config` (`CheckBindAddress`)            | new (see below)                                        |
-| Host / Origin rules                                 | `internal/hosts`                                  | `server/lib/hosts.ts`                                  |
-| Migrations (same table, checksums, lock, env check) | `internal/migrate`, `embed.go`                    | `server/db/migrate.ts`                                 |
-| Plaid token encryption (AES-256-GCM)                | `internal/tokencrypto`                            | `server/services/token-crypto.ts`                      |
-| Sign-in passphrase (scrypt)                         | `internal/passphrase`                             | `server/auth/passphrase.ts`                            |
-| Sign-in: sessions, lockout, setup, change, logout   | `internal/auth`, `internal/httpapi/authroutes.go` | `server/auth/service.ts`, `store.ts`, `routes/auth.ts` |
-| `GET /api/health` and the request guards            | `internal/httpapi`                                | `server/app.ts`, `routes/overview.ts`                  |
+| Part                                                                                   | Go                                                     | Node original                                          |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
+| Configuration and its checks                                                           | `internal/config`                                      | `server/lib/config.ts`                                 |
+| Bind address rule (`HOST`)                                                             | `internal/config` (`CheckBindAddress`)                 | new (see below)                                        |
+| Host / Origin rules                                                                    | `internal/hosts`                                       | `server/lib/hosts.ts`                                  |
+| Migrations (same table, checksums, lock, env check)                                    | `internal/migrate`, `embed.go`                         | `server/db/migrate.ts`                                 |
+| Plaid token encryption (AES-256-GCM)                                                   | `internal/tokencrypto`                                 | `server/services/token-crypto.ts`                      |
+| Sign-in passphrase (scrypt)                                                            | `internal/passphrase`                                  | `server/auth/passphrase.ts`                            |
+| Sign-in: sessions, lockout, setup, change, logout                                      | `internal/auth`, `internal/httpapi/authroutes.go`      | `server/auth/service.ts`, `store.ts`, `routes/auth.ts` |
+| The web UI: static files, single-page fallback, the same Content-Security-Policy, gzip | `internal/httpapi/static.go`, `gzip.go`, `ui_embed.go` | `server/app.ts`                                        |
+| `GET /api/overview` (the first data route)                                             | `internal/overview`, `internal/pgjson`                 | `server/db/queries.ts`                                 |
+| `GET /api/health` and the request guards                                               | `internal/httpapi`                                     | `server/app.ts`, `routes/overview.ts`                  |
+
+Where the UI comes from: `UI_DIR`, else `./dist` if it exists, else the copy compiled in with `-tags embedui`
+(`npm run build` first; the Docker image does both). `pgjson` turns rows into the JSON node-postgres would give
+(numeric and bigint as strings, timestamps as ISO strings, `date` at UTC midnight); a column type it does not know is
+an error, not a guess.
+
+Checked on a seeded database: `/api/overview` from Go is byte-for-byte the same as from Node (2 MB, 204 KB gzipped),
+`index.html` and the assets match, the Content-Security-Policy is identical, and the real UI signs in and shows the net
+worth from the Go server. Everything else the UI calls still answers 404 until it is ported.
 
 Not ported yet: every other route (they answer 401 signed out, 404 "Unknown endpoint" signed in), sync and its schedule, Plaid calls, prices, archive and imports, the
 staging seed, serving the built UI. Port route by route and keep each one checked against the Node server (see

@@ -40,6 +40,7 @@ type Config struct {
 	Port          int
 	DatabaseURL   string
 	KeyFile       string
+	UIDir         string // folder with the built web UI; empty = ./dist if present, else the embedded copy
 }
 
 var magicDNS = regexp.MustCompile(`^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$`)
@@ -104,7 +105,7 @@ func Load(get func(string) string) (*Config, error) {
 		AllowLan:    get("ALLOW_LAN") == "true", TailscaleHost: ts, TrustProxy: get("TRUST_PROXY") == "true",
 		SyncCron: cron, SyncTimezone: tz, MarketData: get("MARKET_DATA") != "off",
 		Version: Version{Commit: or("COMMIT_SHA", "dev"), BuiltAt: builtAt},
-		Host:    host, Port: port, DatabaseURL: get("DATABASE_URL"), KeyFile: or("KEY_FILE", "secrets/token.key"),
+		Host:    host, Port: port, DatabaseURL: get("DATABASE_URL"), KeyFile: or("KEY_FILE", "secrets/token.key"), UIDir: get("UI_DIR"),
 	}, nil
 }
 

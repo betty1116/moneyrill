@@ -33,7 +33,7 @@ func newEnv(t *testing.T, withPass bool) env {
 		rec, _ := passphrase.Hash(pass)
 		_ = st.SetPassphrase(context.Background(), *rec)
 	}
-	return env{New(cfg, auth.New(st, 0)), st}
+	return env{New(cfg, Deps{Auth: auth.New(st, 0)}), st}
 }
 
 type opt struct{ host, cookie, remote string }

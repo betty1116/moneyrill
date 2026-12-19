@@ -4,14 +4,25 @@ package httpapi
 
 import (
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
 	"github.com/betty1116/moneyrill/server-go/internal/auth"
 	"github.com/betty1116/moneyrill/server-go/internal/config"
 	"github.com/betty1116/moneyrill/server-go/internal/hosts"
+	"github.com/betty1116/moneyrill/server-go/internal/overview"
 )
+
+// Deps is what the routes use: sign-in, the database, and the built web UI (nil when not built).
+type Deps struct {
+	Auth *auth.Service
+	DB   *pgxpool.Pool
+	UI   fs.FS
+}
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -20,21 +31,44 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 // New builds the handler: guards (Host, Origin), then the sign-in gate, then the routes.
-func New(cfg *config.Config, svc *auth.Service) http.Handler {
+func New(cfg *config.Config, d Deps) http.Handler {
+	svc := d.Auth
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true, "mode": cfg.PlaidEnv, "version": cfg.Version})
 	})
 	authRoutes(mux, cfg, svc)
+	mux.HandleFunc("GET /api/overview", func(w http.ResponseWriter, r *http.Request) {
+		res, err := overview.Build(r.Context(), d.DB, cfg)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		if err := res.WriteJSON(w); err != nil {
+			applog.Warn("request.failed", applog.Fields{"method": r.Method, "route": r.URL.Path, "code": "write failed"})
+		}
+	})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "Unknown endpoint"})
 	})
-	return guard(cfg, gate(svc, mux))
+	mux.Handle("/", staticHandler(d.UI))
+	csp := ""
+	if d.UI != nil {
+		if b, err := fs.ReadFile(d.UI, "index.html"); err == nil {
+			csp = ContentSecurityPolicy(string(b))
+		}
+	}
+	if csp == "" {
+		csp = ContentSecurityPolicy("") // not built yet (tests): the policy then has no inline-script hash
+	}
+	return Gzip(guard(cfg, csp, gate(svc, mux)))
 }
 
-func guard(cfg *config.Config, next http.Handler) http.Handler {
+func guard(cfg *config.Config, csp string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
+		h.Set("Content-Security-Policy", csp)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
