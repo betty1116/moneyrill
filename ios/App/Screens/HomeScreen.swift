@@ -56,9 +56,13 @@ struct HomeScreen: View {
   private func page(_ derived: Derived) -> some View {
     ScrollView {
       VStack(spacing: 14) {
+        // The web greets above the net worth on a wide page.
+        if size != .compact {
+          Text("\(greeting). Here's where you stand today.").font(.body).foregroundStyle(.mutedText).padding(.top, 8)
+        }
         hero(derived)
         let shown = model.homeLayout.visibleWidgets
-        DenseGrid(spacing: 16) {
+        DenseGrid(size: size, spacing: 16) {
           ForEach(Array(shown.enumerated()), id: \.element) { index, widget in
             card(widget, derived)
               .gridSpan(medium: spans(widget).medium, wide: spans(widget).wide)
@@ -76,6 +80,7 @@ struct HomeScreen: View {
         if let error = model.error {
           ErrorBanner(message: error) { Task { await model.load() } }
         }
+        if size != .compact { PageFooter() }
       }
       .pagePadding(windowWidth)
       .padding(.top, 16)
@@ -110,6 +115,14 @@ struct HomeScreen: View {
   }
 
   private var today: String { CalendarMath.todayIso() }
+
+  private var greeting: String {
+    switch Calendar.current.component(.hour, from: Date()) {
+    case 5..<12: "Good morning"
+    case 12..<17: "Good afternoon"
+    default: "Good evening"
+    }
+  }
 
   private func loadMonthAndRecent() async {
     guard let client = model.client, model.loaded > 0 else { return }

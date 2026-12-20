@@ -38,10 +38,13 @@ extension View {
 /// The web's Home grid (`grid-flow-dense`): 1, 2 or 12 columns by width, cards placed in the first gap they fit and
 /// stretched to the height of their row.
 struct DenseGrid: Layout {
+  /// The page's size class: measured on the whole window, like the web's viewport breakpoints (the grid itself is
+  /// narrower than the window by its side padding).
+  var size: PageSize
   var spacing: CGFloat = 16
 
   private func columns(_ width: CGFloat) -> Int {
-    switch PageSize(width: width) {
+    switch size {
     case .compact: 1
     case .medium: 2
     case .wide: 12
@@ -104,6 +107,32 @@ struct DenseGrid: Layout {
         at: CGPoint(x: bounds.minX + CGFloat(cell.column) * (p.columnWidth + spacing), y: tops[cell.row]),
         anchor: .topLeading, proposal: ProposedViewSize(width: w, height: p.heights[cell.row]))
     }
+  }
+}
+
+/// The web's page footer: the wordmark's tagline on the left, where the data lives on the right.
+struct PageFooter: View {
+  @Environment(AppModel.self) private var model
+
+  var body: some View {
+    VStack(spacing: 0) {
+      Rectangle().fill(.hairline).frame(height: 1)
+      HStack(alignment: .firstTextBaseline) {
+        Text("moneyrill.").fontWeight(.medium)
+        Text("Your money. Your data.").foregroundStyle(.mutedText).padding(.leading, 12)
+        Spacer()
+        Text(right).foregroundStyle(.mutedText)
+      }
+      .font(.footnote)
+      .padding(.vertical, 22)
+    }
+    .padding(.top, 28)
+  }
+
+  private var right: String {
+    let env = model.isStaging ? "Staging" : "Production"
+    let version = model.health.map { versionLabel($0.version) } ?? ""
+    return "Stored locally · USD · \(env)" + (version.isEmpty ? "" : " · \(version)")
   }
 }
 
