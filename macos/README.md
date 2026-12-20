@@ -49,6 +49,13 @@ model, components, theme and screens from `ios/App`. The Mac app signs in to its
 `Moneyrill/SharedOnMac.swift` stands in for the few iPhone-only modifiers the shared screens use, so they compile
 unchanged; the shared theme picks AppKit or UIKit colours. Needs macOS 26.
 
+**Responsive like the web app.** Home follows the web's rules (`ios/App/Components/Responsive.swift`): content at most
+1700 wide, a grid of 1, 2 or 12 columns by the width of the window's content (up to 640, up to 1100, wider), cards placed
+densely and stretched to their row, with the web's spans (spending 8 of 12, categories 5, recent transactions 7, the others
+4). At phone widths it is the one column it always was. The list screens (Accounts, Investments, Transactions, Reports) keep
+to a 980-wide column, and Settings is a list of pages beside the page (`MacSettings`). Not yet like the web: Accounts and
+Investments in two columns, and Transactions with a filters rail and a docked detail panel.
+
 **Connecting a bank is native too.** The shared screens' Add an account and Reconnect call `connectBank` from the
 environment: on the iPhone it is unset (they send you to the web app), the Mac app sets it and shows `LinkSheet`: a web
 view on the server's `/plaid/link` page, which runs Plaid Link and reports the result to the app (a bank's own sign-in

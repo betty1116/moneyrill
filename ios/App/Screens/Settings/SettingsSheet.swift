@@ -53,7 +53,8 @@ struct SettingsSheet: View {
 
 extension View {
   func settingsStyle(_ title: String) -> some View {
-    scrollContentBackground(.hidden)
+    formStyle(.grouped)
+      .scrollContentBackground(.hidden)
       .background(.page)
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)

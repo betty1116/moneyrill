@@ -41,6 +41,9 @@ struct NativeRoot: View {
   @AppStorage("firstRunDone") private var firstRunDone = false
   @State private var showFirstRun = false
 
+  /// A list that fills a wide window reads badly: keep these screens to the width of a column (Home, a grid, uses all of it).
+  private static let listWidth: CGFloat = 980
+
   private var origin: String { url.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) }
 
   var body: some View {
@@ -65,6 +68,22 @@ struct NativeRoot: View {
     .environment(\.money, model.money)
     .preferredColorScheme(model.appearance.colorScheme)
     .task(id: url) { await connect() }
+    #if DEBUG
+      // Development only (never in a release build): sign in with MONEYRILL_DEBUG_PASSPHRASE (a throwaway database),
+      // open MONEYRILL_SECTION, skip the welcome sheet. Lets screens be looked at without clicking through.
+      .task(id: model.phase) {
+        let env = ProcessInfo.processInfo.environment
+        if case .signIn(let configured) = model.phase, let pass = env["MONEYRILL_DEBUG_PASSPHRASE"] {
+          // Unstructured: the sign-in must not be cancelled when the screen it started on goes away.
+          Task { try? await model.signIn(passphrase: pass, creating: !configured) }
+        }
+      }
+      .onAppear {
+        let env = ProcessInfo.processInfo.environment
+        if let name = env["MONEYRILL_SECTION"], let s = MacSection(rawValue: name) { section = s; model.tab = s.tab }
+        if env["MONEYRILL_SKIP_FIRSTRUN"] == "true" { firstRunDone = true; showFirstRun = false }
+      }
+    #endif
     .onAppear { if !firstRunDone { showFirstRun = true } }
     .sheet(isPresented: $showFirstRun) { FirstRunView(backups: backups) { firstRunDone = true; showFirstRun = false } }
   }
@@ -79,16 +98,23 @@ struct NativeRoot: View {
         Wordmark().fixedSize().padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
       }
     } detail: {
-      NavigationStack {
+      Group {
         switch section ?? .home {
-        case .home: HomeScreen()
-        case .accounts: AccountsScreen()
-        case .investments: InvestmentsScreen()
-        case .transactions: TransactionsScreen()
-        case .reports: ReportsScreen()
-        case .settings: SettingsSheet()
+        case .home:
+          NavigationStack { HomeScreen() }
+        case .accounts:
+          NavigationStack { AccountsScreen() }.frame(maxWidth: Self.listWidth)
+        case .investments:
+          NavigationStack { InvestmentsScreen() }.frame(maxWidth: Self.listWidth)
+        case .transactions:
+          NavigationStack { TransactionsScreen() }.frame(maxWidth: Self.listWidth)
+        case .reports:
+          NavigationStack { ReportsScreen() }.frame(maxWidth: Self.listWidth)
+        case .settings:
+          MacSettings()
         }
       }
+      .frame(maxWidth: .infinity)
       .id(section)
       .modifier(NoticeToast())
     }

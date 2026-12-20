@@ -4,13 +4,14 @@ import SwiftUI
 /// A card: 22pt corners, a soft shadow, no border.
 struct ZenCard<Content: View>: View {
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.fillsRow) private var fillsRow
   var spacing: CGFloat = 12
   @ViewBuilder let content: Content
 
   var body: some View {
     VStack(alignment: .leading, spacing: spacing) { content }
       .padding(20)
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(maxWidth: .infinity, maxHeight: fillsRow ? .infinity : nil, alignment: .topLeading)
       .background(.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
       // A shadow does not show on a dark page, so the edge is drawn there instead.
       .overlay {

@@ -15,6 +15,9 @@ struct HomeScreen: View {
   @Environment(\.money) private var money
   @State private var data = HomeData()
   @State private var customizing = false
+  /// The window's width, measured here: the page's grid and padding follow it like the web's breakpoints.
+  @State private var windowWidth: CGFloat = 0
+  private var size: PageSize { PageSize(width: windowWidth) }
 
   var body: some View {
     Group {
@@ -40,16 +43,30 @@ struct HomeScreen: View {
     .sheet(isPresented: $customizing) { CustomizeHomeSheet() }
   }
 
+  /// The web's spans at 1101 and up (of 12), and at 641 up to 1100 (of 2): the wide cards take a whole row there.
+  private func spans(_ widget: WidgetID) -> (medium: Int, wide: Int) {
+    switch widget {
+    case .spending: (2, 8)
+    case .categories: (2, 5)
+    case .transactions: (2, 7)
+    case .month, .assets, .accounts, .investments: (1, 4)
+    }
+  }
+
   private func page(_ derived: Derived) -> some View {
     ScrollView {
       VStack(spacing: 14) {
         hero(derived)
         let shown = model.homeLayout.visibleWidgets
-        ForEach(Array(shown.enumerated()), id: \.element) { index, widget in
-          card(widget, derived)
-            // The first card overlaps the bottom of the chart.
-            .padding(.top, index == 0 && derived.chart.count > 1 ? -44 : 0)
+        DenseGrid(spacing: 16) {
+          ForEach(Array(shown.enumerated()), id: \.element) { index, widget in
+            card(widget, derived)
+              .gridSpan(medium: spans(widget).medium, wide: spans(widget).wide)
+              // The first card overlaps the bottom of the chart (a phone's one column).
+              .padding(.top, index == 0 && derived.chart.count > 1 && size == .compact ? -44 : 0)
+          }
         }
+        .environment(\.fillsRow, true)
         if shown.isEmpty {
           ZenCard {
             Text("Every module is hidden.").font(.subheadline).foregroundStyle(.mutedText)
@@ -60,8 +77,12 @@ struct HomeScreen: View {
           ErrorBanner(message: error) { Task { await model.load() } }
         }
       }
-      .padding(16)
+      .pagePadding(windowWidth)
+      .padding(.top, 16)
+      .padding(.bottom, 16)
+      .pageWidth()
     }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
     .refreshable { await model.load() }
   }
 
