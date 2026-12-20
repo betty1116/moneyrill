@@ -32,7 +32,7 @@ cleanup; work="$(mktemp -d)"
 
 echo "Restoring $(basename "$file") twice into a throwaway database..."
 docker network create "$net" >/dev/null
-docker run -d --name "$db" --network "$net" -e POSTGRES_USER=rehearsal -e POSTGRES_PASSWORD=rehearsal-only \
+docker run -d --name "$db" --network "$net" -e POSTGRES_USER=rehearsal -e POSTGRES_PASSWORD=ci-only \
   -e POSTGRES_DB=postgres -p 127.0.0.1:55497:5432 postgres:17-alpine >/dev/null
 for _ in $(seq 1 30); do docker exec "$db" psql -U rehearsal -d postgres -c 'SELECT 1' >/dev/null 2>&1 && break; sleep 1; done
 for copy in node_copy go_copy; do
@@ -45,11 +45,11 @@ docker exec "$db" psql -U rehearsal -d node_copy -Atc "SELECT 'Copy: '||(SELECT 
 
 echo "Starting Node ($node_image) and Go..."
 docker run -d --name "$node" --network "$net" -p 127.0.0.1:3081:3002 -e TZ=UTC \
-  -e DATABASE_URL=postgres://rehearsal:rehearsal-only@$db:5432/node_copy -e APP_ENV=production -e PLAID_ENV=production \
+  -e DATABASE_URL=postgres://rehearsal:ci-only@$db:5432/node_copy -e APP_ENV=production -e PLAID_ENV=production \
   -e PUBLIC_ORIGIN=http://localhost:3080 -e MARKET_DATA=false "$node_image" >/dev/null
 [ -f dist/index.html ] || npm run build >/dev/null # the Go server embeds the web UI
 go build -tags embedui -o "$work/server" ./server-go/cmd/moneyrill-server
-(cd "$work" && exec env DATABASE_URL="postgres://rehearsal:rehearsal-only@127.0.0.1:55497/go_copy?sslmode=disable" \
+(cd "$work" && exec env DATABASE_URL="postgres://rehearsal:ci-only@127.0.0.1:55497/go_copy?sslmode=disable" \
   APP_ENV=production PLAID_ENV=production HOST=127.0.0.1 PORT=3082 PUBLIC_ORIGIN=http://localhost:3080 MARKET_DATA=false \
   TOKEN_KEY=0000000000000000000000000000000000000000000000000000000000000000 ./server >server.log 2>&1) &
 echo $! >"$work/go.pid" # the server itself (exec), so cleanup stops it
