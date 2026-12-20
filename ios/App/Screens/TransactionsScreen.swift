@@ -30,15 +30,17 @@ struct TransactionsScreen: View {
       }
     }
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
-    .navigationTitle("Transactions")
-    .toolbar {
-      ToolbarItem(placement: .principal) { Text("") }
-      if size == .compact {
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Add transaction", systemImage: "plus") { adding = true }
+    #if os(iOS)
+      .navigationTitle("Transactions")
+      .toolbar {
+        ToolbarItem(placement: .principal) { Text("") }
+        if size == .compact {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button("Add transaction", systemImage: "plus") { adding = true }
+          }
         }
       }
-    }
+    #endif
     .refreshable {
       await model.load()
       await store.load(model, debounce: false)
@@ -102,6 +104,7 @@ struct TransactionsScreen: View {
           .frame(width: 230)
         }
         .frame(width: 230)
+        .padding(.leading, -2)
         list(groups).frame(minWidth: 300, maxWidth: .infinity)
         if docked, let transaction = open {
           TransactionDetailSheet(

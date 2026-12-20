@@ -35,10 +35,12 @@ struct AccountsScreen: View {
     .background(.page)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
     // The serif heading is the title; this names the back button.
-    .navigationTitle("Accounts")
-    .toolbar {
-      ToolbarItem(placement: .principal) { Text("") }
-    }
+    #if os(iOS)
+      .navigationTitle("Accounts")
+      .toolbar {
+        ToolbarItem(placement: .principal) { Text("") }
+      }
+    #endif
     .navigationDestination(for: String.self) { AccountScreen(id: $0) }
     .modifier(ConnectInWebApp(isPresented: $adding, connection: nil))
   }

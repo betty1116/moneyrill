@@ -51,11 +51,28 @@ struct SettingsSheet: View {
   }
 }
 
+private struct SettingsBackground: EnvironmentKey {
+  static let defaultValue = AnyShapeStyle(.page)
+}
+
+extension EnvironmentValues {
+  /// What a settings page is drawn on: the page, or the card it sits in on a wide window.
+  var settingsBackground: AnyShapeStyle {
+    get { self[SettingsBackground.self] }
+    set { self[SettingsBackground.self] = newValue }
+  }
+}
+
+private struct SettingsPageStyle: ViewModifier {
+  @Environment(\.settingsBackground) private var background
+  func body(content: Content) -> some View { content.background(background) }
+}
+
 extension View {
   func settingsStyle(_ title: String) -> some View {
     formStyle(.grouped)
       .scrollContentBackground(.hidden)
-      .background(.page)
+      .modifier(SettingsPageStyle())
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
   }

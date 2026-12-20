@@ -76,6 +76,12 @@ struct NativeRoot: View {
         if case .signedIn = model.phase, let name = env["MONEYRILL_SECTION"], let s = MacSection(rawValue: name) {
           section = s
           model.tab = s.tab
+          // Once more after the data has loaded: the first choice can be overtaken while the app is still starting.
+          Task {
+            try? await Task.sleep(for: .seconds(6))
+            section = s
+            model.tab = s.tab
+          }
           DebugRender.scheduleIfRequested()
         }
         if case .signIn(let configured) = model.phase, let pass = env["MONEYRILL_DEBUG_PASSPHRASE"] {
@@ -101,15 +107,15 @@ struct NativeRoot: View {
         case .home:
           NavigationStack { HomeScreen() }
         case .accounts:
-          NavigationStack { AccountsScreen() }
+          NavigationStack { AccountsScreen().toolbar(.hidden, for: .windowToolbar) }
         case .investments:
-          NavigationStack { InvestmentsScreen() }
+          NavigationStack { InvestmentsScreen().toolbar(.hidden, for: .windowToolbar) }
         case .transactions:
-          NavigationStack { TransactionsScreen() }
+          NavigationStack { TransactionsScreen().toolbar(.hidden, for: .windowToolbar) }
         case .reports:
-          NavigationStack { ReportsScreen() }
+          NavigationStack { ReportsScreen().toolbar(.hidden, for: .windowToolbar) }
         case .settings:
-          MacSettings()
+          MacSettings().padding(.top, 21)
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -119,7 +125,9 @@ struct NativeRoot: View {
     .tint(.sage)
     // The bar is the window's top: no title text, and the title bar takes the page's colour.
     .toolbar(removing: .title)
-    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+    // Pages add toolbar buttons of their own (the phone's); on the Mac the top bar and each page carry them, and a
+    // toolbar would push the bar down on those tabs only.
+    .toolbar(.hidden, for: .windowToolbar)
     .onChange(of: section) { _, new in model.tab = (new ?? .home).tab }
     .environment(\.connectBank, ConnectBankAction { linking = LinkRequest(connection: $0) })
     .sheet(item: $linking) { request in

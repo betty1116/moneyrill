@@ -52,20 +52,22 @@ struct ReportsScreen: View {
       list,
       model.reportPage == .cashFlow ? nil : reportFilter(model.reportScope.query(today: today), type: type),
       categories: categories)
-    .navigationTitle("Reports")
-    .toolbar {
-      ToolbarItem(placement: .principal) { Text("") }
-      if size == .compact {
-        ToolbarItem(placement: .topBarTrailing) {
-          Button {
-            filtering = true
-          } label: {
-            FilterIcon(on: model.reportScope.filterCount > 0, inBar: true)
+    #if os(iOS)
+      .navigationTitle("Reports")
+      .toolbar {
+        ToolbarItem(placement: .principal) { Text("") }
+        if size == .compact {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button {
+              filtering = true
+            } label: {
+              FilterIcon(on: model.reportScope.filterCount > 0, inBar: true)
+            }
+            .accessibilityIdentifier("reportFilters")
           }
-          .accessibilityIdentifier("reportFilters")
         }
       }
-    }
+    #endif
     .sheet(isPresented: $filtering) { ReportFilterSheet(scope: $model.reportScope, categories: categories) }
     .navigationDestination(item: $model.historyTarget) { HistoryScreen(target: $0, categories: categories) }
     .refreshable {

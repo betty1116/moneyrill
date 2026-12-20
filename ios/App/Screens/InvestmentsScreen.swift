@@ -28,13 +28,15 @@ struct InvestmentsScreen: View {
     }
     .background(.page)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
-    .navigationTitle("Investments")
-    .toolbar {
-      ToolbarItem(placement: .principal) { Text("") }
-      if let derived = model.derived, !derived.investments.isEmpty {
-        ToolbarItem(placement: .topBarTrailing) { picker(derived) }
+    #if os(iOS)
+      .navigationTitle("Investments")
+      .toolbar {
+        ToolbarItem(placement: .principal) { Text("") }
+        if let derived = model.derived, !derived.investments.isEmpty {
+          ToolbarItem(placement: .topBarTrailing) { picker(derived) }
+        }
       }
-    }
+    #endif
     .sheet(
       isPresented: Binding(
         get: { model.input.openSecurity != nil }, set: { if !$0 { model.input.openSecurity = nil } })
@@ -68,7 +70,7 @@ struct InvestmentsScreen: View {
     let positions = derived.positions
     return ScrollView {
       VStack(alignment: .leading, spacing: 24) {
-        PageHeading(title: "Investments", sentence: sentence(derived))
+        PageHeading(title: "Investments", sentence: sentence(derived)) { picker(derived) }
         ZenCard { value(derived) }
         if let error = model.error { ErrorBanner(message: error) { Task { await model.load() } } }
         DenseGrid(size: size, spacing: 20) {
