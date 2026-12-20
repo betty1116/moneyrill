@@ -3,25 +3,15 @@ import SwiftUI
 
 /// When, accounts by bank, categories. Each pick applies at once.
 struct TransactionFiltersSheet: View {
-  private static let when: [(DateSpec, String)] = [
-    (.all, "All time"), (.preset(.thisMonth), "This month"), (.preset(.lastMonth), "Last month"),
-    (.preset(.thisYear), "This year"), (.preset(.lastYear), "Last year"),
-  ]
-
   @Environment(AppModel.self) private var model
   @Environment(\.dismiss) private var dismiss
   @Bindable var store: TransactionStore
-  /// The categories offered first: those most used in the list the sheet opened on.
-  @State private var common: [Int] = []
-  @State private var allCategories = false
 
   var body: some View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 24) {
-          dates
-          accounts
-          categories
+          TransactionFilterGroups(store: store)
         }
         .padding(16)
       }
@@ -43,15 +33,6 @@ struct TransactionFiltersSheet: View {
       }
     }
     .tint(.sage)
-    .onAppear {
-      let used = Dictionary(grouping: store.paging.rows.compactMap(\.category?.id)) { $0 }
-      let known = store.categories.map(\.id)
-      let ranked = known.enumerated().sorted {
-        let (a, b) = (used[$0.element]?.count ?? 0, used[$1.element]?.count ?? 0)
-        return a == b ? $0.offset < $1.offset : a > b
-      }
-      common = ranked.prefix(6).map(\.element)
-    }
   }
 
   /// Each pick applies at once, so this only closes the sheet; it says what is waiting behind it.
@@ -77,6 +58,41 @@ struct TransactionFiltersSheet: View {
         .ignoresSafeArea()
     }
     .accessibilityIdentifier("showTransactions")
+  }
+
+}
+
+/// The three filter groups (when, accounts, categories), in the sheet on a phone and in the rail on a wide page.
+struct TransactionFilterGroups: View {
+  private static let when: [(DateSpec, String)] = [
+    (.all, "All time"), (.preset(.thisMonth), "This month"), (.preset(.lastMonth), "Last month"),
+    (.preset(.thisYear), "This year"), (.preset(.lastYear), "Last year"),
+  ]
+
+  @Environment(AppModel.self) private var model
+  @Bindable var store: TransactionStore
+  /// The rail has the room for every category, grouped as on the web.
+  var showAll = false
+  /// The categories offered first: those most used in the list the sheet opened on.
+  @State private var common: [Int] = []
+  @State private var allCategories = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 24) {
+      dates
+      accounts
+      categories
+    }
+    .onAppear {
+      allCategories = showAll
+      let used = Dictionary(grouping: store.paging.rows.compactMap(\.category?.id)) { $0 }
+      let known = store.categories.map(\.id)
+      let ranked = known.enumerated().sorted {
+        let (a, b) = (used[$0.element]?.count ?? 0, used[$1.element]?.count ?? 0)
+        return a == b ? $0.offset < $1.offset : a > b
+      }
+      common = ranked.prefix(6).map(\.element)
+    }
   }
 
   private func group(_ title: String, @ViewBuilder content: () -> some View) -> some View {

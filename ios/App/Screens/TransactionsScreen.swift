@@ -15,10 +15,113 @@ struct TransactionsScreen: View {
   @State private var picking: MoneyrillKit.Transaction?
   @State private var sentence: Sentence = []
   @State private var adding = false
+  @State private var windowWidth: CGFloat = 0
+  private var size: PageSize { PageSize(width: windowWidth) }
+  /// The web docks the open transaction beside the list from 1101 points; narrower, it is a sheet.
+  private var docked: Bool { size == .wide }
 
   var body: some View {
     let groups = Transactions.groupByDate(store.paging.rows, skipInvestments: true)
+    Group {
+      if size == .compact {
+        list(groups)
+      } else {
+        wide(groups)
+      }
+    }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+    .navigationTitle("Transactions")
+    .toolbar {
+      ToolbarItem(placement: .principal) { Text("") }
+      if size == .compact {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Add transaction", systemImage: "plus") { adding = true }
+        }
+      }
+    }
+    .refreshable {
+      await model.load()
+      await store.load(model, debounce: false)
+    }
+    .task(id: Request(filters: store.filters, run: model.overview?.runs.first.map { "\($0.id)" })) {
+      await store.load(model)
+    }
+    .task(id: model.loaded) {
+      await store.loadCategories(model)
+      await loadSentence()
+    }
+    // Investment accounts are off again on the next visit.
+    .onChange(of: model.tab) { _, tab in
+      if tab != .transactions { store.filters.showInvestments(false, accounts: model.derived?.base ?? []) }
+    }
+    .sheet(isPresented: $adding) {
+      AddTransactionSheet(categories: store.categories) { added in
+        // Something added to an investment account would otherwise vanish from the list.
+        if added.accountKind == .investment { store.filters.investments = true }
+        Task {
+          await model.load()
+          await store.load(model, debounce: false)
+        }
+      }
+    }
+    .sheet(isPresented: $filtering) { TransactionFiltersSheet(store: store) }
+    .sheet(item: sheeted) { transaction in
+      TransactionDetailSheet(
+        transaction: transaction, categories: store.categories, onSaved: { store.replace($0) },
+        onDeleted: { store.remove($0) })
+    }
+    .sheet(item: $picking) { transaction in
+      CategorySheet(categories: store.categories, transaction: transaction) { id in
+        Task { await setCategory(id, on: transaction) }
+      }
+    }
+  }
+
+  /// The detail is a sheet unless it is docked beside the list.
+  private var sheeted: Binding<MoneyrillKit.Transaction?> {
+    Binding(get: { docked ? nil : open }, set: { open = $0 })
+  }
+
+  /// The web's wide page: filters on the left, the list, and the open transaction docked on the right.
+  private func wide(_ groups: [DayGroup]) -> some View {
+    VStack(alignment: .leading, spacing: 18) {
+      PageHeading(title: "Transactions", sentence: sentence)
+        .padding(.horizontal, 0)
+      HStack(alignment: .top, spacing: 24) {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 18) {
+            Button { adding = true } label: {
+              Label("Add transaction", systemImage: "plus").fontWeight(.medium).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).tint(.textColor).foregroundStyle(.page)
+            .buttonBorderShape(.capsule).controlSize(.large)
+            SearchField(prompt: "Search transactions", text: $store.filters.q)
+            TransactionFilterGroups(store: store, showAll: true)
+          }
+          .frame(width: 230)
+        }
+        .frame(width: 230)
+        list(groups).frame(minWidth: 300, maxWidth: .infinity)
+        if docked, let transaction = open {
+          TransactionDetailSheet(
+            transaction: transaction, categories: store.categories, onSaved: { store.replace($0); open = $0 },
+            onDeleted: { store.remove($0); open = nil }
+          )
+          .id(transaction.id)
+          .frame(width: 380)
+          .clipShape(RoundedRectangle(cornerRadius: 26))
+        }
+      }
+    }
+    .pagePadding(windowWidth)
+    .padding(.top, 8)
+    .pageWidth()
+    .background(.page)
+  }
+
+  private func list(_ groups: [DayGroup]) -> some View {
     List {
+      if size == .compact {
       Section {
         PageHeading(title: "Transactions", sentence: sentence)
         HStack(alignment: .top, spacing: 10) {
@@ -33,6 +136,7 @@ struct TransactionsScreen: View {
           .accessibilityIdentifier("filters")
         }
         .clearRow()
+      }
       }
       if let error = store.error {
         ErrorBanner(message: error) { Task { await store.load(model, debounce: false) } }
@@ -68,49 +172,6 @@ struct TransactionsScreen: View {
     }
     .pageList()
     .scrollDismissesKeyboard(.immediately)
-    .navigationTitle("Transactions")
-    .toolbar {
-      ToolbarItem(placement: .principal) { Text("") }
-      ToolbarItem(placement: .topBarTrailing) {
-        Button("Add transaction", systemImage: "plus") { adding = true }
-      }
-    }
-    .refreshable {
-      await model.load()
-      await store.load(model, debounce: false)
-    }
-    .task(id: Request(filters: store.filters, run: model.overview?.runs.first.map { "\($0.id)" })) {
-      await store.load(model)
-    }
-    .task(id: model.loaded) {
-      await store.loadCategories(model)
-      await loadSentence()
-    }
-    // Investment accounts are off again on the next visit.
-    .onChange(of: model.tab) { _, tab in
-      if tab != .transactions { store.filters.showInvestments(false, accounts: model.derived?.base ?? []) }
-    }
-    .sheet(isPresented: $adding) {
-      AddTransactionSheet(categories: store.categories) { added in
-        // Something added to an investment account would otherwise vanish from the list.
-        if added.accountKind == .investment { store.filters.investments = true }
-        Task {
-          await model.load()
-          await store.load(model, debounce: false)
-        }
-      }
-    }
-    .sheet(isPresented: $filtering) { TransactionFiltersSheet(store: store) }
-    .sheet(item: $open) { transaction in
-      TransactionDetailSheet(
-        transaction: transaction, categories: store.categories, onSaved: { store.replace($0) },
-        onDeleted: { store.remove($0) })
-    }
-    .sheet(item: $picking) { transaction in
-      CategorySheet(categories: store.categories, transaction: transaction) { id in
-        Task { await setCategory(id, on: transaction) }
-      }
-    }
   }
 
   private var emptyText: String {

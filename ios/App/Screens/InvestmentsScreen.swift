@@ -11,11 +11,13 @@ struct InvestmentsScreen: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .caption) private var shareWidth = 42.0
   @ScaledMetric(relativeTo: .caption) private var changeWidth = 64.0
+  @State private var windowWidth: CGFloat = 0
+  private var size: PageSize { PageSize(width: windowWidth) }
 
   var body: some View {
     Group {
       if let derived = model.derived {
-        list(derived)
+        if size == .compact || derived.investments.isEmpty { list(derived) } else { wide(derived) }
       } else if model.loading {
         LoadingView()
       } else {
@@ -25,6 +27,7 @@ struct InvestmentsScreen: View {
       }
     }
     .background(.page)
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
     .navigationTitle("Investments")
     .toolbar {
       ToolbarItem(placement: .principal) { Text("") }
@@ -59,6 +62,67 @@ struct InvestmentsScreen: View {
     .pageList()
     .refreshable { await model.load() }
   }
+
+  /// The web's wide page: the value card across the top, then the allocation beside the holdings.
+  private func wide(_ derived: Derived) -> some View {
+    let positions = derived.positions
+    return ScrollView {
+      VStack(alignment: .leading, spacing: 24) {
+        PageHeading(title: "Investments", sentence: sentence(derived))
+        ZenCard { value(derived) }
+        if let error = model.error { ErrorBanner(message: error) { Task { await model.load() } } }
+        DenseGrid(size: size, spacing: 20) {
+          ZenCard(spacing: 12) {
+            CardTitle("Allocation")
+            let total = derived.allocations.reduce(0) { $0 + $1.value }
+            ForEach(Array(derived.allocations.enumerated()), id: \.offset) { index, slice in
+              HStack(spacing: 10) {
+                Circle().fill(Self.dots[index % Self.dots.count]).frame(width: 9, height: 9)
+                Text(slice.name).lineLimit(1)
+                Spacer()
+                Text(InvestmentText.share(slice.value, total)).foregroundStyle(.mutedText)
+                Text(money.cash(slice.value)).fontWeight(.medium).wholeAmount()
+              }
+              .font(.subheadline).padding(.vertical, 6)
+            }
+          }
+          .gridSpan(medium: 1, wide: 4)
+          ZenCard(spacing: 0) {
+            HStack {
+              CardTitle("Holdings")
+              Spacer()
+              Menu {
+                ForEach(Self.sorts, id: \.0) { key, label in
+                  Button(label) { model.input.holdingSort = Holdings.nextSort(model.input.holdingSort, key) }
+                }
+              } label: {
+                Label(Self.sorts.first { $0.0 == model.input.holdingSort.key }?.1 ?? "Sort", systemImage: "arrow.up.arrow.down")
+              }
+              .menuStyle(.button).fixedSize()
+            }
+            .padding(.bottom, 8)
+            ForEach(Array(positions.enumerated()), id: \.element.securityID) { index, holding in
+              if index > 0 { Divider().overlay(Color.hairline) }
+              Button {
+                if holding.assetClass != Holdings.unreported { model.input.openSecurity = holding.securityKey }
+              } label: {
+                row(holding, of: derived.portfolio).padding(.vertical, 6)
+              }
+              .buttonStyle(.plain)
+            }
+          }
+          .gridSpan(medium: 1, wide: 8)
+        }
+        PageFooter()
+      }
+      .pagePadding(windowWidth)
+      .padding(.top, 8).padding(.bottom, 16)
+      .pageWidth()
+    }
+    .refreshable { await model.load() }
+  }
+
+  private static let dots: [Color] = [.sage, .sage.opacity(0.6), .clay, .mutedText]
 
   private func sentence(_ derived: Derived) -> Sentence {
     let change: Double? =

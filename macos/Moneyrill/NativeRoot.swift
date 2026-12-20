@@ -102,11 +102,11 @@ struct NativeRoot: View {
         case .accounts:
           NavigationStack { AccountsScreen() }
         case .investments:
-          NavigationStack { InvestmentsScreen() }.frame(maxWidth: Self.listWidth)
+          NavigationStack { InvestmentsScreen() }
         case .transactions:
-          NavigationStack { TransactionsScreen() }.frame(maxWidth: Self.listWidth)
+          NavigationStack { TransactionsScreen() }
         case .reports:
-          NavigationStack { ReportsScreen() }.frame(maxWidth: Self.listWidth)
+          NavigationStack { ReportsScreen() }
         case .settings:
           MacSettings()
         }
