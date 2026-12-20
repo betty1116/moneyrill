@@ -25,6 +25,8 @@ struct ReportsScreen: View {
   @State private var barDate: String?
   @State private var list = ReportList()
   @State private var filtering = false
+  @State private var windowWidth: CGFloat = 0
+  private var size: PageSize { PageSize(width: windowWidth) }
 
   private var today: String { CalendarMath.todayIso() }
   private var type: CategoryType { model.reportPage == .income ? .income : .expense }
@@ -42,7 +44,105 @@ struct ReportsScreen: View {
 
   var body: some View {
     @Bindable var model = model
-    List {
+    Group {
+      if size != .compact && model.reportPage == .cashFlow { wide } else { phoneList }
+    }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+    .reportList(
+      list,
+      model.reportPage == .cashFlow ? nil : reportFilter(model.reportScope.query(today: today), type: type),
+      categories: categories)
+    .navigationTitle("Reports")
+    .toolbar {
+      ToolbarItem(placement: .principal) { Text("") }
+      if size == .compact {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button {
+            filtering = true
+          } label: {
+            FilterIcon(on: model.reportScope.filterCount > 0, inBar: true)
+          }
+          .accessibilityIdentifier("reportFilters")
+        }
+      }
+    }
+    .sheet(isPresented: $filtering) { ReportFilterSheet(scope: $model.reportScope, categories: categories) }
+    .navigationDestination(item: $model.historyTarget) { HistoryScreen(target: $0, categories: categories) }
+    .refreshable {
+      await model.load()
+      await load()
+    }
+    .task(id: Key(query: query, page: model.reportPage, loaded: model.loaded)) { await load() }
+    .task(id: model.loaded) {
+      if let list = try? await model.client?.categories() { categories = list.categories }
+    }
+    .onChange(of: model.reportScope) { choice = .automatic; allLegend = false; expanded = [] }
+    .onChange(of: interval) { choice = .automatic }
+    .onChange(of: model.reportPage) { breakdown = nil; allLegend = false }
+  }
+
+  /// The web's wide cash flow page: the chart, four totals across, then spending beside income.
+  @ViewBuilder private var wide: some View {
+    @Bindable var model = model
+    ScrollView {
+      VStack(alignment: .leading, spacing: 24) {
+        PageHeading(title: "Reports", sentence: sentence) {
+          HStack(spacing: 10) {
+            Picker("Reports", selection: $model.reportPage) {
+              ForEach(ReportPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(width: 290)
+            ReportDateButton(spec: $model.reportScope.date)
+            Button { filtering = true } label: {
+              FilterIcon(on: model.reportScope.filterCount > 0, inBar: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("reportFilters")
+          }
+        }
+        if let error { ErrorBanner(message: error) { Task { await load() } } }
+        if let data = cashFlow {
+          if data.firstDate == nil {
+            Text(emptyText("income or spending")).font(.caption).foregroundStyle(.mutedText)
+          } else {
+            ZenCard { trend(data) }
+            HStack(spacing: 16) {
+              stat("Total income", money.cash(data.totals.income.double), tone: .positive)
+              stat("Total expenses", money.cash(data.totals.expenses.double), tone: .clay)
+              stat("Total net income", money.cash(data.totals.net.double), tone: .textColor)
+              stat("Savings rate", data.totals.savingsRate.map { "\($0.formatted())%" } ?? "—", tone: .textColor)
+            }
+            let bounds = choice.bounds(today: today, interval: interval, from: query.from?.iso, to: query.to?.iso)
+            let picker = breakdownMenu(data, bounds?.start)
+            DenseGrid(size: size, spacing: 16) {
+              ZenCard { bars("Where it went", picker, data.breakdown.expenses, .expense, open: .spending) }
+                .gridSpan(medium: 1, wide: 6)
+              ZenCard { bars("Where it came from", picker, data.breakdown.income, .income, open: .income) }
+                .gridSpan(medium: 1, wide: 6)
+            }
+            breakdownSections(data, only: true)
+          }
+        } else {
+          ProgressView().frame(maxWidth: .infinity)
+        }
+        PageFooter()
+      }
+      .pagePadding(windowWidth)
+      .padding(.top, 8).padding(.bottom, 16)
+      .pageWidth()
+    }
+  }
+
+  private func stat(_ label: String, _ value: String, tone: Color) -> some View {
+    ZenCard(spacing: 6) {
+      Text(label).font(.caption).foregroundStyle(.mutedText)
+      Text(value).font(.serif(34)).foregroundStyle(tone).lineLimit(1).minimumScaleFactor(0.6)
+    }
+  }
+
+  private var phoneList: some View {
+    @Bindable var model = model
+    return List {
       Section {
         PageHeading(title: "Reports", sentence: sentence) { ReportDateButton(spec: $model.reportScope.date) }
         Picker("Reports", selection: $model.reportPage) {
@@ -59,35 +159,6 @@ struct ReportsScreen: View {
       if model.reportPage == .cashFlow { cashFlowSections } else { categorySections }
     }
     .pageList()
-    .reportList(
-      list,
-      model.reportPage == .cashFlow ? nil : reportFilter(model.reportScope.query(today: today), type: type),
-      categories: categories)
-    .navigationTitle("Reports")
-    .toolbar {
-      ToolbarItem(placement: .principal) { Text("") }
-      ToolbarItem(placement: .topBarTrailing) {
-        Button {
-          filtering = true
-        } label: {
-          FilterIcon(on: model.reportScope.filterCount > 0, inBar: true)
-        }
-          .accessibilityIdentifier("reportFilters")
-      }
-    }
-    .sheet(isPresented: $filtering) { ReportFilterSheet(scope: $model.reportScope, categories: categories) }
-    .navigationDestination(item: $model.historyTarget) { HistoryScreen(target: $0, categories: categories) }
-    .refreshable {
-      await model.load()
-      await load()
-    }
-    .task(id: Key(query: query, page: model.reportPage, loaded: model.loaded)) { await load() }
-    .task(id: model.loaded) {
-      if let list = try? await model.client?.categories() { categories = list.categories }
-    }
-    .onChange(of: model.reportScope) { choice = .automatic; allLegend = false; expanded = [] }
-    .onChange(of: interval) { choice = .automatic }
-    .onChange(of: model.reportPage) { breakdown = nil; allLegend = false }
   }
 
   private var sentence: Sentence {
@@ -268,12 +339,14 @@ struct ReportsScreen: View {
     .listRowBackground(Color.surface)
   }
 
-  @ViewBuilder private func breakdownSections(_ data: CashFlowReport) -> some View {
+  @ViewBuilder private func breakdownSections(_ data: CashFlowReport, only footer: Bool = false) -> some View {
     let bounds = choice.bounds(today: today, interval: interval, from: query.from?.iso, to: query.to?.iso)
     let unit = interval
     let picker = breakdownMenu(data, bounds?.start)
-    bars("Where it went", picker, data.breakdown.expenses, .expense, open: .spending)
-    bars("Where it came from", picker, data.breakdown.income, .income, open: .income)
+    if !footer {
+      bars("Where it went", picker, data.breakdown.expenses, .expense, open: .spending)
+      bars("Where it came from", picker, data.breakdown.income, .income, open: .income)
+    }
     Section {
       let best = data.series.filter { !$0.partial }.max { $0.net.double < $1.net.double }
       if let best {

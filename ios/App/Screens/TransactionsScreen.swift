@@ -91,10 +91,11 @@ struct TransactionsScreen: View {
         ScrollView {
           VStack(alignment: .leading, spacing: 18) {
             Button { adding = true } label: {
-              Label("Add transaction", systemImage: "plus").fontWeight(.medium).frame(maxWidth: .infinity)
+              Label("Add transaction", systemImage: "plus").fontWeight(.medium)
+                .foregroundStyle(.page).frame(maxWidth: .infinity).padding(.vertical, 12)
+                .background(.textColor, in: Capsule())
             }
-            .buttonStyle(.borderedProminent).tint(.textColor).foregroundStyle(.page)
-            .buttonBorderShape(.capsule).controlSize(.large)
+            .buttonStyle(.plain)
             SearchField(prompt: "Search transactions", text: $store.filters.q)
             TransactionFilterGroups(store: store, showAll: true)
           }

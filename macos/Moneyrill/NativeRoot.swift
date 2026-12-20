@@ -76,6 +76,7 @@ struct NativeRoot: View {
         if case .signedIn = model.phase, let name = env["MONEYRILL_SECTION"], let s = MacSection(rawValue: name) {
           section = s
           model.tab = s.tab
+          DebugRender.scheduleIfRequested()
         }
         if case .signIn(let configured) = model.phase, let pass = env["MONEYRILL_DEBUG_PASSPHRASE"] {
           // Unstructured: the sign-in must not be cancelled when the screen it started on goes away.
