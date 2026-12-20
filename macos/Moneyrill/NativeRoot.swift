@@ -101,11 +101,13 @@ struct NativeRoot: View {
   /// The web app's layout: a top bar with the pages, then the page.
   private var split: some View {
     VStack(spacing: 0) {
-      MacTopBar(section: $section)
+      // The window's title bar is hidden: ignore its inset and pad by a fixed amount, so the bar sits at the same height on
+      // every tab (the inset differed from tab to tab).
+      MacTopBar(section: $section).padding(.top, 32)
       Group {
         switch section ?? .home {
         case .home:
-          NavigationStack { HomeScreen() }
+          NavigationStack { HomeScreen().toolbar(.hidden, for: .windowToolbar) }
         case .accounts:
           NavigationStack { AccountsScreen().toolbar(.hidden, for: .windowToolbar) }
         case .investments:
@@ -115,7 +117,7 @@ struct NativeRoot: View {
         case .reports:
           NavigationStack { ReportsScreen().toolbar(.hidden, for: .windowToolbar) }
         case .settings:
-          MacSettings().padding(.top, 21)
+          NavigationStack { MacSettings().toolbar(.hidden, for: .windowToolbar) }
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -123,6 +125,7 @@ struct NativeRoot: View {
       .modifier(NoticeToast())
     }
     .tint(.sage)
+    .ignoresSafeArea(.container, edges: .top)
     // The bar is the window's top: no title text, and the title bar takes the page's colour.
     .toolbar(removing: .title)
     // Pages add toolbar buttons of their own (the phone's); on the Mac the top bar and each page carry them, and a
