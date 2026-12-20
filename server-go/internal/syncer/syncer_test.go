@@ -205,7 +205,7 @@ func TestSyncAgainstFakePlaid(t *testing.T) {
 	fake := &fakePlaid{accountID: "acc-1", pending: true, calls: map[string]int{}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	cfg := &config.Config{AppEnv: "staging", PlaidEnv: "sandbox", KeyFile: keyFile, MarketData: false}
+	cfg := &config.Config{AppEnv: "staging", PlaidEnv: "sandbox", KeyFile: keyFile, MarketData: false, HasKeys: true}
 	s := New(pool, cfg)
 	s.Plaid = &plaid.Client{Base: srv.URL, ClientID: "x", Secret: "y", HTTP: srv.Client()}
 	if err := s.storeToken(ctx, "item1", "access-sandbox-abc", []string{"transactions"}); err != nil {
@@ -272,6 +272,26 @@ func TestSyncAgainstFakePlaid(t *testing.T) {
 	}
 	lock.Exec(ctx, `SELECT pg_advisory_unlock(931877)`)
 	lock.Release()
+	// No Plaid keys: no call to Plaid at all, and the connections keep the state they had.
+	before := 0
+	for _, n := range fake.calls {
+		before += n
+	}
+	noKeys := New(pool, &config.Config{AppEnv: "staging", PlaidEnv: "sandbox", KeyFile: keyFile, MarketData: false, HasKeys: false})
+	noKeys.Plaid = s.Plaid
+	if res, _ = noKeys.SyncAll(ctx); !strings.Contains(res.Message, "PLAID_KEYS_MISSING") {
+		t.Errorf("no keys: %+v", res)
+	}
+	after := 0
+	for _, n := range fake.calls {
+		after += n
+	}
+	if after != before {
+		t.Errorf("no keys: %d calls to Plaid", after-before)
+	}
+	if count(`SELECT count(*) FROM connections WHERE last_error='ITEM_LOGIN_REQUIRED'`) != 1 {
+		t.Error("no keys: the connection's state must not change")
+	}
 }
 
 func TestLastDueFindsTheMissedMinute(t *testing.T) {

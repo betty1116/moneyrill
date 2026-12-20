@@ -178,6 +178,14 @@ func (s *Service) SyncAll(ctx context.Context) (SyncResult, error) {
 	}
 	succeeded := 0
 	var failures []string
+	// Without Plaid keys there is no bank syncing at all: no call to Plaid, and the connections keep their state. A
+	// copy of an installation (moved into the Mac app while the original still syncs) must never touch its banks.
+	// (Node calls Plaid anyway and marks every connection with Plaid's refusal.)
+	if !s.Cfg.HasKeys && len(connections) > 0 {
+		applog.Warn("sync.no_plaid_keys", applog.Fields{"connections": len(connections)})
+		failures = append(failures, "PLAID_KEYS_MISSING")
+		connections = nil
+	}
 	for _, c := range connections {
 		if err := s.syncConnection(ctx, c, &failures); err != nil {
 			code := errorCode(err)
