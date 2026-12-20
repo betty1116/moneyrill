@@ -1,6 +1,9 @@
 #!/bin/bash
 # Builds a release of the Mac app: Release build, every signature checked, a DMG, then notarized and stapled.
-#   macos/scripts/release.sh --dry-run     ad hoc signed, no notarization: checks everything that can be checked here
+#   macos/scripts/release.sh --dry-run     no notarization: checks everything that can be checked here. Signed ad hoc, or with
+#     your own Apple Development certificate when DEV_SIGN_IDENTITY (or the first line of macos/Local.signing, which is
+#     not committed) names it: a build with a steady identity keeps its Keychain access across rebuilds, so macOS asks
+#     once instead of after every rebuild.
 #   macos/scripts/release.sh               the real thing, which needs (from the owner's Apple Developer account):
 #     DEVELOPER_ID     "Developer ID Application: Name (TEAMID)" (in the login Keychain)
 #     TEAM_ID          the 10-character team id
@@ -22,6 +25,17 @@ if [ "$DRY" = 0 ]; then
   security find-identity -v -p codesigning | grep -qF "$DEVELOPER_ID" || { echo "The signing identity is not in the Keychain: $DEVELOPER_ID" >&2; exit 1; }
 fi
 IDENTITY="${DEVELOPER_ID:--}"
+if [ "$DRY" = 1 ] && [ -z "${DEVELOPER_ID:-}" ]; then
+  DEV_ID="${DEV_SIGN_IDENTITY:-$(head -1 Local.signing 2>/dev/null || true)}"
+  if [ -n "$DEV_ID" ]; then
+    # Two certificates can share a name (a renewed one): sign with the first one's hash, which is unambiguous.
+    HASH="$(security find-identity -v -p codesigning | grep -F "\"$DEV_ID\"" | head -1 | awk '{print $2}')"
+    [ -n "$HASH" ] || { echo "The signing identity is not in the Keychain: $DEV_ID" >&2; exit 1; }
+    IDENTITY="$HASH"
+    # The team is the certificate's organizational unit.
+    TEAM_ID="$(security find-certificate -c "$DEV_ID" -p | openssl x509 -noout -subject -nameopt multiline | awk '/organizationalUnitName/ {print $3}')"
+  fi
+fi
 
 echo "== Web UI"
 (cd "$ROOT" && npm run build >/dev/null)
@@ -33,6 +47,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Release -derivedDataPath "$OUT/dd" \
   CODE_SIGN_IDENTITY="$IDENTITY" DEVELOPMENT_TEAM="${TEAM_ID:-}" OTHER_CODE_SIGN_FLAGS="--timestamp" \
+  CODE_SIGN_STYLE="$([ "$IDENTITY" = "-" ] && echo Automatic || echo Manual)" \
   ENABLE_HARDENED_RUNTIME="$([ "$DRY" = 0 ] && echo YES || echo NO)" \
   SPARKLE_FEED_URL="${SPARKLE_FEED_URL:-}" SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY:-}" build >"$OUT/build.log" 2>&1 \
   || { grep -E "error:" "$OUT/build.log" | head -20 >&2; exit 1; }
@@ -81,7 +96,11 @@ codesign --force --sign "$IDENTITY" ${DEVELOPER_ID:+--timestamp} "$DMG"
 rm -rf "$stage"
 
 if [ "$DRY" = 1 ]; then
-  echo "Dry run done: $DMG (ad hoc signed, not notarized: it opens only on this Mac)."
+  if [ "$IDENTITY" = "-" ]; then
+    echo "Dry run done: $DMG (ad hoc signed, not notarized: it opens only on this Mac, and macOS asks about Keychain access again after each rebuild)."
+  else
+    echo "Dry run done: $DMG (signed with $IDENTITY, not notarized: it opens only on this Mac)."
+  fi
   exit 0
 fi
 
