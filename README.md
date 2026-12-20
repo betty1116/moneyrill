@@ -54,7 +54,7 @@ Needs Docker (macOS or Linux).
 ```sh
 git clone <this repository> moneyrill && cd moneyrill
 ./scripts/setup.sh staging       # creates .env and a random key; nothing leaves your computer
-./scripts/deploy.sh staging      # builds the image, starts the app, worker and PostgreSQL
+./scripts/deploy.sh staging      # builds the (Go server) image, starts the app, worker and PostgreSQL
 open http://localhost:3002       # Linux: xdg-open
 ```
 

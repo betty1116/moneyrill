@@ -55,23 +55,30 @@ Holdings come from the bank (shares, ticker), but a ticker has **one price every
   `BRK.B` requested as `BRK-B` and stored as held; at most 200), fetch Yahoo's unofficial chart endpoint
   (`query1.finance.yahoo.com/v8/finance/chart/<symbol>?interval=1d`, 20 s timeout) from a week before the first balance.
   In one transaction replace that symbol's rows from that day. The **plain** (not dividend-adjusted) close, on the
-  exchange's local trading day, ignoring days without a positive close. **A failed or empty download keeps the stored
+  exchange's local trading day (New York for US listings, so a sync after midnight UTC still stores Thursday's close
+  as Thursday), ignoring days without a positive close. **The latest day is `meta.regularMarketPrice`** on the day of
+  `meta.regularMarketTime`: the live price during the session and the official close after it. Yahoo's daily bars lag
+  it (for hours after the close the day's bar can be missing or still hold an earlier price), so it replaces or adds
+  that one day, never a day older than the newest bar. **A failed or empty download keeps the stored
   rows and never fails the sync** (`prices.refresh_failed` is logged with the symbol only); a ticker Yahoo does not
   know simply shows the bank's price.
 - **The client** shows a real (non-`simulated`) account's holding at the ticker's latest close if that close is within
   7 days of the holding's date and between half and double the bank's price (otherwise the bank's price). Its change
   runs from the first close in the range. The demo accounts keep their own prices.
 - **The balance follows the closes** (`applyHoldingPrices`, after the download, even if it failed): for each
-  `plaid_production` USD investment account, today's snapshot becomes the bank's balance + Σ quantity × (close −
-  bank's price) over the holdings of `holdings_as_of` that have a close in the last 7 days between half and double the
-  bank's price. The sum is stored in `holdings_adjustment`; a sync writes the bank's balance with an adjustment of 0 and
-  this step applies it again (`current_balance − holdings_adjustment + delta`), so it is idempotent and a failed
-  download leaves exactly the bank's balance. Net worth is recomputed. Earlier days keep the bank's balance. Sandbox,
-  demo and manual accounts are never adjusted. The account page shows the bank's balance and the adjustment.
+  `plaid_production` USD investment account, each snapshot of today and the 3 days before becomes the bank's balance
+  - Σ quantity × (close − bank's price) over that day's holdings, at the latest close on or before that day and at
+    most 7 days older, between half and double the bank's price. Re-pricing the last few days lets a later sync replace
+    a balance stored before the close was known (during the session, or after it while Yahoo had no bar yet, which is
+    often already the next UTC day). The sum is stored in `holdings_adjustment`; a sync writes the bank's balance with an adjustment of 0 and
+    this step applies it again (`current_balance − holdings_adjustment + delta`), so it is idempotent and a failed
+    download leaves exactly the bank's balance. Net worth is recomputed. Older days keep what they had. Sandbox,
+    demo and manual accounts are never adjusted. The account page shows the bank's balance and the adjustment.
 - **Unreported account value**: a placeholder row per account equal to the bank's balance (without the adjustment)
   minus the bank-valued holdings, when its absolute value exceeds 0.05 and the balance is known. It is always measured
   against the bank's own values, so the price difference never creates one.
-- An on-demand sync stores the day's price as of that moment; the next scheduled sync replaces it with the close.
+- An on-demand sync stores the day's price as of that moment; the next sync after the close replaces it, and that
+  day's balance, with the close (within the 3-day window above).
 
 ## Benchmarks
 
@@ -165,10 +172,12 @@ Mockups: [`docs/design/zen/`](../design/zen/) (Investments). The content is the 
   about 0.3 points of the true return.
 - `appearanceFlows`: an account that appears after the history began is a deposit of its first balance; the first
   account is not (`tests/performance.test.ts`).
-- Benchmarks: Yahoo parsing uses adjusted closes and local trading days; fewer than 20 rows or a missing series is a
+- Benchmarks: Yahoo parsing uses adjusted closes and local trading days, the latest day from the regular-market price; fewer than 20 rows or a missing series is a
   failure that keeps the stored rows (`tests/benchmarks.test.ts`); the line is the percent change from its first level
   with the previous close carried over weekends.
-- Prices: the symbol rules, the plain-close parse, a failed download keeps rows, the 7-day and half-to-double guards on
+- Prices: the symbol rules, the plain-close parse, the latest day from `regularMarketPrice` before the open, during the
+  session, just after the close and after midnight UTC while it is still the same day in New York (never an older
+  day), a failed download keeps rows, a balance from the last 3 days re-priced at its own day's close (integration), the 7-day and half-to-double guards on
   both client and server, `holdings_adjustment` is re-applied from the bank's balance and never compounds, and only
   `plaid_production` USD investment accounts are adjusted (`tests/prices.test.ts`, `tests/holdings.test.ts`).
 - Typed-in holdings: refused for a provider account that has holdings, for a non-investment account, and for invalid

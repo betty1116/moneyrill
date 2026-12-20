@@ -4,7 +4,18 @@ import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'backups', 'secrets', 'fixtures', '.releases'] },
+  {
+    ignores: [
+      'dist',
+      'node_modules',
+      'backups',
+      'secrets',
+      'fixtures',
+      '.releases',
+      '.claude',
+      'macos/build',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

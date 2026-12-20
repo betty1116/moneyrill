@@ -1927,6 +1927,33 @@ assert.equal(crossSiteEdit.status, 403);
   );
   await applyHoldingPrices();
   assert.deepEqual(await bal('ap:prod'), { b: 5250, a: 200 });
+  // a balance saved before the close was known (yesterday, UTC) takes that day's close on the next run;
+  // one older than the re-pricing window keeps what it had
+  for (const [daysAgo, adjustment] of [
+    [1, 30],
+    [5, 30],
+  ]) {
+    await pool.query(
+      `INSERT INTO balance_snapshots(account_id,date,current_balance,holdings_adjustment,provenance) VALUES('ap:prod',CURRENT_DATE-$1::int,5000+$2::numeric,$2,'x')`,
+      [daysAgo, adjustment],
+    );
+    await pool.query(
+      `INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,provenance) VALUES('ap:prod','ap:s1',CURRENT_DATE-$1::int,10,100,1000,'x')`,
+      [daysAgo],
+    );
+    await close('APONE', daysAgo, 105);
+  }
+  const balOn = async (daysAgo: number) =>
+    (
+      await pool.query(
+        "SELECT current_balance::float AS b, holdings_adjustment::float AS a FROM balance_snapshots WHERE account_id='ap:prod' AND date=CURRENT_DATE-$1::int",
+        [daysAgo],
+      )
+    ).rows[0];
+  assert.equal(await applyHoldingPrices(), 1, 'accounts, not days');
+  assert.deepEqual(await balOn(1), { b: 5050, a: 50 }, "yesterday at yesterday's close");
+  assert.deepEqual(await balOn(5), { b: 5030, a: 30 }, 'older days are left alone');
+  assert.deepEqual(await bal('ap:prod'), { b: 5250, a: 200 }, "today still at today's close");
   // no prices at all (an outage) leaves what the sync wrote
   await pool.query(
     "UPDATE balance_snapshots SET current_balance=5050, holdings_adjustment=0 WHERE account_id='ap:prod' AND date=CURRENT_DATE",

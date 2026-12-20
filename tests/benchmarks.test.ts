@@ -29,6 +29,19 @@ test('Yahoo chart parsing uses the exchange trading day and skips missing closes
   ]);
 });
 
+test('the benchmark day after the close is the official close, even before Yahoo adds its bar', () => {
+  // 2026-10-02 20:30 New York (00:30 UTC the next day): no bar for the 2nd yet, the close is in meta.
+  const body = chart([open1], [764.1]);
+  Object.assign(body.chart.result[0].meta, {
+    regularMarketPrice: 770.2,
+    regularMarketTime: Date.UTC(2026, 9, 2, 20, 0) / 1000,
+  });
+  assert.deepEqual(parseYahooChart(body, 'SPY'), [
+    { date: '2026-10-01', level: 764.1 },
+    { date: '2026-10-02', level: 770.2 },
+  ]);
+});
+
 test('Yahoo chart parsing rejects errors and unexpected shapes', () => {
   assert.throws(
     () => parseYahooChart({ chart: { result: null, error: { code: 'Not Found' } } }, 'NOPE'),

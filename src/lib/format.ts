@@ -18,6 +18,8 @@ export const price = (v: number | null | undefined, compact = false) =>
         currency: 'USD',
         notation: compact ? 'compact' : 'standard',
         maximumFractionDigits: compact ? 1 : 2,
+        // Say it: ICU 78 (Node 22.24) gives compact figures one decimal by default ("$0.0"), older ICU and browsers none.
+        ...(compact ? { minimumFractionDigits: 0 } : {}),
       }).format(v);
 
 /** Your own money: masked in private mode. */
