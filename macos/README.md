@@ -41,6 +41,14 @@ Moneyrill.app
 - **Schedule:** the server runs the sync schedule itself (`RUN_WORKER=true`) while the app is open.
 - **Quitting** stops the server, then Postgres (`pg_ctl -m fast stop`).
 
+## Native screens (in progress)
+
+The window is a SwiftUI sidebar (Home, Accounts, Investments, Transactions, Reports, Settings). **Home is native**: the
+iPhone app's screen, compiled into the Mac app with `ios/MoneyrillKit` (API client, models, calculations) and the shared
+model, components and theme from `ios/App`. The other sections still show the web app's page in a web view, signed in
+with the native session (one sign-in). `Moneyrill/SharedOnMac.swift` stands in for the few iPhone-only modifiers the
+shared screens use, so they compile unchanged; the shared theme picks AppKit or UIKit colours. Needs macOS 26.
+
 ## Build and run (development)
 
 ```sh

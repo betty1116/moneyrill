@@ -35,7 +35,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Go server is the backend: `deploy.sh`/`ship.sh` build and test the Go image by default (`SERVER=node` for the Node one); production picks its compose file from the image label; `rehearsal-check` for Go images.
 - [x] Go image promoted to production (2026-12-19, `c805b4e`).
 - [ ] Retire the Node server (`server/`, `Dockerfile`, `SERVER=node`) once the Go one has run in production for a while.
-- [ ] Mac app: native SwiftUI screens sharing `ios/MoneyrillKit` (plan: `docs/plans/macos-app.md`).
+- [ ] Mac app: native SwiftUI screens sharing `ios/MoneyrillKit`: sidebar and Home done; next Accounts, Transactions, Investments, Reports, Settings, then a native Connect a bank (the web view sheet), then drop the web view.
 
 ## Transactions
 

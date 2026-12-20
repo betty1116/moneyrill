@@ -4,7 +4,7 @@ name: Moneyrill
 options:
   bundleIdPrefix: app.moneyrill
   deploymentTarget:
-    macOS: '14.0'
+    macOS: '26.0'
 settings:
   base:
     SWIFT_VERSION: '5.0'
@@ -19,6 +19,9 @@ settings:
     SPARKLE_FEED_URL: ''
     SPARKLE_PUBLIC_KEY: ''
 packages:
+  # The iPhone app's API client, models and calculations, shared by both apps.
+  MoneyrillKit:
+    path: ../ios/MoneyrillKit
   # Sparkle: updates for an app distributed outside the App Store (signed appcast, EdDSA-signed archives).
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
@@ -29,8 +32,23 @@ targets:
     platform: macOS
     sources:
       - path: Moneyrill
+      # The iPhone app's state, components, theme and screens, shared (one codebase for both apps).
+      - path: ../ios/App/Model
+        group: Shared
+      - path: ../ios/App/Components
+        group: Shared
+        excludes: [Gallery.swift]
+      - path: ../ios/App/Theme
+        group: Shared
+      - path: ../ios/App/Screens
+        group: Shared
+        excludes: [Shell.swift, PrivacyCover.swift]
+      - path: ../ios/App/Fonts
+        group: Shared
+        buildPhase: resources
     dependencies:
       - package: Sparkle
+      - package: MoneyrillKit
     info:
       path: Moneyrill/Info.plist
       properties:
@@ -38,12 +56,13 @@ targets:
         CFBundleDisplayName: Moneyrill
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        LSMinimumSystemVersion: '14.0'
+        LSMinimumSystemVersion: '26.0'
         LSApplicationCategoryType: public.app-category.finance
         NSHumanReadableCopyright: Moneyrill
         SUFeedURL: $(SPARKLE_FEED_URL)
         SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
         SUEnableAutomaticChecks: true
+        ATSApplicationFontsPath: .
     entitlements:
       path: Moneyrill/Moneyrill.entitlements
       properties:
