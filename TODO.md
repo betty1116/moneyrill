@@ -36,6 +36,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Go image promoted to production (2026-12-19, `c805b4e`).
 - [ ] Retire the Node server (`server/`, `Dockerfile`, `SERVER=node`) once the Go one has run in production for a while.
 - [ ] Mac app: native SwiftUI screens sharing `ios/MoneyrillKit` (plan: `docs/plans/macos-app.md`).
+- [ ] Decide on SQLite instead of PostgreSQL (plan and open decisions: `docs/plans/sqlite-storage.md`); do it after the Node server is retired.
 
 ## Transactions
 
