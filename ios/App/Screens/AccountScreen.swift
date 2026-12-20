@@ -31,7 +31,7 @@ struct AccountScreen: View {
     }
     .background(.page)
     .navigationBarTitleDisplayMode(.inline)
-    .modifier(ConnectInWebApp(isPresented: $reconnecting))
+    .modifier(ConnectInWebApp(isPresented: $reconnecting, connection: model.overview?.accounts.first { $0.id == id }?.connectionID))
   }
 
   private func page(_ account: Account, _ data: Overview, _ derived: Derived) -> some View {

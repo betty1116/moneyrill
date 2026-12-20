@@ -17,6 +17,8 @@ final class WebModel: ObservableObject {
 /// The Moneyrill web UI, served by the local server. Only that address stays in this view: a link to anywhere else
 /// opens in the default browser. Plaid Link's pop-up opens in a sheet, with the configuration WebKit handed over.
 struct AppWebView: NSViewRepresentable {
+    /// A page can call `window.webkit.messageHandlers.link.postMessage(x)`: this receives x (the Plaid link page's result).
+    var onLinkMessage: (([String: Any]) -> Void)?
     /// This Mac's Safari version, for the user agent (a fixed recent one if it cannot be read).
     static let safariVersion: String = {
         let info = NSDictionary(contentsOfFile: "/Applications/Safari.app/Contents/Info.plist")
@@ -27,6 +29,14 @@ struct AppWebView: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(origin: url, model: model) }
 
+    final class LinkHandler: NSObject, WKScriptMessageHandler {
+        let handle: ([String: Any]) -> Void
+        init(_ handle: @escaping ([String: Any]) -> Void) { self.handle = handle }
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            if let body = message.body as? [String: Any] { DispatchQueue.main.async { self.handle(body) } }
+        }
+    }
+
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default() // sign-in cookie and the UI's saved choices survive a restart
@@ -35,6 +45,7 @@ struct AppWebView: NSViewRepresentable {
         // "Version/x Safari/y" and show a "System Requirements" page. Pop-ups inherit this configuration. Checked with a
         // real Chase reconnect (OAuth in the pop-up sheet, back to Plaid, sync).
         config.applicationNameForUserAgent = "Version/\(Self.safariVersion) Safari/605.1.15"
+        if let onLinkMessage { config.userContentController.add(LinkHandler(onLinkMessage), name: "link") }
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator

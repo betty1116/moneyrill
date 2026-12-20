@@ -1,9 +1,7 @@
 import MoneyrillKit
 import SwiftUI
-import WebKit
 
-/// The sections in the sidebar. Native ones use the iPhone app's SwiftUI screens (shared); the others still show the
-/// web app's page in a web view until they are native too.
+/// The sections in the sidebar: each is the iPhone app's SwiftUI screen, shared with the Mac app.
 enum MacSection: String, CaseIterable, Identifiable {
   case home = "Home", accounts = "Accounts", investments = "Investments", transactions = "Transactions"
   case reports = "Reports", settings = "Settings"
@@ -19,9 +17,17 @@ enum MacSection: String, CaseIterable, Identifiable {
     case .settings: "gearshape"
     }
   }
-  var isNative: Bool { self == .home }
-  /// The web app's page for this section.
-  var webPath: String { rawValue.lowercased() }
+  /// The tab the shared model follows (the figures a page shows depend on it).
+  var tab: MoneyrillKit.Tab {
+    switch self {
+    case .home: .home
+    case .accounts: .accounts
+    case .investments: .investments
+    case .transactions: .transactions
+    case .reports: .reports
+    case .settings: .settings
+    }
+  }
 }
 
 /// The Mac window once the server runs: sign in to it with the iPhone app's model and screens, then a sidebar.
@@ -31,9 +37,7 @@ struct NativeRoot: View {
   @State private var model = AppModel()
   @State private var section: MacSection? = .home
   @State private var connectError: String?
-  /// The web view sections are signed in with the native session (one sign-in for both).
-  @State private var webSignedIn = false
-  @StateObject private var web = WebModel()
+  @State private var linking: LinkRequest?
   @AppStorage("firstRunDone") private var firstRunDone = false
   @State private var showFirstRun = false
 
@@ -75,26 +79,33 @@ struct NativeRoot: View {
         Wordmark().fixedSize().padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
       }
     } detail: {
-      let current = section ?? .home
-      if current.isNative {
-        NavigationStack { HomeScreen() }
-          .modifier(NoticeToast())
-      } else if webSignedIn {
-        AppWebView(url: url.appendingPathComponent(current.webPath), model: web)
-          .id(current)
-          .sheet(item: $web.popup) { popup in
-            VStack(spacing: 0) {
-              HStack { Spacer(); Button("Close") { web.popup = nil }.keyboardShortcut(.cancelAction) }.padding(8)
-              PopupView(popup: popup).frame(minWidth: 560, minHeight: 640)
-            }
-          }
-      } else {
-        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+      NavigationStack {
+        switch section ?? .home {
+        case .home: HomeScreen()
+        case .accounts: AccountsScreen()
+        case .investments: InvestmentsScreen()
+        case .transactions: TransactionsScreen()
+        case .reports: ReportsScreen()
+        case .settings: SettingsSheet()
+        }
       }
+      .id(section)
+      .modifier(NoticeToast())
     }
     .tint(.sage)
-    .task { await shareSessionWithWeb() }
-    .onChange(of: section) { _, new in if new == .home { model.tab = .home } }
+    .onChange(of: section) { _, new in model.tab = (new ?? .home).tab }
+    .environment(\.connectBank, ConnectBankAction { linking = LinkRequest(connection: $0) })
+    .sheet(item: $linking) { request in
+      LinkSheet(origin: url, connection: request.connection) { result in
+        linking = nil
+        guard result["ok"] as? Bool == true else {
+          if let error = result["error"] as? String { model.error = error }
+          return
+        }
+        model.notice = request.connection == nil ? "Bank connected" : "Reconnected"
+        Task { await model.load() }
+      }
+    }
   }
 
   private func failure(_ message: String) -> some View {
@@ -120,15 +131,10 @@ struct NativeRoot: View {
       connectError = error.localizedDescription
     }
   }
+}
 
-  /// The web view gets the native session as its cookie, so the sections that are still web pages need no second
-  /// sign-in. The token stays in the Keychain and this app's web view; it never leaves the Mac.
-  private func shareSessionWithWeb() async {
-    if let token = KeychainSessionStore().token(for: origin),
-      let cookie = HTTPCookie(properties: [.name: "sw_session", .value: token, .domain: url.host ?? "localhost", .path: "/"])
-    {
-      await WKWebsiteDataStore.default().httpCookieStore.setCookie(cookie)
-    }
-    webSignedIn = true
-  }
+/// A request to connect (connection nil) or reconnect a bank.
+struct LinkRequest: Identifiable {
+  let id = UUID()
+  let connection: String?
 }

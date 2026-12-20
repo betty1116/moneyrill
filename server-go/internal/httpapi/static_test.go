@@ -103,3 +103,22 @@ func TestGzipOnlyWhenAsked(t *testing.T) {
 		t.Error("the compressed body must decode to the same bytes")
 	}
 }
+
+func TestLinkPageForTheNativeApps(t *testing.T) {
+	h := uiHandler(t)
+	page := get(h, "/plaid/link", nil)
+	if page.Code != 200 || !strings.Contains(page.Header().Get("Content-Type"), "text/html") || !strings.Contains(page.Body.String(), "link-initialize.js") {
+		t.Fatalf("page: %d %s", page.Code, page.Header().Get("Content-Type"))
+	}
+	if strings.Contains(strings.ToLower(page.Body.String()), "<script>") {
+		t.Fatal("the page must use only script files: the CSP allows no inline script")
+	}
+	js := get(h, "/plaid/link.js", nil)
+	if js.Code != 200 || !strings.Contains(js.Header().Get("Content-Type"), "javascript") || !strings.Contains(js.Body.String(), "messageHandlers.link") {
+		t.Fatalf("script: %d", js.Code)
+	}
+	csp := page.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "https://cdn.plaid.com") || !strings.Contains(csp, "frame-src") {
+		t.Fatalf("the CSP must let Link load: %s", csp)
+	}
+}

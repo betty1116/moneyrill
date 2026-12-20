@@ -5,6 +5,8 @@ import SwiftUI
 struct ConnectionsPage: View {
   @Environment(AppModel.self) private var model
   @State private var connecting = false
+  /// The connection the Reconnect that was tapped belongs to; nil when adding an account.
+  @State private var reconnectOf: String?
   @State private var syncing = false
 
   var body: some View {
@@ -25,14 +27,17 @@ struct ConnectionsPage: View {
         }
       }
       Section {
-        Button("Add an account", systemImage: "plus") { connecting = true }.disabled(!keys)
+        Button("Add an account", systemImage: "plus") {
+          reconnectOf = nil
+          connecting = true
+        }.disabled(!keys)
       } footer: {
         if !keys { Text("Plaid credentials are not configured for this environment. Manual accounts remain available.") }
       }
     }
     .settingsStyle(model.isStaging ? "Sandbox connections" : "Connections")
     .onAppear { model.error = nil }
-    .modifier(ConnectInWebApp(isPresented: $connecting))
+    .modifier(ConnectInWebApp(isPresented: $connecting, connection: reconnectOf))
   }
 
   private func top(_ connections: [Connection]) -> some View {
@@ -79,7 +84,10 @@ struct ConnectionsPage: View {
       .accessibilityElement(children: .combine)
       if failing {
         // With its own style it takes its own taps; the rest of the row still opens the connection's page.
-        Button("Reconnect") { connecting = true }
+        Button("Reconnect") {
+          reconnectOf = connection.id
+          connecting = true
+        }
           .buttonStyle(.bordered)
           .buttonBorderShape(.capsule)
           .tint(.warningText)
@@ -122,7 +130,7 @@ private struct ConnectionPage: View {
     }
     .settingsStyle(model.overview?.connections.first { $0.id == id }?.institution ?? "Connection")
     .onAppear { model.error = nil }
-    .modifier(ConnectInWebApp(isPresented: $reconnecting))
+    .modifier(ConnectInWebApp(isPresented: $reconnecting, connection: id))
   }
 
   @ViewBuilder private func sections(_ connection: Connection) -> some View {

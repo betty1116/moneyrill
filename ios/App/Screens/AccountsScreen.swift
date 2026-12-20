@@ -36,7 +36,7 @@ struct AccountsScreen: View {
       ToolbarItem(placement: .principal) { Text("") }
     }
     .navigationDestination(for: String.self) { AccountScreen(id: $0) }
-    .modifier(ConnectInWebApp(isPresented: $adding))
+    .modifier(ConnectInWebApp(isPresented: $adding, connection: nil))
   }
 
   /// The kinds there is an account of.
@@ -205,20 +205,49 @@ struct AccountsScreen: View {
   }
 }
 
-/// Connecting and reconnecting banks happens in the web app.
+/// What starts connecting (`nil`) or reconnecting (a connection id) a bank. The iPhone app leaves it unset and sends you to
+/// the web app; the Mac app sets it and shows Plaid Link in a sheet of its own.
+struct ConnectBankAction: Sendable {
+  var run: @MainActor @Sendable (String?) -> Void
+}
+
+private struct ConnectBankKey: EnvironmentKey {
+  static let defaultValue: ConnectBankAction? = nil
+}
+
+extension EnvironmentValues {
+  var connectBank: ConnectBankAction? {
+    get { self[ConnectBankKey.self] }
+    set { self[ConnectBankKey.self] = newValue }
+  }
+}
+
+/// Connecting and reconnecting banks: in the web app on the iPhone, in the app's own Link sheet where one is provided.
+/// `connection` is the connection to reconnect, `nil` to add a new one.
 struct ConnectInWebApp: ViewModifier {
   @Environment(AppModel.self) private var model
   @Environment(\.openURL) private var openURL
+  @Environment(\.connectBank) private var connectBank
   @Binding var isPresented: Bool
+  var connection: String?
 
   func body(content: Content) -> some View {
-    content.alert("Use the web app", isPresented: $isPresented) {
-      Button("Open web app") {
-        if let url = model.serverOrigin.flatMap(URL.init) { openURL(url) }
+    if let connectBank {
+      content.onChange(of: isPresented) { _, now in
+        if now {
+          isPresented = false
+          connectBank.run(connection)
+        }
       }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("Connecting and reconnecting banks is done in the web app.")
+    } else {
+      content.alert("Use the web app", isPresented: $isPresented) {
+        Button("Open web app") {
+          if let url = model.serverOrigin.flatMap(URL.init) { openURL(url) }
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text("Connecting and reconnecting banks is done in the web app.")
+      }
     }
   }
 }

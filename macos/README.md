@@ -41,13 +41,18 @@ Moneyrill.app
 - **Schedule:** the server runs the sync schedule itself (`RUN_WORKER=true`) while the app is open.
 - **Quitting** stops the server, then Postgres (`pg_ctl -m fast stop`).
 
-## Native screens (in progress)
+## Native screens
 
-The window is a SwiftUI sidebar (Home, Accounts, Investments, Transactions, Reports, Settings). **Home is native**: the
+The window is a SwiftUI sidebar (Home, Accounts, Investments, Transactions, Reports, Settings), and every section is the
 iPhone app's screen, compiled into the Mac app with `ios/MoneyrillKit` (API client, models, calculations) and the shared
-model, components and theme from `ios/App`. The other sections still show the web app's page in a web view, signed in
-with the native session (one sign-in). `Moneyrill/SharedOnMac.swift` stands in for the few iPhone-only modifiers the
-shared screens use, so they compile unchanged; the shared theme picks AppKit or UIKit colours. Needs macOS 26.
+model, components, theme and screens from `ios/App`. The Mac app signs in to its own server through `MoneyrillKit`.
+`Moneyrill/SharedOnMac.swift` stands in for the few iPhone-only modifiers the shared screens use, so they compile
+unchanged; the shared theme picks AppKit or UIKit colours. Needs macOS 26.
+
+**Connecting a bank is native too.** The shared screens' Add an account and Reconnect call `connectBank` from the
+environment: on the iPhone it is unset (they send you to the web app), the Mac app sets it and shows `LinkSheet`: a web
+view on the server's `/plaid/link` page, which runs Plaid Link and reports the result to the app (a bank's own sign-in
+opens in a second sheet, and the web view identifies as Safari). The browser UI is no longer needed by the Mac app.
 
 ## Build and run (development)
 

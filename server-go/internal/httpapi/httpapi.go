@@ -138,6 +138,7 @@ func New(cfg *config.Config, d Deps) http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "Unknown endpoint"})
 	})
+	registerLinkPage(mux)
 	mux.Handle("/", staticHandler(d.UI))
 	csp := ""
 	if d.UI != nil {

@@ -30,6 +30,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - **The Go server is the backend**: `deploy.sh staging` and `ship.sh` build and test the Go image (`Dockerfile.goserver`) by default (`SERVER=node` for the Node image); the image's `org.moneyrill.server=go` label makes production, rollback and the migrations rehearsal run it the Go way (`compose.production.go.yaml`, `moneyrill-server rehearsal-check`).
 
+- **A native Mac window**: a SwiftUI sidebar whose sections are the iPhone app's screens (shared code, `MoneyrillKit`), with Connect/Reconnect a bank in an in-app Plaid Link sheet served by a new `/plaid/link` page of the Go server.
+
 ### Fixed
 
 - **Investments showed a stale price for today after the US market closed**: Yahoo's daily bars lag the closing price, for hours some tickers had no bar for the day at all, so evening syncs kept the previous close, and the day's balance kept the prices of the last sync before the close. Prices and benchmarks now take the latest day from Yahoo's regular-market price (the official close once the market has closed), and each sync re-prices the balances of the last 3 days at their own day's close.
