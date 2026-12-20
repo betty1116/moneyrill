@@ -180,7 +180,7 @@ func main() {
 		}
 		mux.Handle("/", app)
 		handler = mux
-		go func() { <-ctx.Done(); tn.Disconnect() }()
+		go func() { <-ctx.Done(); tn.Close() }() // a shutdown keeps the marker: the next start reconnects
 		tn.Resume()
 	}
 	srv := &http.Server{Addr: cfg.ListenAddr(), Handler: handler, ReadHeaderTimeout: 10 * time.Second}

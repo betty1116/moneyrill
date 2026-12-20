@@ -185,6 +185,10 @@ func scrub(s string) string {
 	return s
 }
 
+// Close stops serving because the server is shutting down and keeps the "connect at start" marker, so the next start reconnects.
+// (Disconnect, the owner's button, removes it: that one means "stay off".)
+func (m *Manager) Close() { m.stop() }
+
 // Disconnect stops serving and leaves the device signed in (Connect again needs no new sign-in).
 func (m *Manager) Disconnect() Status {
 	m.stop()

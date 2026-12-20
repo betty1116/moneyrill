@@ -3,6 +3,7 @@ package tailnet
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -37,5 +38,21 @@ func TestScrubHidesLoginLinks(t *testing.T) {
 	got := scrub("go to https://login.tailscale.com/a/abc123 now")
 	if strings.Contains(got, "abc123") {
 		t.Fatalf("link leaked: %s", got)
+	}
+}
+
+func TestShutdownKeepsTheMarkerButDisconnectRemovesIt(t *testing.T) {
+	dir := t.TempDir()
+	m := New(dir, http.NotFoundHandler(), nil)
+	if err := os.WriteFile(m.marker(), []byte("on"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.Close() // the server is shutting down
+	if _, err := os.Stat(m.marker()); err != nil {
+		t.Fatal("a shutdown must keep the marker, or the next start does not reconnect")
+	}
+	m.Disconnect() // the owner pressed Disconnect
+	if _, err := os.Stat(m.marker()); err == nil {
+		t.Fatal("Disconnect must remove the marker: the owner wants it off")
 	}
 }
