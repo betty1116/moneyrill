@@ -4,3 +4,8 @@ backups
 secrets
 fixtures
 package-lock.json
+
+# Assistant worktrees live inside the checkout; the Mac app build output and generated project
+.claude
+macos/build
+macos/Moneyrill.xcodeproj
