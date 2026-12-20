@@ -16,11 +16,14 @@ struct AccountsScreen: View {
   @State private var byName = false
   @State private var only: AccountKind?
   @State private var adding = false
+  /// The window's width: a wide page is laid out like the web's (header card, groups in two columns).
+  @State private var windowWidth: CGFloat = 0
+  private var size: PageSize { PageSize(width: windowWidth) }
 
   var body: some View {
     Group {
       if let derived = model.derived {
-        list(derived)
+        if size == .compact { list(derived) } else { wide(derived) }
       } else if model.loading {
         LoadingView()
       } else {
@@ -30,6 +33,7 @@ struct AccountsScreen: View {
       }
     }
     .background(.page)
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
     // The serif heading is the title; this names the back button.
     .navigationTitle("Accounts")
     .toolbar {
@@ -92,6 +96,106 @@ struct AccountsScreen: View {
     .pageList()
     .scrollDismissesKeyboard(.immediately)
     .refreshable { await model.load() }
+  }
+
+  // MARK: The wide page (the web's layout), from the same pieces as the phone's list
+
+  private func wide(_ derived: Derived) -> some View {
+    @Bindable var model = model
+    return ScrollView {
+      VStack(alignment: .leading, spacing: 24) {
+        PageHeading(title: "Accounts", sentence: sentence(derived)) {
+          Button { adding = true } label: { Label("Add an account", systemImage: "plus").fontWeight(.medium) }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+        }
+        headerCard(derived)
+        if let error = model.error { ErrorBanner(message: error) { Task { await model.load() } } }
+        HStack(alignment: .center, spacing: 10) {
+          Text("Your accounts").font(.serif(34))
+          Text("\(derived.base.count)").font(.caption).foregroundStyle(.mutedText)
+            .padding(.horizontal, 9).padding(.vertical, 3).background(.mutedSurface, in: Capsule())
+          Spacer()
+          SearchField(prompt: "Find an account", text: $model.input.search).frame(maxWidth: 240)
+          Menu {
+            Picker("Show", selection: $only) {
+              Text("All accounts").tag(AccountKind?.none)
+              ForEach(kinds, id: \.self) { Text(AccountText.groupLabel($0)).tag(AccountKind?.some($0)) }
+            }
+            Picker("Sort by", selection: $byName) {
+              Text("Balance ↓").tag(false)
+              Text("Name A–Z").tag(true)
+            }
+          } label: {
+            FilterIcon(on: shown != nil, label: "Filter and sort")
+          }
+          .menuStyle(.button).fixedSize()
+        }
+        DenseGrid(size: size, spacing: 20) {
+          ForEach(shown.map { [$0] } ?? AccountText.groupOrder, id: \.self) { kind in
+            groupCard(kind, derived).gridSpan(medium: 1, wide: 6)
+          }
+        }
+        PageFooter()
+      }
+      .pagePadding(windowWidth)
+      .padding(.top, 8).padding(.bottom, 16)
+      .pageWidth()
+    }
+    .refreshable { await model.load() }
+  }
+
+  /// Net worth, assets and debt on the left, the chart with its range on the right (the web's header card).
+  private func headerCard(_ derived: Derived) -> some View {
+    @Bindable var model = model
+    let total = derived.assets + derived.liabilities
+    return ZenCard(spacing: 18) {
+      HStack(alignment: .top, spacing: 36) {
+        VStack(alignment: .leading, spacing: 14) {
+          CardTitle("Total net worth")
+          AmountText(value: derived.net, size: 56).accessibilityIdentifier("accountsNet")
+          HStack(spacing: 10) {
+            TrendLabel(value: derived.netPercent, amount: derived.netChange)
+              .padding(.horizontal, 12).padding(.vertical, 6).background(.mutedSurface, in: Capsule())
+            Text("change in tracked net worth").font(.caption).foregroundStyle(.mutedText)
+          }
+          Meter(fraction: total > 0 ? derived.assets / total : 0)
+          Figures(items: [("Assets", money.cash(derived.assets)), ("Liabilities", money.cash(derived.liabilities))])
+          Text("Assets minus debts. Investment balances already include holdings and brokerage cash.")
+            .font(.footnote).foregroundStyle(.mutedText).fixedSize(horizontal: false, vertical: true)
+          if let excluded = excluded(derived) { Text(excluded).font(.caption).foregroundStyle(.mutedText) }
+        }
+        .frame(width: 340, alignment: .leading)
+        VStack(alignment: .trailing, spacing: 12) {
+          RangePicker(selection: $model.input.period, compact: true)
+          if derived.chart.count > 1 {
+            LineAreaChart(points: derived.chart, bare: true, height: 250)
+          } else {
+            EmptyNote(text: "Your chart will grow as balance snapshots accumulate.", title: "Waiting for history")
+          }
+        }
+        .frame(maxWidth: .infinity)
+      }
+    }
+  }
+
+  /// One group of accounts as a card: its header, then its rows.
+  @ViewBuilder private func groupCard(_ kind: AccountKind, _ derived: Derived) -> some View {
+    let list = AccountText.sorted(derived.accounts.filter { $0.kind == kind }, byName: byName)
+    if !list.isEmpty || kind != .loan {
+      ZenCard(spacing: 6) {
+        header(kind, list, derived)
+        if !collapsed.contains(kind) {
+          if list.isEmpty { Text(AccountText.emptyGroup(kind)).font(.caption).foregroundStyle(.mutedText) }
+          ForEach(Array(list.enumerated()), id: \.element.id) { index, account in
+            if index > 0 { Divider().overlay(Color.hairline) }
+            NavigationLink(value: account.id) { row(account, among: derived.base).padding(.vertical, 10).contentShape(Rectangle()) }
+              .buttonStyle(.plain)
+          }
+        }
+      }
+    }
   }
 
   private func sentence(_ derived: Derived) -> Sentence {

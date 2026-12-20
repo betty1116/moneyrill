@@ -100,7 +100,7 @@ struct NativeRoot: View {
         case .home:
           NavigationStack { HomeScreen() }
         case .accounts:
-          NavigationStack { AccountsScreen() }.frame(maxWidth: Self.listWidth)
+          NavigationStack { AccountsScreen() }
         case .investments:
           NavigationStack { InvestmentsScreen() }.frame(maxWidth: Self.listWidth)
         case .transactions:
