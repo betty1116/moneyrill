@@ -73,8 +73,12 @@ serving the built UI. Port route by route and keep each one checked against the 
   groups pass). The demo seed (`internal/seed`, a port of `server/db/seed.ts`; `SEED_DEMO=false` turns it off) was
   checked against Node's: six tables, 5,510 holdings and the net-worth series are identical row for row. A fused
   multiply-add in Go changed the generator's numbers on arm64 until it was written so it rounds twice, as JavaScript does.
-- `scripts/api-snapshot.py` sends no sign-in, so it only hashes 401 answers: it cannot tell the two servers apart (it
-  needs to sign in first before it can be used for Node against Go).
+- `scripts/api-snapshot.py --passphrase-stdin` signs in (the passphrase on stdin, never an argument) and compares 33
+  signed-in and refused calls by hash; a comparison prints only hashes.
+- **Docker:** `Dockerfile.goserver` builds the Go image (44.6 MB, the Node image is 540 MB; the server's tests run in its
+  build stage) and `compose.go.yaml` runs it with `compose.yaml` (healthcheck and worker command). Checked on a throwaway
+  copy of the staging stack: healthy app and worker, the demo seed, all 15 smoke checks, the port on 127.0.0.1 only, and
+  live Yahoo downloads (benchmarks and a typed-in ticker's prices).
 
 ## Commands
 

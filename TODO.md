@@ -25,7 +25,8 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [ ] Mac app: check the iOS app's screens against the Go server, reconnecting after sleep, and that the first connection after a fresh Tailscale sign-in is fast now that the server fetches the certificate first (the iOS API client already passes against Go); try keep-awake and open-at-login; `tailscale serve` as a fallback; daily encrypted backups.
 - [x] Mac app: PostgreSQL 17.12 built from source for the app (`macos/scripts/build-postgres.sh`), no Homebrew.
 - [x] Go server: `tests/integration.ts` passes against it (`./scripts/integration-go.sh`), with the demo seed ported.
-- [ ] Go server: make `scripts/api-snapshot.py` sign in so it can compare Node and Go; check Yahoo downloads live; run the staging deploy on the Go build.
+- [x] Go server: a Docker image (`Dockerfile.goserver`, `compose.go.yaml`) passing the smoke test; `api-snapshot.py` signs in; Yahoo checked live.
+- [ ] Go server: switch the real staging to the Go image (after the current staging build is reviewed); a production rehearsal on a restored copy.
 - [ ] The macOS app (SwiftUI shell, bundled PostgreSQL, Keychain, Tailscale sign-in with `tsnet`): see `docs/plans/macos-app.md` on `feature/macos-app-plan`.
 
 ## Transactions

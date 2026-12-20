@@ -22,6 +22,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - **Move another installation into the Mac app** (Settings → Move in, `moneyrill-server import-backup`): from an encrypted backup of the Docker version, into an empty installation only, after checking the environment and that the token key opens every bank connection. Settings is now in tabs.
 
+- **A Docker image of the Go server** (`Dockerfile.goserver`, 44.6 MB, run with `compose.yaml` + `compose.go.yaml`): passes the smoke test with the demo seed and live Yahoo downloads. `scripts/api-snapshot.py --passphrase-stdin` now signs in and prints only hashes.
+
 ### Fixed
 
 - **Investments showed a stale price for today after the US market closed**: Yahoo's daily bars lag the closing price, for hours some tickers had no bar for the day at all, so evening syncs kept the previous close, and the day's balance kept the prices of the last sync before the close. Prices and benchmarks now take the latest day from Yahoo's regular-market price (the official close once the market has closed), and each sync re-prices the balances of the last 3 days at their own day's close.

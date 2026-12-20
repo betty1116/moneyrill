@@ -1,13 +1,18 @@
 # Regression snapshot of the HTTP API (read-only calls plus rejected requests; never creates data).
 # Before a refactor:  python3 scripts/api-snapshot.py 3002 baseline
 # After deploying:    python3 scripts/api-snapshot.py 3002 compare   (3003 = production)
-# Hashes stand in for financial data, so the saved file holds no balances.
+# Hashes stand in for financial data, so the saved file holds no balances, and a comparison prints only hashes.
+# Signed in (sign-in is always required, so without it every data call is a 401): add --passphrase-stdin and give the
+# passphrase on stdin, e.g. from a password manager; it is never an argument or in the environment.
+#   python3 scripts/api-snapshot.py 3002 baseline --passphrase-stdin
 import json,sys,hashlib,urllib.request,urllib.error,os
 port=sys.argv[1];mode=sys.argv[2]
 base=f'http://localhost:{port}'
+cookie=None
 VOLATILE={'last_synced','provider_as_of','observed_at','started_at','finished_at','computed_at','exportedAt','id'}
 def call(path,method='GET',body=None,headers=None):
-    req=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),method=method,headers={'Content-Type':'application/json',**(headers or {})})
+    hs={'Content-Type':'application/json',**({'Cookie':cookie} if cookie else {}),**(headers or {})}
+    req=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),method=method,headers=hs)
     try:
         r=urllib.request.urlopen(req,timeout=40);return r.status,dict(r.headers),r.read()
     except urllib.error.HTTPError as e:
@@ -17,9 +22,15 @@ def strip(o,top=True):
     if isinstance(o,list): return [strip(x,False) for x in o]
     return o
 snap={}
+if '--passphrase-stdin' in sys.argv[3:]:
+    s,hd,b=call('/api/auth/login','POST',{'passphrase':sys.stdin.readline().rstrip('\n')})
+    if s!=200: sys.exit(f'sign-in failed ({s})')
+    cookie=hd.get('Set-Cookie','').split(';')[0]
+    snap['signed-in']=True
 def h(x): return hashlib.sha256(json.dumps(x,sort_keys=True).encode()).hexdigest()[:12]
 s,hd,b=call('/api/health');snap['health']=[s,json.loads(b)]
 s,hd,b=call('/api/overview');d=json.loads(b)
+if s==401: sys.exit('Signed out: every data call answers 401. Add --passphrase-stdin and give the passphrase on stdin.')
 snap['overview.status']=s
 for k,v in d.items():
     if k=='runs': snap['overview.runs.len']=min(len(v),8);continue
@@ -43,4 +54,4 @@ if mode=='baseline':
     json.dump(snap,open(f,'w'),indent=1,sort_keys=True);print('saved',len(snap),'checks')
 else:
     base_=json.load(open(f));diffs=[k for k in set(base_)|set(snap) if base_.get(k)!=snap.get(k)]
-    print(json.dumps({'checks':len(snap),'differences':len(diffs),'diff':{k:{'before':base_.get(k),'after':snap.get(k)} for k in diffs[:5]}},indent=1)[:1500])
+    print(json.dumps({'checks':len(snap),'differences':len(diffs),'diff':{k:{'before':h(base_.get(k)),'after':h(snap.get(k))} for k in sorted(diffs)[:20]}},indent=1))
