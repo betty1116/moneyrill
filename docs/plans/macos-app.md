@@ -356,7 +356,7 @@ A sleeping Mac answers nothing; the phone shows its existing "can't reach the se
 
 ## 8. Moving the current installation
 
-The current installation is Docker, named `stillwater-*`, production on 3003 and staging on 3002. Staging stays Docker
+The current installation is Docker (Compose projects named after `INSTANCE_NAME`), production on 3003 and staging on 3002. Staging stays Docker
 (it is the dev gate, Sandbox only). Production moves in two separate decisions, each the owner's: first to the Go
 server (still in Docker), then, optionally, from Docker to the Mac app. Nothing in this exploration touched it.
 
@@ -365,9 +365,9 @@ compare` against the Node server on the same copy), then promote as any release.
    same passphrase; sessions keep working if the cookie is unchanged.
 2. **Docker to the Mac app.** `./scripts/backup.sh production` makes the encrypted dump. The Mac app's **Import a
    Moneyrill backup** takes the `.dump.enc`, `backup.key`, the production token key and the Plaid keys, restores with
-   `pg_restore --no-owner` (the `stillwater` database user does not matter), runs migrations and shows counts per table
+   `pg_restore --no-owner` (the Docker database user does not matter), runs migrations and shows counts per table
    next to those `restore-check.sh` prints. Rehearse into a separate data folder first and delete it.
-3. **Cut over.** Stop the Docker app and worker (`docker compose -p stillwater-production stop`, never `down -v`),
+3. **Cut over.** Stop the Docker app and worker (`docker compose -p <instance>-production stop`, never `down -v`),
    take a fresh backup, import, sign in with the same passphrase, check accounts and balances.
 4. **Never let both sync.** Plaid's `transactions/sync` keeps one cursor per Item; if the Docker worker and the Mac app
    both sync, each misses what the other fetched. After the cut-over Docker stays stopped (keep its volume and the
