@@ -73,6 +73,10 @@ struct NativeRoot: View {
       // open MONEYRILL_SECTION, skip the welcome sheet. Lets screens be looked at without clicking through.
       .task(id: model.phase) {
         let env = ProcessInfo.processInfo.environment
+        if case .signedIn = model.phase, let name = env["MONEYRILL_SECTION"], let s = MacSection(rawValue: name) {
+          section = s
+          model.tab = s.tab
+        }
         if case .signIn(let configured) = model.phase, let pass = env["MONEYRILL_DEBUG_PASSPHRASE"] {
           // Unstructured: the sign-in must not be cancelled when the screen it started on goes away.
           Task { try? await model.signIn(passphrase: pass, creating: !configured) }
@@ -80,7 +84,6 @@ struct NativeRoot: View {
       }
       .onAppear {
         let env = ProcessInfo.processInfo.environment
-        if let name = env["MONEYRILL_SECTION"], let s = MacSection(rawValue: name) { section = s; model.tab = s.tab }
         if env["MONEYRILL_SKIP_FIRSTRUN"] == "true" { firstRunDone = true; showFirstRun = false }
       }
     #endif
@@ -88,16 +91,10 @@ struct NativeRoot: View {
     .sheet(isPresented: $showFirstRun) { FirstRunView(backups: backups) { firstRunDone = true; showFirstRun = false } }
   }
 
+  /// The web app's layout: a top bar with the pages, then the page.
   private var split: some View {
-    NavigationSplitView {
-      List(MacSection.allCases, selection: $section) { item in
-        Label(item.rawValue, systemImage: item.icon).tag(item)
-      }
-      .navigationSplitViewColumnWidth(min: 170, ideal: 200)
-      .safeAreaInset(edge: .top) {
-        Wordmark().fixedSize().padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
-      }
-    } detail: {
+    VStack(spacing: 0) {
+      MacTopBar(section: $section)
       Group {
         switch section ?? .home {
         case .home:
@@ -114,11 +111,14 @@ struct NativeRoot: View {
           MacSettings()
         }
       }
-      .frame(maxWidth: .infinity)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
       .id(section)
       .modifier(NoticeToast())
     }
     .tint(.sage)
+    // The bar is the window's top: no title text, and the title bar takes the page's colour.
+    .toolbar(removing: .title)
+    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     .onChange(of: section) { _, new in model.tab = (new ?? .home).tab }
     .environment(\.connectBank, ConnectBankAction { linking = LinkRequest(connection: $0) })
     .sheet(item: $linking) { request in

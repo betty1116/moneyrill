@@ -43,7 +43,9 @@ Moneyrill.app
 
 ## Native screens
 
-The window is a SwiftUI sidebar (Home, Accounts, Investments, Transactions, Reports, Settings), and every section is the
+The window follows the web app's layout: a top bar (`MacTopBar`: the wordmark, the pages in a capsule with the current one in a
+dark pill, and round buttons for sign out, environment or sync, search, private mode and settings; icons only under 1000
+wide) and the page below it. Every section is the
 iPhone app's screen, compiled into the Mac app with `ios/MoneyrillKit` (API client, models, calculations) and the shared
 model, components, theme and screens from `ios/App`. The Mac app signs in to its own server through `MoneyrillKit`.
 `Moneyrill/SharedOnMac.swift` stands in for the few iPhone-only modifiers the shared screens use, so they compile
