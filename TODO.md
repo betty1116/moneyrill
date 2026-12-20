@@ -26,7 +26,8 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Mac app: PostgreSQL 17.12 built from source for the app (`macos/scripts/build-postgres.sh`), no Homebrew.
 - [x] Go server: `tests/integration.ts` passes against it (`./scripts/integration-go.sh`), with the demo seed ported.
 - [x] Go server: a Docker image (`Dockerfile.goserver`, `compose.go.yaml`) passing the smoke test; `api-snapshot.py` signs in; Yahoo checked live.
-- [ ] Go server: switch the real staging to the Go image (after the current staging build is reviewed); a production rehearsal on a restored copy.
+- [x] Go server: production rehearsal on a restored copy (`scripts/rehearse-go.sh`): 0 differences in 43 checks.
+- [ ] Go server: switch the real staging to the Go image (after the current staging build is reviewed), then promote on the owner's request.
 - [ ] The macOS app (SwiftUI shell, bundled PostgreSQL, Keychain, Tailscale sign-in with `tsnet`): see `docs/plans/macos-app.md` on `feature/macos-app-plan`.
 
 ## Transactions
