@@ -17,6 +17,11 @@ final class WebModel: ObservableObject {
 /// The Moneyrill web UI, served by the local server. Only that address stays in this view: a link to anywhere else
 /// opens in the default browser. Plaid Link's pop-up opens in a sheet, with the configuration WebKit handed over.
 struct AppWebView: NSViewRepresentable {
+    /// This Mac's Safari version, for the user agent (a fixed recent one if it cannot be read).
+    static let safariVersion: String = {
+        let info = NSDictionary(contentsOfFile: "/Applications/Safari.app/Contents/Info.plist")
+        return info?["CFBundleShortVersionString"] as? String ?? "26.0"
+    }()
     let url: URL
     @ObservedObject var model: WebModel
 
@@ -26,6 +31,10 @@ struct AppWebView: NSViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default() // sign-in cookie and the UI's saved choices survive a restart
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        // Identify as Safari (it is Safari's engine): banks such as Chase refuse a web view whose user agent lacks
+        // "Version/x Safari/y" and show a "System Requirements" page. Pop-ups inherit this configuration. Checked with a
+        // real Chase reconnect (OAuth in the pop-up sheet, back to Plaid, sync).
+        config.applicationNameForUserAgent = "Version/\(Self.safariVersion) Safari/605.1.15"
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator

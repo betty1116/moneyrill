@@ -14,7 +14,9 @@ Moneyrill.app
   (`app.moneyrill.mac`), handed to the server as `TOKEN_KEY`; the Plaid client id and secret are saved there from
   Settings (⌘,). Nothing secret is written to a file.
 - **Two modes, two databases:** sandbox (fake data) and production never share a database or a key.
-- **Plaid Link** opens in a sheet (`createWebViewWith`), as checked in the Option A spike; bank links open in the browser.
+- **Plaid Link** opens in a sheet (`createWebViewWith`); bank links open in the browser. The web view identifies as Safari
+  (its engine), because Chase refuses an unknown browser. Checked with a real Chase reconnect on production: OAuth in the
+  sheet, back to Plaid, sync.
 - **iPhone access:** Settings → iPhone signs this Mac in to Tailscale from the app (the server runs `tsnet`; no Tailscale app
   is needed on the Mac), then shows the address as a QR code. Its control routes need a token made for each launch and
   exist only on the loopback listener, never on the tailnet.
