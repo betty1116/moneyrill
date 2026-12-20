@@ -206,7 +206,9 @@ final class Backend: ObservableObject {
             "INSTANCE_NAME": "",
             // The Mac app starts empty: its sandbox shows only what Plaid Sandbox returns. MONEYRILL_SEED_DEMO=true (a
             // development run) adds the demo data, to look at every screen with something in it.
-            "SEED_DEMO": ProcessInfo.processInfo.environment["MONEYRILL_SEED_DEMO"] == "true" ? "true" : "false",
+            // Settings → General → Load demo data turns it on (sandbox only; production never seeds).
+            "SEED_DEMO": (ProcessInfo.processInfo.environment["MONEYRILL_SEED_DEMO"] == "true"
+                || (mode == .sandbox && UserDefaults.standard.bool(forKey: "seedDemo"))) ? "true" : "false",
             "CONTROL_TOKEN": controlToken,
             "PG_BIN": pgBin?.path ?? "",
             "BACKUP_DIR": Self.backupsDir(mode).path,

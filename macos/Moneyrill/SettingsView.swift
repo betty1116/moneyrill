@@ -36,6 +36,7 @@ struct GeneralSettings: View {
     @State private var clientID = ""
     @State private var secret = ""
     @State private var saved = false
+    @State private var demoLoaded = UserDefaults.standard.bool(forKey: "seedDemo")
 
     var body: some View {
         Form {
@@ -56,6 +57,19 @@ struct GeneralSettings: View {
                     backend.restart()
                 }
                 if saved { Text("Saved").foregroundStyle(.secondary) }
+            }
+            if mode == .sandbox && Backend.mode == .sandbox {
+                Divider()
+                Text("Fake accounts, 550 days of history, transactions and brokerage activity, the same demo data the staging web app has. Added next to whatever is already here; sandbox only.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button(demoLoaded ? "Demo data loaded" : "Load demo data") {
+                        UserDefaults.standard.set(true, forKey: "seedDemo")
+                        demoLoaded = true
+                        backend.restart()
+                    }
+                    .disabled(demoLoaded)
+                }
             }
             Divider()
             Toggle("Keep this Mac awake so the iPhone can reach it", isOn: $keepAwake)

@@ -13,6 +13,8 @@ Moneyrill.app
 - **Secrets:** the key that encrypts Plaid tokens is made on first start and kept in the login Keychain
   (`app.moneyrill.mac`), handed to the server as `TOKEN_KEY`; the Plaid client id and secret are saved there from
   Settings (⌘,). Nothing secret is written to a file.
+- **Demo data:** Settings → General → Load demo data (sandbox only) adds the staging web app's fake accounts, history, transactions
+  and brokerage activity next to what is there. Production never seeds.
 - **Two modes, two databases:** sandbox (fake data) and production never share a database or a key.
 - **Plaid Link** opens in a sheet (`createWebViewWith`); bank links open in the browser. The web view identifies as Safari
   (its engine), because Chase refuses an unknown browser. Checked with a real Chase reconnect on production: OAuth in the
