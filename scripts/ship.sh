@@ -55,7 +55,12 @@ if [ "$promote_only" = 0 ]; then
 
   # What CI's migration and integration steps do, on a disposable database (see scripts/integration.sh).
   step "2b. Migrations on an empty database and API integration test"
-  ./scripts/integration.sh || fail "the integration test failed."
+  # The Go server is the backend; SERVER=node tests (and deploys) the Node image instead.
+  if [ "${SERVER:-go}" = node ]; then
+    ./scripts/integration.sh || fail "the integration test failed."
+  else
+    ./scripts/integration-go.sh || fail "the integration test failed (Go server)."
+  fi
 
   step "3. Deploy to staging"
   out="$(./scripts/deploy.sh staging 2>&1)" || { printf '%s\n' "$out" | tail -25; fail "staging deploy failed (see above). Production was not touched."; }

@@ -9,6 +9,17 @@ lan_files() {
     if [ "${3:-}" = "-f" ]; then printf -- '-f %s' "$2"; else printf -- '-f compose.yaml -f %s' "$2"; fi
   fi
 }
+# Which server an image is: the Go image says so in a label (Dockerfile.goserver); an image without it is the Node one.
+server_of() { [ "$(docker image inspect --format '{{index .Config.Labels "org.moneyrill.server"}}' "$1" 2>/dev/null)" = go ] && echo go || echo node; }
+# The compose files for an environment and an image: the base file, the Go override for a Go image, the LAN file.
+compose_files() { # environment image
+  case "$1" in
+    staging) printf -- '-f compose.yaml'; [ "$(server_of "$2")" = go ] && printf -- ' -f compose.go.yaml'; lan="$(lan_files .env compose.lan.yaml -f)" ;;
+    production) printf -- '-f compose.production.yaml'; [ "$(server_of "$2")" = go ] && printf -- ' -f compose.production.go.yaml'; lan="$(lan_files .env.production compose.production.lan.yaml -f)" ;;
+  esac
+  [ -n "$lan" ] && printf ' %s' "$lan"
+  return 0
+}
 # Never publish the app beyond this computer or the private Wi-Fi/LAN.
 check_bind() {
   bind="$(grep -E '^BIND_ADDRESS=' "$1" 2>/dev/null | tail -1 | cut -d= -f2 | tr -d ' "')"
@@ -44,15 +55,25 @@ case "$environment" in
   revision="$(git rev-parse --short HEAD 2>/dev/null || printf development)"
   image="moneyrill-release:$revision-$(date +%Y%m%d%H%M%S)"
   commit="$revision$(git diff --quiet HEAD -- 2>/dev/null || printf -- -dirty)"
-  docker build --build-arg COMMIT_SHA="$commit" --build-arg BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" -t "$image" .
-  # The tests need the full dependencies and the tests/ folder, which the slim runtime image leaves out: run them in the
-  # build stage (cached from the build above). A run that finds no tests must not pass.
-  test_image="$image-tests"
-  docker build --target build -t "$test_image" . >/dev/null
-  tests_out="$(docker run --rm "$test_image" npm test 2>&1)" || { printf '%s\n' "$tests_out" | tail -25; docker image rm "$test_image" >/dev/null 2>&1; printf '%s\n' 'Unit tests failed in the image.' >&2; exit 1; }
-  docker image rm "$test_image" >/dev/null 2>&1 || true
-  case "$tests_out" in *'# tests 0'*|'') printf '%s\n' 'The image ran no unit tests.' >&2; exit 1;; esac
-  APP_IMAGE="$image" docker compose $(lan_files .env compose.lan.yaml) up -d --wait
+  # The Go server is the backend (SERVER=node builds the Node image instead, while it is still kept).
+  case "${SERVER:-go}" in
+   go)
+    # Dockerfile.goserver runs the Go tests in its build stage: the build fails if they do.
+    docker build -f Dockerfile.goserver --build-arg COMMIT_SHA="$commit" --build-arg BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" -t "$image" .
+    ;;
+   node)
+    docker build --build-arg COMMIT_SHA="$commit" --build-arg BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" -t "$image" .
+    # The tests need the full dependencies and the tests/ folder, which the slim runtime image leaves out: run them in the
+    # build stage (cached from the build above). A run that finds no tests must not pass.
+    test_image="$image-tests"
+    docker build --target build -t "$test_image" . >/dev/null
+    tests_out="$(docker run --rm "$test_image" npm test 2>&1)" || { printf '%s\n' "$tests_out" | tail -25; docker image rm "$test_image" >/dev/null 2>&1; printf '%s\n' 'Unit tests failed in the image.' >&2; exit 1; }
+    docker image rm "$test_image" >/dev/null 2>&1 || true
+    case "$tests_out" in *'# tests 0'*|'') printf '%s\n' 'The image ran no unit tests.' >&2; exit 1;; esac
+    ;;
+   *) printf 'SERVER must be go or node (got %s)\n' "$SERVER" >&2; exit 1 ;;
+  esac
+  APP_IMAGE="$image" docker compose $(compose_files staging "$image") up -d --wait
   printf '%s\n' "$image" > .releases/staging-image
   docker image inspect --format '{{.Id}}' "$image" > .releases/staging-image-id
   printf 'Staging ready at http://localhost:%s\nAfter validation, promote this exact image:\n./scripts/deploy.sh production %s\n' "$staging_port" "$image"
@@ -77,7 +98,7 @@ case "$environment" in
    fi
    cp .releases/production-image .releases/previous-production-image
   fi
-  APP_IMAGE="$image" docker compose --env-file .env.production -f compose.production.yaml $(lan_files .env.production compose.production.lan.yaml -f) up -d --wait
+  APP_IMAGE="$image" docker compose --env-file .env.production $(compose_files production "$image") up -d --wait
   printf '%s\n' "$image" > .releases/production-image
   printf 'Production ready at http://localhost:%s. Staging data was not copied.\n' "$production_port"
   ;;

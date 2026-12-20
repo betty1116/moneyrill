@@ -27,7 +27,8 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Go server: `tests/integration.ts` passes against it (`./scripts/integration-go.sh`), with the demo seed ported.
 - [x] Go server: a Docker image (`Dockerfile.goserver`, `compose.go.yaml`) passing the smoke test; `api-snapshot.py` signs in; Yahoo checked live.
 - [x] Go server: production rehearsal on a restored copy (`scripts/rehearse-go.sh`): 0 differences in 43 checks.
-- [ ] Go server: switch the real staging to the Go image (after the current staging build is reviewed), then promote on the owner's request.
+- [x] Go server is the backend: `deploy.sh`/`ship.sh` build and test the Go image by default (`SERVER=node` for the Node one); production picks its compose file from the image label; `rehearsal-check` for Go images.
+- [ ] Promote the Go image to production (owner's request), then retire the Node server.
 - [ ] The macOS app (SwiftUI shell, bundled PostgreSQL, Keychain, Tailscale sign-in with `tsnet`): see `docs/plans/macos-app.md` on `feature/macos-app-plan`.
 
 ## Transactions

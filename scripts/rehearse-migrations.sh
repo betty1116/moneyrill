@@ -36,11 +36,20 @@ openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass file:secrets/backup.key -
 
 echo "3/4 Running $image migrations on the copy"
 # shellcheck disable=SC2086
-result="$(docker run --rm --network "$network" $mounts \
-  -e DATABASE_URL="postgres://${instance}:${password}@db:5432/rehearsal" \
-  -e APP_ENV=production -e PLAID_ENV=production \
-  -v "$PWD/tests/rehearsal-check.ts:/app/tests/rehearsal-check.ts:ro" \
-  "$image" ./node_modules/.bin/tsx tests/rehearsal-check.ts | grep '^{' | tail -1)"
+if [ "$(docker image inspect --format '{{index .Config.Labels "org.moneyrill.server"}}' "$image" 2>/dev/null)" = go ]; then
+  # The Go image runs the same check itself (server-go/internal/rehearsal); its migrations are built in.
+  [ -z "$mounts" ] || { echo "--migrations needs the Node image: the Go image has its migrations built in." >&2; exit 1; }
+  result="$(docker run --rm --network "$network" \
+    -e DATABASE_URL="postgres://${instance}:${password}@db:5432/rehearsal?sslmode=disable" \
+    -e APP_ENV=production -e PLAID_ENV=production -e PUBLIC_ORIGIN=http://localhost:3003 \
+    "$image" rehearsal-check | grep '^{' | tail -1)" || true
+else
+  result="$(docker run --rm --network "$network" $mounts \
+    -e DATABASE_URL="postgres://${instance}:${password}@db:5432/rehearsal" \
+    -e APP_ENV=production -e PLAID_ENV=production \
+    -v "$PWD/tests/rehearsal-check.ts:/app/tests/rehearsal-check.ts:ro" \
+    "$image" ./node_modules/.bin/tsx tests/rehearsal-check.ts | grep '^{' | tail -1)"
+fi
 
 echo "4/4 Result: $result"
 case "$result" in

@@ -25,6 +25,7 @@ import (
 	"github.com/betty1116/moneyrill/server-go/internal/config"
 	"github.com/betty1116/moneyrill/server-go/internal/httpapi"
 	"github.com/betty1116/moneyrill/server-go/internal/migrate"
+	"github.com/betty1116/moneyrill/server-go/internal/rehearsal"
 	"github.com/betty1116/moneyrill/server-go/internal/seed"
 	"github.com/betty1116/moneyrill/server-go/internal/syncer"
 	"github.com/betty1116/moneyrill/server-go/internal/tailnet"
@@ -122,6 +123,16 @@ func main() {
 		fatal("db.connect", err)
 	}
 	defer pool.Close()
+	// "rehearsal-check": the release dress rehearsal on a copy of production (scripts/rehearse-migrations.sh), in place of
+	// tests/rehearsal-check.ts for a Go image. It runs the migrations itself, so it comes before them here.
+	if len(os.Args) > 1 && os.Args[1] == "rehearsal-check" {
+		res := rehearsal.Check(ctx, pool, cfg)
+		_ = json.NewEncoder(os.Stdout).Encode(res)
+		if res.Result != "PASS" {
+			os.Exit(1)
+		}
+		return
+	}
 	if err := migrate.Run(ctx, pool, moneyrill.Migrations, "server/db/migrations", cfg.PlaidEnv, cfg.Production); err != nil {
 		fatal("db.migrate", err)
 	}

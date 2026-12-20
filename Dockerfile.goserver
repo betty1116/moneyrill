@@ -28,6 +28,8 @@ COPY --from=build /moneyrill-server /moneyrill-server
 ARG COMMIT_SHA=dev
 ARG BUILT_AT=
 ENV COMMIT_SHA=$COMMIT_SHA BUILT_AT=$BUILT_AT IN_CONTAINER=true HOST=0.0.0.0 PORT=3002
+# scripts/deploy.sh and rehearse-migrations.sh read this to run the image the Go way (compose.go.yaml, rehearsal-check).
+LABEL org.moneyrill.server=go
 USER 1000:1000
 EXPOSE 3002
 ENTRYPOINT ["/moneyrill-server"]
