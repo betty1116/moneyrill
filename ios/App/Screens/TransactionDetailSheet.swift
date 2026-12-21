@@ -9,6 +9,8 @@ struct TransactionDetailSheet: View {
   let categories: [MoneyrillKit.Category]
   let onSaved: (MoneyrillKit.Transaction) -> Void
   let onDeleted: (String) -> Void
+  /// Docked beside a list (the wide Transactions page) instead of in a sheet: no Done button, and the page closes it.
+  let docked: Bool
   @State private var transaction: MoneyrillKit.Transaction
   @State private var notes: NotesDraft
   @State private var error: String?
@@ -22,8 +24,9 @@ struct TransactionDetailSheet: View {
 
   init(
     transaction: MoneyrillKit.Transaction, categories: [MoneyrillKit.Category],
-    onSaved: @escaping (MoneyrillKit.Transaction) -> Void, onDeleted: @escaping (String) -> Void
+    onSaved: @escaping (MoneyrillKit.Transaction) -> Void, onDeleted: @escaping (String) -> Void, docked: Bool = false
   ) {
+    self.docked = docked
     self.categories = categories
     self.onSaved = onSaved
     self.onDeleted = onDeleted
@@ -59,6 +62,7 @@ struct TransactionDetailSheet: View {
         }
         .listRowBackground(Color.surface)
       }
+      .formStyle(.grouped)
       .sheetPage()
       .listSectionSpacing(16)
       .contentMargins(.top, 0, for: .scrollContent)
@@ -68,12 +72,12 @@ struct TransactionDetailSheet: View {
         // The name is in the heading below.
         ToolbarItem(placement: .principal) { Text("") }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Done") {
+          if !docked { Button("Done") {
             Task {
               await saveNotes()
               if !notes.isDirty { dismiss() }
             }
-          }
+          } }
         }
         if notes.failure != nil {
           ToolbarItem(placement: .cancellationAction) { Button("Discard", role: .destructive) { dismiss() } }

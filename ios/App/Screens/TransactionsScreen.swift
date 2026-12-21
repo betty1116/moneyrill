@@ -52,6 +52,14 @@ struct TransactionsScreen: View {
       await store.loadCategories(model)
       await loadSentence()
     }
+    #if DEBUG
+      // Development only: MONEYRILL_OPEN_FIRST_TRANSACTION opens the first transaction, to look at the docked detail.
+      .onChange(of: store.paging.rows.first?.id) { _, id in
+        if id != nil, open == nil, ProcessInfo.processInfo.environment["MONEYRILL_OPEN_FIRST_TRANSACTION"] == "true" {
+          open = store.paging.rows.first
+        }
+      }
+    #endif
     // Investment accounts are off again on the next visit.
     .onChange(of: model.tab) { _, tab in
       if tab != .transactions { store.filters.showInvestments(false, accounts: model.derived?.base ?? []) }
@@ -109,11 +117,18 @@ struct TransactionsScreen: View {
         if docked, let transaction = open {
           TransactionDetailSheet(
             transaction: transaction, categories: store.categories, onSaved: { store.replace($0); open = $0 },
-            onDeleted: { store.remove($0); open = nil }
+            onDeleted: { store.remove($0); open = nil }, docked: true
           )
           .id(transaction.id)
           .frame(width: 380)
           .clipShape(RoundedRectangle(cornerRadius: 26))
+          .overlay(alignment: .topTrailing) {
+            Button { open = nil } label: {
+              Image(systemName: "xmark").font(.caption.weight(.semibold)).padding(10)
+                .background(.surface, in: Circle())
+            }
+            .buttonStyle(.plain).padding(12).accessibilityLabel("Close")
+          }
         }
       }
     }
