@@ -18,6 +18,83 @@ struct SignInScreen: View {
   }
 
   var body: some View {
+    #if os(macOS)
+      card
+    #else
+      form
+    #endif
+  }
+
+  #if os(macOS)
+    /// The web's sign-in card: the mark, the name, a line, the passphrase labelled above its field, and the button.
+    private var card: some View {
+      VStack(spacing: 0) {
+        Spacer()
+        VStack(alignment: .leading, spacing: 14) {
+          Image(systemName: "chart.line.uptrend.xyaxis")
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(.sage)
+            .frame(width: 44, height: 44)
+            .background(Color.textColor.opacity(0.92), in: Circle())
+            .accessibilityHidden(true)
+          HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Wordmark(size: 34)
+            if model.isStaging { Badge(text: "STAGING", kind: .warning) }
+          }
+          Text(
+            configured
+              ? "Enter your passphrase to continue."
+              : !repeated.isEmpty && passphrase != repeated
+                ? "The passphrases do not match."
+                : "Choose a passphrase of at least \(Self.minimumLength) characters to protect your money; you will use it to sign in from every device."
+          )
+          .font(.caption).foregroundStyle(.mutedText).fixedSize(horizontal: false, vertical: true)
+          field(configured ? "Passphrase" : "New passphrase", $passphrase, id: "passphrase")
+          if !configured { field("Repeat the passphrase", $repeated, id: "repeat") }
+          if let error { Text(error).font(.caption).foregroundStyle(.negative) }
+          Button(action: submit) {
+            Text(busy ? (configured ? "Checking…" : "Saving…") : (configured ? "Sign in" : "Create passphrase"))
+              .font(.caption.weight(.semibold))
+              .frame(maxWidth: .infinity).padding(.vertical, 9)
+              .foregroundStyle(Color.page)
+              .background(Color.textColor.opacity(ready && !busy ? 0.9 : 0.4), in: Capsule())
+          }
+          .buttonStyle(.plain)
+          .keyboardShortcut(.defaultAction)
+          .disabled(busy || !ready)
+        }
+        .padding(22)
+        .frame(width: 300)
+        .background(.surface, in: RoundedRectangle(cornerRadius: 22))
+        Button("Use a different server") { Task { await model.changeServer() } }
+          .buttonStyle(.plain).font(.caption).foregroundStyle(.mutedText)
+          .padding(.top, 16)
+        Spacer()
+        if let health = model.health {
+          Text(versionLabel(health.version)).font(.caption2).foregroundStyle(.mutedText).padding(.bottom, 24)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(.page)
+      .tint(.sage)
+    }
+
+    private func field(_ label: String, _ text: Binding<String>, id: String) -> some View {
+      VStack(alignment: .leading, spacing: 6) {
+        Text(label).font(.caption2).foregroundStyle(.mutedText)
+        SecureField("", text: text)
+          .textFieldStyle(.plain)
+          .textContentType(configured ? .password : .newPassword)
+          .onSubmit(submit)
+          .padding(.horizontal, 12).padding(.vertical, 8)
+          .background(Color.mutedSurface, in: Capsule())
+          .accessibilityLabel(label)
+          .accessibilityIdentifier(id)
+      }
+    }
+  #endif
+
+  private var form: some View {
     EntryForm(footer: model.health.map { versionLabel($0.version) }) {
       Section {
         SecureField(configured ? "Passphrase" : "New passphrase", text: $passphrase)

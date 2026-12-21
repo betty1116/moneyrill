@@ -37,11 +37,16 @@ pages=(
 "17-settings-sync|/settings/sync||MONEYRILL_SETTINGS_PAGE=Sync|Settings"
 "18-settings-display|/settings/display||MONEYRILL_SETTINGS_PAGE=Display|Settings"
 "19-settings-sign-in|/settings/sign-in||MONEYRILL_SETTINGS_PAGE=Sign-in|Settings"
+"20-merchant-history|/reports/merchant/Whole%20Market?type=expense&via=spending||MONEYRILL_MERCHANT=Whole Market|Reports"
+"21-signed-out|/||MONEYRILL_SIGNED_OUT=true|Home"
 )
 for p in "${pages[@]}"; do
   IFS='|' read -r name path js env section <<<"$p"
+  jar="$COOKIE"
+  # Signed out: a cookie that signs nothing in.
+  if [ "$name" = 21-signed-out ]; then jar=$(mktemp); echo "nothing=1" >|"$jar"; fi
   [ -n "${1:-}" ] && [ "$1" != "$name" ] && continue
-  "$SNAP" "$W$path" "$OUT/$name-web.png" 1500x950 "$COOKIE" 5 "$js" >/dev/null || echo "web failed: $name"
+  "$SNAP" "$W$path" "$OUT/$name-web.png" 1500x950 "$jar" 5 "$js" >/dev/null || echo "web failed: $name"
   if [ "$env" = - ]; then "$RENDER" "$section" "$OUT/$name-mac.png" 1500x950 >/dev/null
   else env "$env" "$RENDER" "$section" "$OUT/$name-mac.png" 1500x950 >/dev/null; fi || echo "mac failed: $name"
   echo "done $name"

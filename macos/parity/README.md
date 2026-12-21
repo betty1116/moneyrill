@@ -41,12 +41,14 @@ Status:
 | 17  | Settings: Sync                     | close  | [web](shots/17-settings-sync-web.png) · [mac](shots/17-settings-sync-mac.png)               |
 | 18  | Settings: Display                  | close  | [web](shots/18-settings-display-web.png) · [mac](shots/18-settings-display-mac.png)         |
 | 19  | Settings: Sign-in                  | close  | [web](shots/19-settings-sign-in-web.png) · [mac](shots/19-settings-sign-in-mac.png)         |
+| 20  | Merchant history (Whole Market)    | close  | [web](shots/20-merchant-history-web.png) · [mac](shots/20-merchant-history-mac.png)         |
+| 21  | Signed out                         | close  | [web](shots/21-signed-out-web.png) · [mac](shots/21-signed-out-mac.png)                     |
 
-Not captured yet, all to do:
+Search is not a page of its own: on the web and the Mac alike, the top bar's search button opens Transactions (07).
 
-- Search
-- The sign-in screen and the first-run screen
-- Merchant history
+Not captured yet:
+
+- The first-run screen (the Mac app's own; the web has none) and creating a passphrase
 - Sheets: add a manual account, edit holdings, edit a rule, add a transaction
 
 ## What differs, page by page
@@ -132,6 +134,16 @@ grouped forms. What is left:
 - The card at the bottom left: the web shows the environment and "Your workspace". The Mac shows the server address
   (for the iPhone app), the version and Sign out.
 
+### 20 Merchant history (close)
+
+The category history's layout, with Spending / Income in the chart card as on the web, and the Filters pill. Every
+month is named under the bars, as on the web (12 too).
+
+### 21 Signed out (close)
+
+Now the web's card: the mark, the name, a line, the passphrase labelled above its field and the button, the version at
+the bottom. What is left: the Mac adds "Use a different server" under the card, and the window keeps its title bar.
+
 ## Done so far
 
 - Top bar: the web's pill tabs, the same height on every tab Settings included, and the window buttons kept.
@@ -154,7 +166,7 @@ grouped forms. What is left:
 5. ~~Holding details as a docked panel (06), as Transactions does.~~ Done.
 6. ~~The small items under "close" (01, 02, 07, 08), such as ranges, digits and sparklines.~~ Done; what remains is
    listed under each page.
-7. The pages not yet captured.
+7. The pages not yet captured: ~~search, merchant history, signing in~~ done; the sheets and first run are left.
 
 ## Making the screenshots again
 

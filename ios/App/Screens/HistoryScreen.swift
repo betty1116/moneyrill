@@ -67,17 +67,14 @@ struct HistoryScreen: View {
             Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.mutedText)
             Text(title).fontWeight(.semibold)
             Spacer()
-            if target.merchant != nil {
-              Picker("Kind", selection: $target.type) {
-                Text("Spending").tag(CategoryType.expense)
-                Text("Income").tag(CategoryType.income)
-              }
-              .pickerStyle(.segmented).labelsHidden().fixedSize()
-            }
             ReportDateButton(spec: $target.scope.date)
-            Button { filtering = true } label: { FilterIcon(on: target.scope.filterCount > 0, inBar: true) }
-              .buttonStyle(.plain)
-              .accessibilityIdentifier("reportFilters")
+            Button { filtering = true } label: {
+              Label(
+                target.scope.filterCount > 0 ? "Filters (\(target.scope.filterCount))" : "Filters",
+                systemImage: "line.3.horizontal.decrease")
+            }
+            .buttonStyle(PillStyle(selected: false, outlined: true))
+            .accessibilityIdentifier("reportFilters")
           }
           .font(.subheadline)
           if let error { ErrorBanner(message: error) { Task { await load() } } }
@@ -90,6 +87,14 @@ struct HistoryScreen: View {
               HStack(spacing: 10) {
                 Text(title).font(.serif(22))
                 Spacer()
+                if target.merchant != nil {
+                  // A merchant can be spent at and paid by: the web switches here, in the card.
+                  Picker("Kind", selection: $target.type) {
+                    Text("Spending").tag(CategoryType.expense)
+                    Text("Income").tag(CategoryType.income)
+                  }
+                  .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
                 Picker("Interval", selection: $target.interval) {
                   ForEach(Self.intervals, id: \.0) { Text($0.1).tag($0.0) }
                 }
@@ -247,7 +252,12 @@ struct HistoryScreen: View {
       }
     }
     .chartXAxis {
-      let shown = periodAxis(rows.map(\.label))
+      #if os(macOS)
+        // A Mac window has the room to name every period, as the web does, up to a year of months.
+        let shown = rows.count <= 13 ? Set(rows.map(\.label)) : Set(periodAxis(rows.map(\.label)))
+      #else
+        let shown = periodAxis(rows.map(\.label))
+      #endif
       AxisMarks { value in
         if let label = value.as(String.self), shown.contains(label) {
           AxisValueLabel(collisionResolution: .disabled) { Text(label).fixedSize() }

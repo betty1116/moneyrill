@@ -78,6 +78,12 @@ struct NativeRoot: View {
       // open MONEYRILL_SECTION, skip the welcome sheet. Lets screens be looked at without clicking through.
       .task(id: model.phase) {
         let env = ProcessInfo.processInfo.environment
+        // MONEYRILL_SIGNED_OUT=true signs out again once signed in, to look at the sign-in screen of a set-up app.
+        if case .signedIn = model.phase, env["MONEYRILL_SIGNED_OUT"] == "true" {
+          await model.signOut()
+          DebugRender.scheduleIfRequested()
+          return
+        }
         if case .signedIn = model.phase, let name = env["MONEYRILL_SECTION"], let s = MacSection(rawValue: name) {
           section = s
           model.tab = s.tab
@@ -88,11 +94,15 @@ struct NativeRoot: View {
             section = s
             model.tab = s.tab
             // MONEYRILL_HISTORY=<category name> opens that category's history (on Reports);
+            // MONEYRILL_MERCHANT=<name> opens that merchant's spending history (on Reports);
             // MONEYRILL_OPEN_HOLDING=<symbol> opens that holding (on Investments).
             if let name = env["MONEYRILL_HISTORY"],
               let category = try? await model.client?.categories().categories.first(where: { $0.name == name })
             {
               model.historyTarget = HistoryTarget(categoryID: category.id, type: category.type, scope: model.reportScope)
+            }
+            if let name = env["MONEYRILL_MERCHANT"] {
+              model.historyTarget = HistoryTarget(merchant: name, type: .expense, scope: model.reportScope)
             }
             if let symbol = env["MONEYRILL_OPEN_HOLDING"] {
               model.input.openSecurity = model.derived?.positions.first { $0.symbol == symbol }?.securityKey
@@ -100,7 +110,9 @@ struct NativeRoot: View {
           }
           DebugRender.scheduleIfRequested()
         }
-        if case .signIn(let configured) = model.phase, let pass = env["MONEYRILL_DEBUG_PASSPHRASE"] {
+        if case .signIn(let configured) = model.phase, let pass = env["MONEYRILL_DEBUG_PASSPHRASE"],
+          !(configured && env["MONEYRILL_SIGNED_OUT"] == "true")
+        {
           // Unstructured: the sign-in must not be cancelled when the screen it started on goes away.
           Task { try? await model.signIn(passphrase: pass, creating: !configured) }
         }
