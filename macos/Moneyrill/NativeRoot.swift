@@ -82,6 +82,16 @@ struct NativeRoot: View {
             try? await Task.sleep(for: .seconds(6))
             section = s
             model.tab = s.tab
+            // MONEYRILL_HISTORY=<category name> opens that category's history (on Reports);
+            // MONEYRILL_OPEN_HOLDING=<symbol> opens that holding (on Investments).
+            if let name = env["MONEYRILL_HISTORY"],
+              let category = try? await model.client?.categories().categories.first(where: { $0.name == name })
+            {
+              model.historyTarget = HistoryTarget(categoryID: category.id, type: category.type, scope: model.reportScope)
+            }
+            if let symbol = env["MONEYRILL_OPEN_HOLDING"] {
+              model.input.openSecurity = model.derived?.positions.first { $0.symbol == symbol }?.securityKey
+            }
           }
           DebugRender.scheduleIfRequested()
         }
@@ -133,6 +143,10 @@ struct NativeRoot: View {
     // window's top, and its height does not depend on the tab.
     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     .onChange(of: section) { _, new in model.tab = (new ?? .home).tab }
+    // A link inside a page (Home's "Reports →") changes the shared tab: follow it.
+    .onChange(of: model.tab) { _, tab in
+      if let s = MacSection.allCases.first(where: { $0.tab == tab }), s != section { section = s }
+    }
     .environment(\.connectBank, ConnectBankAction { linking = LinkRequest(connection: $0) })
     .sheet(item: $linking) { request in
       LinkSheet(origin: url, connection: request.connection) { result in

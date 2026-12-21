@@ -24,6 +24,20 @@
           let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
         {
           view.cacheDisplay(in: view.bounds, to: rep)
+          // An open sheet is its own window: draw it over the page where it sits.
+          if let sheet = window.attachedSheet, let sheetView = sheet.contentView?.superview ?? sheet.contentView,
+            let sheetRep = sheetView.bitmapImageRepForCachingDisplay(in: sheetView.bounds),
+            let context = NSGraphicsContext(bitmapImageRep: rep)
+          {
+            sheetView.cacheDisplay(in: sheetView.bounds, to: sheetRep)
+            let origin = NSPoint(x: sheet.frame.minX - window.frame.minX, y: sheet.frame.minY - window.frame.minY)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            NSColor.black.withAlphaComponent(0.35).setFill()
+            view.bounds.fill(using: .sourceOver)
+            sheetRep.draw(in: NSRect(origin: origin, size: sheet.frame.size))
+            NSGraphicsContext.restoreGraphicsState()
+          }
           try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
         }
         NSApp.terminate(nil)

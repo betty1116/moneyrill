@@ -16,6 +16,10 @@ struct SecuritySheet: View {
       }
     }
     .tint(.sage)
+    #if os(macOS)
+      // A Mac sheet takes the size of its content, and a List has none: give it the web drawer's room.
+      .frame(minWidth: 560, idealWidth: 600, minHeight: 640, idealHeight: 760)
+    #endif
   }
 
   private func content(_ detail: SecurityDetail) -> some View {

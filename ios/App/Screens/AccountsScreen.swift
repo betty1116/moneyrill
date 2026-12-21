@@ -48,7 +48,7 @@ struct AccountsScreen: View {
       .navigationDestination(item: $debugAccount) { AccountScreen(id: $0) }
       .task(id: model.derived?.base.count) {
         guard debugAccount == nil, let kind = ProcessInfo.processInfo.environment["MONEYRILL_OPEN_ACCOUNT"] else { return }
-        debugAccount = model.derived?.base.first { $0.kind.rawValue == kind }?.id
+        debugAccount = model.derived?.base.first { $0.id == kind || $0.kind.rawValue == kind }?.id
       }
     #endif
   }

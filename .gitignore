@@ -41,3 +41,5 @@ macos/build/
 
 # The Apple Development identity the Mac app is signed with on this machine
 macos/Local.signing
+# Web vs Mac screenshots for macos/parity/README.md: regenerated locally, too big for the public repository.
+macos/parity/shots/
