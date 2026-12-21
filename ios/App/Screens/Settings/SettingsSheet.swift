@@ -71,6 +71,10 @@ private struct SettingsPageStyle: ViewModifier {
 extension View {
   func settingsStyle(_ title: String) -> some View {
     formStyle(.grouped)
+      // A macOS grouped form draws its text fields without a border: show where to type.
+      #if os(macOS)
+        .textFieldStyle(.roundedBorder)
+      #endif
       .scrollContentBackground(.hidden)
       .modifier(SettingsPageStyle())
       .navigationTitle(title)

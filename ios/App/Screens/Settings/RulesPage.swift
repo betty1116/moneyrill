@@ -32,6 +32,15 @@ struct RulesPage: View {
   var body: some View {
     List {
       if let error { ErrorSection(message: error) }
+      #if os(macOS)
+        // The Mac page is inside a card: the search and the button go in the page, not in the window's title bar.
+        Section {
+          HStack(spacing: 12) {
+            SearchField(prompt: "Search rules", text: $search)
+            Button("Create rule", systemImage: "plus") { editing = Editing(rule: nil) }
+          }
+        }
+      #endif
       Section {
         if loaded && rules.isEmpty {
           Text("No rules yet. Create one here.").font(.caption).foregroundStyle(.mutedText)
@@ -47,11 +56,13 @@ struct RulesPage: View {
       }
     }
     .settingsStyle("Rules")
-    .searchable(text: $search, prompt: "Search rules")
-    .toolbar {
-      EditButton()
-      Button("Create rule", systemImage: "plus") { editing = Editing(rule: nil) }
-    }
+    #if os(iOS)
+      .searchable(text: $search, prompt: "Search rules")
+      .toolbar {
+        EditButton()
+        Button("Create rule", systemImage: "plus") { editing = Editing(rule: nil) }
+      }
+    #endif
     .task { await load() }
     .sheet(item: $editing, onDismiss: { Task { await load() } }) { edit in
       RuleEditor(rule: edit.rule, categories: categories)

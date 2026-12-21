@@ -43,7 +43,19 @@ struct AccountsScreen: View {
     #endif
     .navigationDestination(for: String.self) { AccountScreen(id: $0) }
     .modifier(ConnectInWebApp(isPresented: $adding, connection: nil))
+    #if DEBUG
+      // Development only: MONEYRILL_OPEN_ACCOUNT=<kind> (checking, credit, investment…) opens the first such account.
+      .navigationDestination(item: $debugAccount) { AccountScreen(id: $0) }
+      .task(id: model.derived?.base.count) {
+        guard debugAccount == nil, let kind = ProcessInfo.processInfo.environment["MONEYRILL_OPEN_ACCOUNT"] else { return }
+        debugAccount = model.derived?.base.first { $0.kind.rawValue == kind }?.id
+      }
+    #endif
   }
+
+  #if DEBUG
+    @State private var debugAccount: String?
+  #endif
 
   /// The kinds there is an account of.
   private var kinds: [AccountKind] {

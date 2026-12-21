@@ -60,7 +60,11 @@ struct SyncPage: View {
           enabled: saved.enabled, frequency: saved.frequency, every: saved.every, weekday: saved.weekday,
           day: saved.day, time: saved.time))
     } footer: {
-      Text("The worker syncs on this schedule while Docker is running. Failed syncs keep the previous balances.")
+      #if os(macOS)
+        Text("Moneyrill syncs on this schedule while it is running, in the menu bar too. Failed syncs keep the previous balances.")
+      #else
+        Text("The worker syncs on this schedule while Docker is running. Failed syncs keep the previous balances.")
+      #endif
     }
     Section {
       Toggle("Sync automatically", isOn: field(\.enabled, false))

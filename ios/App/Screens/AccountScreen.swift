@@ -15,6 +15,7 @@ struct AccountScreen: View {
   @State private var reconnecting = false
   @State private var open: MoneyrillKit.Transaction?
   @State private var categories: [MoneyrillKit.Category] = []
+  @State private var windowWidth: CGFloat = 0
 
   var body: some View {
     Group {
@@ -37,6 +38,10 @@ struct AccountScreen: View {
   private func page(_ account: Account, _ data: Overview, _ derived: Derived) -> some View {
     let rows = Holdings.buildHoldingRows([account], data.holdings, derived.start, data.prices)
     return List {
+      #if os(macOS)
+        // The Mac hides the navigation title: the name is the page's heading, as on the web.
+        PageHeading(title: account.name + (account.mask.map { " …\($0)" } ?? ""))
+      #endif
       Section { summaryCard(account, data, derived) }
         .listRowBackground(Color.surface)
       if let error = model.error {
@@ -77,6 +82,13 @@ struct AccountScreen: View {
       if Accounts.balanceEditable(account) { balanceForm }
     }
     .scrollContentBackground(.hidden)
+    #if os(macOS)
+      // The web's side margins and widest page.
+      .pagePadding(windowWidth)
+      .contentMargins(.top, 8, for: .scrollContent)
+      .pageWidth()
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+    #endif
     .refreshable { await model.load() }
     .task(id: model.loaded) {
       balance = account.balance.map { "\($0.value)" } ?? "0"

@@ -31,7 +31,15 @@ struct MacSettings: View {
     }
   }
 
-  @State private var page: Page = .connections
+  @State private var page: Page = Self.firstPage
+
+  /// Development only: MONEYRILL_SETTINGS_PAGE opens a page by name (Data, Rules…).
+  private static var firstPage: Page {
+    #if DEBUG
+      if let name = ProcessInfo.processInfo.environment["MONEYRILL_SETTINGS_PAGE"], let page = Page(rawValue: name) { return page }
+    #endif
+    return .connections
+  }
 
   @State private var windowWidth: CGFloat = 0
   private static let tagline: Sentence =
