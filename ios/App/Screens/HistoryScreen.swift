@@ -255,7 +255,7 @@ struct HistoryScreen: View {
       }
     }
     .chartYAxis(.hidden)
-    .chartXSelection(value: $barLabel)
+    .chartClickSelection(value: $barLabel)
     .frame(height: height)
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .onChange(of: barLabel) { _, label in

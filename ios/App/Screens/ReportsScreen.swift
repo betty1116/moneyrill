@@ -418,7 +418,7 @@ struct ReportsScreen: View {
           }
         }
       }
-      .chartXSelection(value: $barDate)
+      .chartClickSelection(value: $barDate)
       .frame(height: 220)
       .dynamicTypeSize(...DynamicTypeSize.xxLarge)
       .accessibilityIdentifier("cashFlowChart")
@@ -477,7 +477,7 @@ struct ReportsScreen: View {
           AxisMarks { _ in AxisValueLabel().foregroundStyle(Color.zen(.chartTick)) }
         }
         .chartYAxis(.hidden)
-        .chartXSelection(value: $barDate)
+        .chartClickSelection(value: $barDate)
         .frame(height: 200)
         .accessibilityIdentifier("cashFlowChart")
         .onChange(of: barDate) { _, label in
