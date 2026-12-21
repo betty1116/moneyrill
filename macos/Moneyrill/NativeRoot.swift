@@ -107,17 +107,17 @@ struct NativeRoot: View {
       Group {
         switch section ?? .home {
         case .home:
-          NavigationStack { HomeScreen().toolbar(.hidden, for: .windowToolbar) }
+          NavigationStack { HomeScreen().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) }
         case .accounts:
-          NavigationStack { AccountsScreen().toolbar(.hidden, for: .windowToolbar) }
+          NavigationStack { AccountsScreen().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) }
         case .investments:
-          NavigationStack { InvestmentsScreen().toolbar(.hidden, for: .windowToolbar) }
+          NavigationStack { InvestmentsScreen().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) }
         case .transactions:
-          NavigationStack { TransactionsScreen().toolbar(.hidden, for: .windowToolbar) }
+          NavigationStack { TransactionsScreen().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) }
         case .reports:
-          NavigationStack { ReportsScreen().toolbar(.hidden, for: .windowToolbar) }
+          NavigationStack { ReportsScreen().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) }
         case .settings:
-          NavigationStack { MacSettings().toolbar(.hidden, for: .windowToolbar) }
+          NavigationStack { MacSettings().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) }
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -128,9 +128,9 @@ struct NativeRoot: View {
     .ignoresSafeArea(.container, edges: .top)
     // The bar is the window's top: no title text, and the title bar takes the page's colour.
     .toolbar(removing: .title)
-    // Pages add toolbar buttons of their own (the phone's); on the Mac the top bar and each page carry them, and a
-    // toolbar would push the bar down on those tabs only.
-    .toolbar(.hidden, for: .windowToolbar)
+    // The title bar keeps its window buttons (close, minimize, zoom) but shows nothing else: the top bar below is the
+    // window's top, and its height does not depend on the tab.
+    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     .onChange(of: section) { _, new in model.tab = (new ?? .home).tab }
     .environment(\.connectBank, ConnectBankAction { linking = LinkRequest(connection: $0) })
     .sheet(item: $linking) { request in
