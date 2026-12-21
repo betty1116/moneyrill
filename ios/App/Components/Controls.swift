@@ -52,10 +52,12 @@ struct RangePicker: View {
   static let options = ["1M", "3M", "YTD", "1Y", "ALL"]
   @Binding var selection: String
   var compact = false
+  /// The web's account pages offer more (Periods.all).
+  var choices = Self.options
 
   var body: some View {
     Picker("Chart range", selection: $selection) {
-      ForEach(Self.options, id: \.self) { Text($0 == "ALL" ? "All" : $0).tag($0) }
+      ForEach(choices, id: \.self) { Text($0 == "ALL" ? "All" : $0).tag($0) }
     }
     .pickerStyle(.segmented)
     .labelsHidden()

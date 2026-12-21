@@ -21,6 +21,7 @@ struct HistoryScreen: View {
   @State private var error: String?
   @State private var barLabel: String?
   @State private var filtering = false
+  @State private var windowWidth: CGFloat = 0
 
   init(target: HistoryTarget, categories: [MoneyrillKit.Category]) {
     _target = State(initialValue: target)
@@ -44,6 +45,92 @@ struct HistoryScreen: View {
     let chosen =
       rows.first { $0.start == target.period } ?? rows.last { $0.amount != 0 } ?? rows.last
     let only = chosen.map(periodQuery)
+    #if os(macOS)
+      return actions(wide(rows, chosen), only)
+    #else
+      return actions(phone(rows, chosen), only)
+    #endif
+  }
+
+  #if os(macOS)
+    @Environment(\.dismiss) private var dismiss
+
+    /// The web's history page: the Reports heading, a breadcrumb back to the report, the bars in a card with the
+    /// interval, the period and CSV, then the period's transactions beside its summary.
+    private func wide(_ rows: [HistoryRow], _ chosen: HistoryRow?) -> some View {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 16) {
+          PageHeading(title: "Reports")
+          HStack(spacing: 10) {
+            Button { dismiss() } label: { Text(target.type == .expense ? "Spending" : "Income") }
+              .buttonStyle(.plain).foregroundStyle(.mutedText)
+            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.mutedText)
+            Text(title).fontWeight(.semibold)
+            Spacer()
+            if target.merchant != nil {
+              Picker("Kind", selection: $target.type) {
+                Text("Spending").tag(CategoryType.expense)
+                Text("Income").tag(CategoryType.income)
+              }
+              .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            ReportDateButton(spec: $target.scope.date)
+            Button { filtering = true } label: { FilterIcon(on: target.scope.filterCount > 0, inBar: true) }
+              .buttonStyle(.plain)
+              .accessibilityIdentifier("reportFilters")
+          }
+          .font(.subheadline)
+          if let error { ErrorBanner(message: error) { Task { await load() } } }
+          if data == nil {
+            ProgressView().frame(maxWidth: .infinity)
+          } else if rows.isEmpty {
+            Text(emptyText).font(.caption).foregroundStyle(.mutedText)
+          } else if let chosen {
+            ZenCard(spacing: 14) {
+              HStack(spacing: 10) {
+                Text(title).font(.serif(22))
+                Spacer()
+                Picker("Interval", selection: $target.interval) {
+                  ForEach(Self.intervals, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                periodPicker(rows, chosen).labelsHidden().fixedSize()
+                csv(rows)
+              }
+              bars(rows, chosen, height: 240)
+            }
+            Text(Reports.periodTitle(chosen.start, target.interval) + (chosen.partial ? " (so far)" : ""))
+              .font(.serif(28, relativeTo: .title))
+              .padding(.top, 8)
+            let only = periodQuery(chosen)
+            HStack(alignment: .top, spacing: 16) {
+              ZenCard(spacing: 10) {
+                ReportTransactionsCard(list: list, filter: reportFilter(only, type: target.type))
+              }
+              .frame(maxWidth: .infinity)
+              if let detail {
+                ZenCard(spacing: 10) { ReportSummaryCard(type: target.type, report: detail) }
+                  .frame(width: 330)
+              }
+            }
+          }
+          PageFooter()
+        }
+        .padding(.top, 8)
+        .pagePadding(windowWidth)
+        .pageWidth()
+      }
+      .background(.page)
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+      .navigationBarBackButtonHidden(true)
+    }
+  #endif
+
+  private var emptyText: String {
+    "No \(target.type == .expense ? "spending" : "income") in \(name) for this range\(target.merchant != nil ? " (transfers are not counted)" : "")."
+  }
+
+  private func phone(_ rows: [HistoryRow], _ chosen: HistoryRow?) -> some View {
     List {
       Section {
         PageHeading(title: title, sentence: []) { ReportDateButton(spec: $target.scope.date) }
@@ -61,23 +148,13 @@ struct HistoryScreen: View {
       if data == nil {
         ProgressView().frame(maxWidth: .infinity)
       } else if rows.isEmpty {
-        Text(
-          "No \(target.type == .expense ? "spending" : "income") in \(name) for this range\(target.merchant != nil ? " (transfers are not counted)" : "")."
-        )
-        .font(.caption).foregroundStyle(.mutedText)
+        Text(emptyText).font(.caption).foregroundStyle(.mutedText)
       } else if let chosen {
         chart(rows, chosen)
         period(chosen)
       }
     }
     .pageList()
-    .reportList(list, only.map { reportFilter($0, type: target.type) }, categories: categories)
-    .task(id: Key(query: only ?? query, loaded: model.loaded)) {
-      if let only { detail = try? await model.client?.categoryReport(only) }
-    }
-    .task(id: model.loaded) {
-      if let list = try? await model.client?.categories() { categories = list.categories }
-    }
     .navigationTitle(title)
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
@@ -91,6 +168,18 @@ struct HistoryScreen: View {
         .accessibilityIdentifier("reportFilters")
       }
     }
+  }
+
+  /// Loading, the filter sheet and the chosen period: on both layouts.
+  private func actions(_ content: some View, _ only: ReportQuery?) -> some View {
+    content
+    .reportList(list, only.map { reportFilter($0, type: target.type) }, categories: categories)
+    .task(id: Key(query: only ?? query, loaded: model.loaded)) {
+      if let only { detail = try? await model.client?.categoryReport(only) }
+    }
+    .task(id: model.loaded) {
+      if let list = try? await model.client?.categories() { categories = list.categories }
+    }
     .sheet(isPresented: $filtering) { ReportFilterSheet(scope: $target.scope, categories: categories) }
     .task(id: Key(query: query, loaded: model.loaded)) { await load() }
     .onChange(of: target.interval) { target.period = nil }
@@ -98,65 +187,80 @@ struct HistoryScreen: View {
   }
 
   private func chart(_ rows: [HistoryRow], _ chosen: HistoryRow) -> some View {
-    let average = Reports.averageOf(rows.map { ($0.value, $0.partial) })
-    let color = target.type == .expense ? Color.clay : Color.positive
-    return Section {
+    Section {
       HStack {
-        Menu {
-          Picker("Interval", selection: $target.interval) {
-            ForEach(Self.intervals, id: \.0) { Text($0.1).tag($0.0) }
-          }
-        } label: {
-          HStack(spacing: 4) {
-            Text(Self.intervals.first { $0.0 == target.interval }?.1 ?? "")
-            Image(systemName: "chevron.up.chevron.down").font(.caption)
-          }
-        }
-        .accessibilityIdentifier("historyInterval")
+        intervalMenu
         Spacer()
-        csvLink(
-          "\(name.lowercased().replacing(/\W+/, with: "-"))-by-period.csv", ["Period start", "Period end", name],
-          rows.map { [$0.start, $0.end, $0.value] })
-        .buttonStyle(.borderless)
+        csv(rows).buttonStyle(.borderless)
       }
       .listRowSeparator(.hidden)
-      Chart {
-        ForEach(rows, id: \.start) { row in
-          BarMark(x: .value("Period", row.label), y: .value(name, row.amount))
-            .foregroundStyle(color.opacity(row.start == chosen.start ? 1 : 0.5))
-            .accessibilityLabel(row.label)
-            .accessibilityValue(money.cash(row.amount))
-        }
-        if let average, rows.count > 1 {
-          RuleMark(y: .value("Average", average))
-            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            .foregroundStyle(Color.mutedText)
-            .annotation(position: .top, alignment: .trailing) {
-              Text(money.isPrivate ? "Average" : "Average \(money.cash(average))")
-                .font(.caption2).foregroundStyle(.mutedText)
-            }
-        }
-      }
-      .chartXAxis {
-        let shown = periodAxis(rows.map(\.label))
-        AxisMarks { value in
-          if let label = value.as(String.self), shown.contains(label) {
-            AxisValueLabel(collisionResolution: .disabled) { Text(label).fixedSize() }
-          }
-        }
-      }
-      .chartYAxis(.hidden)
-      .chartXSelection(value: $barLabel)
-      .frame(height: 220)
-      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-      .onChange(of: barLabel) { _, label in
-        if let row = rows.first(where: { $0.label == label }) { target.period = row.start }
-      }
-      Picker("Period", selection: Binding(get: { chosen.start }, set: { target.period = $0 })) {
-        ForEach(rows, id: \.start) { Text(Reports.periodTitle($0.start, target.interval)).tag($0.start) }
-      }
+      bars(rows, chosen)
+      periodPicker(rows, chosen)
     }
     .listRowBackground(Color.surface)
+  }
+
+  private var intervalMenu: some View {
+    Menu {
+      Picker("Interval", selection: $target.interval) {
+        ForEach(Self.intervals, id: \.0) { Text($0.1).tag($0.0) }
+      }
+    } label: {
+      HStack(spacing: 4) {
+        Text(Self.intervals.first { $0.0 == target.interval }?.1 ?? "")
+        Image(systemName: "chevron.up.chevron.down").font(.caption)
+      }
+    }
+    .accessibilityIdentifier("historyInterval")
+  }
+
+  private func csv(_ rows: [HistoryRow]) -> some View {
+    csvLink(
+      "\(name.lowercased().replacing(/\W+/, with: "-"))-by-period.csv", ["Period start", "Period end", name],
+      rows.map { [$0.start, $0.end, $0.value] })
+  }
+
+  private func periodPicker(_ rows: [HistoryRow], _ chosen: HistoryRow) -> some View {
+    Picker("Period", selection: Binding(get: { chosen.start }, set: { target.period = $0 })) {
+      ForEach(rows, id: \.start) { Text(Reports.periodTitle($0.start, target.interval)).tag($0.start) }
+    }
+  }
+
+  private func bars(_ rows: [HistoryRow], _ chosen: HistoryRow, height: CGFloat = 220) -> some View {
+    let average = Reports.averageOf(rows.map { ($0.value, $0.partial) })
+    let color = target.type == .expense ? Color.clay : Color.positive
+    return Chart {
+      ForEach(rows, id: \.start) { row in
+        BarMark(x: .value("Period", row.label), y: .value(name, row.amount))
+          .foregroundStyle(color.opacity(row.start == chosen.start ? 1 : 0.5))
+          .accessibilityLabel(row.label)
+          .accessibilityValue(money.cash(row.amount))
+      }
+      if let average, rows.count > 1 {
+        RuleMark(y: .value("Average", average))
+          .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+          .foregroundStyle(Color.mutedText)
+          .annotation(position: .top, alignment: .trailing) {
+            Text(money.isPrivate ? "Average" : "Average \(money.cash(average))")
+              .font(.caption2).foregroundStyle(.mutedText)
+          }
+      }
+    }
+    .chartXAxis {
+      let shown = periodAxis(rows.map(\.label))
+      AxisMarks { value in
+        if let label = value.as(String.self), shown.contains(label) {
+          AxisValueLabel(collisionResolution: .disabled) { Text(label).fixedSize() }
+        }
+      }
+    }
+    .chartYAxis(.hidden)
+    .chartXSelection(value: $barLabel)
+    .frame(height: height)
+    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    .onChange(of: barLabel) { _, label in
+      if let row = rows.first(where: { $0.label == label }) { target.period = row.start }
+    }
   }
 
   /// The chosen period cut to the date range.

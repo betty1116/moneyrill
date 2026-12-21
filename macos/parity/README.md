@@ -24,8 +24,8 @@ Status:
 | --- | ---------------------------------- | -------------- | ------------------------------------------------------------------------------------------- |
 | 01  | Home                               | close          | [web](shots/01-home-web.png) · [mac](shots/01-home-mac.png)                                 |
 | 02  | Accounts                           | close          | [web](shots/02-accounts-web.png) · [mac](shots/02-accounts-mac.png)                         |
-| 03  | Account page: checking             | layout differs | [web](shots/03-account-checking-web.png) · [mac](shots/03-account-checking-mac.png)         |
-| 04  | Account page: brokerage            | layout differs | [web](shots/04-account-brokerage-web.png) · [mac](shots/04-account-brokerage-mac.png)       |
+| 03  | Account page: checking             | close          | [web](shots/03-account-checking-web.png) · [mac](shots/03-account-checking-mac.png)         |
+| 04  | Account page: brokerage            | close          | [web](shots/04-account-brokerage-web.png) · [mac](shots/04-account-brokerage-mac.png)       |
 | 05  | Investments                        | layout differs | [web](shots/05-investments-web.png) · [mac](shots/05-investments-mac.png)                   |
 | 06  | Holding details (VTI)              | layout differs | [web](shots/06-holding-vti-web.png) · [mac](shots/06-holding-vti-mac.png)                   |
 | 07  | Transactions                       | close          | [web](shots/07-transactions-web.png) · [mac](shots/07-transactions-mac.png)                 |
@@ -33,7 +33,7 @@ Status:
 | 09  | Reports: Cash flow                 | layout differs | [web](shots/09-reports-cash-flow-web.png) · [mac](shots/09-reports-cash-flow-mac.png)       |
 | 10  | Reports: Spending                  | layout differs | [web](shots/10-reports-spending-web.png) · [mac](shots/10-reports-spending-mac.png)         |
 | 11  | Reports: Income                    | layout differs | [web](shots/11-reports-income-web.png) · [mac](shots/11-reports-income-mac.png)             |
-| 12  | Category history (Groceries)       | layout differs | [web](shots/12-category-history-web.png) · [mac](shots/12-category-history-mac.png)         |
+| 12  | Category history (Groceries)       | close          | [web](shots/12-category-history-web.png) · [mac](shots/12-category-history-mac.png)         |
 | 13  | Settings: Connections              | close          | [web](shots/13-settings-connections-web.png) · [mac](shots/13-settings-connections-mac.png) |
 | 14  | Settings: Data                     | close          | [web](shots/14-settings-data-web.png) · [mac](shots/14-settings-data-mac.png)               |
 | 15  | Settings: Categories               | close          | [web](shots/15-settings-categories-web.png) · [mac](shots/15-settings-categories-mac.png)   |
@@ -69,17 +69,14 @@ Not captured yet, all to do:
   history" note and "Export account balances". The Mac has five ranges centred, and none of the rest.
 - Sort: the web's button reads "Balance ↓"; the Mac's is an icon.
 
-### 03–04 Account page (layout differs)
+### 03–04 Account page (close)
 
-- Web layout:
-  - A breadcrumb ("Accounts / Everyday checking …1038") in place of a big title.
-  - A chart card with the balance, the change and "As of" on the left, and the ranges (including 2M and 6M) on the
-    right.
-  - Below it, two columns: Transactions (or Holdings) at 2/3 width, and the Summary and Connection status cards at
-    1/3.
-- The Mac has the iPhone's single list: the balance, then transactions or holdings, then the summary, all one column.
-- Transactions: the web uses table rows (name, category, account, amount). The Mac uses the iPhone's rows with icons.
-- Holdings: the web is a table with Security, Price, Shares and Value columns. The Mac stacks three lines per holding.
+Now the web's layout: a breadcrumb back to Accounts, the balance and its chart in one card with the ranges (1M to
+All, with 2M and 6M) at the top right, then the transactions (or holdings) as the web's table beside the Summary and
+Connection status cards. What is left:
+
+- The chart's value labels are on the right; the web puts them on the left.
+- Holdings: the web's columns are spread across the card; the Mac's sit to the right.
 
 ### 05 Investments (layout differs)
 
@@ -129,12 +126,11 @@ Not captured yet, all to do:
 - Transactions: web table rows, Mac iPhone rows (as 03).
 - Header as 09.
 
-### 12 Category history (layout differs)
+### 12 Category history (close)
 
-- The web keeps the Reports title, with a breadcrumb ("Spending › Groceries") and "This year" and Filters.
-- The web's chart card has Monthly, Quarterly and Yearly, a period menu and CSV. Under it, a heading ("December 2026
-  (so far)"), then Transactions at 2/3 and Summary at 1/3.
-- The Mac has the iPhone layout: a big category title, then the chart, the period picker and a full-width list.
+Now the web's layout: the Reports heading, a breadcrumb back to the report ("Spending › Groceries") with the range
+and filters, the bars in a card with Monthly / Quarterly / Yearly, the period and CSV, then the period's
+transactions (the web's table) beside its summary. What is left: the CSV button is an icon menu, not "CSV".
 
 ### 13–19 Settings (close)
 
@@ -164,8 +160,8 @@ grouped forms. What is left:
 ## Suggested order
 
 1. ~~Settings (13–19): one shared card style replaces the grouped form.~~ Done.
-2. The account page (03–04) and category history (12): the same 2/3 + 1/3 layout, with a breadcrumb.
-3. Table rows for transactions and holdings on wide pages (03, 04, 05, 10–12).
+2. ~~The account page (03–04) and category history (12): the same 2/3 + 1/3 layout, with a breadcrumb.~~ Done.
+3. Table rows for transactions and holdings on wide pages: ~~03, 04, 10–12~~ done (`TransactionTable.swift`); 05 left.
 4. Reports (09–11): the side-by-side bars, the one-card donut, the header buttons.
 5. Holding details as a docked panel (06), as Transactions does.
 6. The small items under "close" (01, 02, 07, 08), such as ranges, digits and sparklines.

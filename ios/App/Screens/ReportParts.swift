@@ -78,29 +78,42 @@ struct ReportTransactionsCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text("Transactions").font(.headline)
+      #if os(macOS)
+        Text("Transactions").font(.serif(22))
+      #else
+        Text("Transactions").font(.headline)
+      #endif
       if let error = list.error { Text(error).font(.caption) }
       if list.error == nil && list.paging.rows.isEmpty {
         Text("No transactions.").font(.caption).foregroundStyle(.mutedText)
       }
-      ForEach(Transactions.groupByDate(list.paging.rows)) { day in
-        HStack {
-          Text(Transactions.dayHeading(day.date))
-          Spacer()
-          Text(TransactionText.dayTotal(day.net, format: money)).wholeAmount()
-        }
-        .font(.caption)
-        .foregroundStyle(.mutedText)
-        .padding(.top, 6)
-        ForEach(day.rows) { row in
-          Button { list.open = row } label: { TransactionRow(transaction: row) }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("transaction")
-        }
-      }
+      #if os(macOS)
+        // The web's table on a wide page.
+        TransactionTable(rows: list.paging.rows) { list.open = $0 }
+      #else
+        days
+      #endif
       if list.paging.cursor != nil {
         Button("Load more") { Task { await list.load(filter, model, more: true) } }
           .buttonStyle(.plain).foregroundStyle(.sage)
+      }
+    }
+  }
+
+  private var days: some View {
+    ForEach(Transactions.groupByDate(list.paging.rows)) { day in
+      HStack {
+        Text(Transactions.dayHeading(day.date))
+        Spacer()
+        Text(TransactionText.dayTotal(day.net, format: money)).wholeAmount()
+      }
+      .font(.caption)
+      .foregroundStyle(.mutedText)
+      .padding(.top, 6)
+      ForEach(day.rows) { row in
+        Button { list.open = row } label: { TransactionRow(transaction: row) }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("transaction")
       }
     }
   }
