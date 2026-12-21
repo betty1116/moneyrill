@@ -16,7 +16,7 @@ SNAP=$OUT/.websnap
 [ "$SNAP" -nt "$HERE/websnap.swift" ] || swiftc -O "$HERE/websnap.swift" -o "$SNAP"
 TX="document.querySelector('.txn-day-head ~ * button, ul button')?.click()"
 HOLD="[...document.querySelectorAll('tr')].find(r=>r.textContent.includes('VTI'))?.click()"
-# name | web path | web click script | Mac env | Mac section
+# name | web path | web click script | Mac env (several: separated by ;) | Mac section
 pages=(
 "01-home|/home||-|Home"
 "02-accounts|/accounts||-|Accounts"
@@ -39,6 +39,9 @@ pages=(
 "19-settings-sign-in|/settings/sign-in||MONEYRILL_SETTINGS_PAGE=Sign-in|Settings"
 "20-merchant-history|/reports/merchant/Whole%20Market?type=expense&via=spending||MONEYRILL_MERCHANT=Whole Market|Reports"
 "21-signed-out|/||MONEYRILL_SIGNED_OUT=true|Home"
+"22-add-transaction|/transactions|[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Add transaction'))?.click()|MONEYRILL_OPEN_SHEET=addTransaction|Transactions"
+"23-manual-account|/settings/data|[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Add manual account'))?.click()|MONEYRILL_OPEN_SHEET=manualAccount;MONEYRILL_SETTINGS_PAGE=Data|Settings"
+"24-new-rule|/settings/rules|[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Create rule'))?.click()|MONEYRILL_OPEN_SHEET=newRule;MONEYRILL_SETTINGS_PAGE=Rules|Settings"
 )
 for p in "${pages[@]}"; do
   IFS='|' read -r name path js env section <<<"$p"
@@ -48,6 +51,6 @@ for p in "${pages[@]}"; do
   [ -n "${1:-}" ] && [ "$1" != "$name" ] && continue
   "$SNAP" "$W$path" "$OUT/$name-web.png" 1500x950 "$jar" 5 "$js" >/dev/null || echo "web failed: $name"
   if [ "$env" = - ]; then "$RENDER" "$section" "$OUT/$name-mac.png" 1500x950 >/dev/null
-  else env "$env" "$RENDER" "$section" "$OUT/$name-mac.png" 1500x950 >/dev/null; fi || echo "mac failed: $name"
+  else IFS=";" read -ra envs <<<"$env"; env "${envs[@]}" "$RENDER" "$section" "$OUT/$name-mac.png" 1500x950 >/dev/null; fi || echo "mac failed: $name"
   echo "done $name"
 done

@@ -28,6 +28,91 @@ struct AddTransactionSheet: View {
   }
 
   var body: some View {
+    #if os(macOS)
+      dialog
+    #else
+      form
+    #endif
+  }
+
+  #if os(macOS)
+    /// The web's dialog: money in or out, then each field labelled above it.
+    private var dialog: some View {
+      Dialog(title: "Add transaction") {
+        if money.isPrivate {
+          Text("Turn off Private mode to add a transaction.").font(.caption)
+        } else {
+          if let error = model.error { Text(error).font(.caption).foregroundStyle(.negative) }
+          Picker("Money in or out", selection: $direction) {
+            Text("Money out").tag(Direction.moneyOut)
+            Text("Money in").tag(Direction.moneyIn)
+          }
+          .pickerStyle(.segmented).labelsHidden().fixedSize()
+          VStack(alignment: .leading, spacing: 6) {
+            DialogField(label: "Account") { accountPicker.pickerStyle(.menu).buttonStyle(.plain) }
+            Button("Not listed? Add a manual account for your 401(k) or equity awards") { newAccount = true }
+              .buttonStyle(.plain).font(.caption2).foregroundStyle(.sage)
+          }
+          DialogField(label: "Date") {
+            DatePicker("Date", selection: $date, in: ...dateOf(CalendarMath.addDays(CalendarMath.todayIso(), 365)),
+              displayedComponents: .date)
+            .datePickerStyle(.field)
+          }
+          DialogField(
+            label: "Amount",
+            note: !amount.isEmpty && !ManualEntry.validAmount(amount)
+              ? "Enter a positive amount with at most two decimals, like 12500 or 40.50." : nil
+          ) {
+            TextField("0.00", text: $amount).accessibilityIdentifier("newAmount")
+          }
+          DialogField(label: "Description") {
+            TextField("For example: RSU vest, 401(k) contribution", text: $name).accessibilityIdentifier("newName")
+          }
+          DialogField(label: "Category") { categoryPicker.pickerStyle(.menu).buttonStyle(.plain) }
+          DialogField(label: "Notes") {
+            TextField("Optional", text: $notes, axis: .vertical).lineLimit(2...6)
+          }
+        }
+      } buttons: {
+        Button("Cancel") { dismiss() }.buttonStyle(DialogButtonStyle())
+        Button("Add transaction") { add() }
+          .buttonStyle(DialogButtonStyle(primary: true))
+          .keyboardShortcut(.defaultAction)
+          .disabled(!ready || busy || money.isPrivate)
+          .accessibilityIdentifier("saveNew")
+      }
+      .interactiveDismissDisabled(!name.isEmpty || !amount.isEmpty)
+      .sheet(isPresented: $newAccount) { ManualAccountSheet() }
+    }
+  #endif
+
+  private var accountPicker: some View {
+    Picker(selection: $account) {
+      #if os(macOS)
+        Text("Choose an account").tag("")
+      #else
+        Text("Choose").tag("")
+      #endif
+      ForEach(model.derived?.base ?? []) { Text(accountLabel($0)).tag($0.id) }
+    } label: {
+      Label("Account", systemImage: "creditcard")
+    }
+  }
+
+  private var categoryPicker: some View {
+    Picker(selection: $category) {
+      Text("Uncategorized").tag(Int?.none)
+      ForEach(Transactions.groupCategories(categories), id: \.group) { group in
+        Section(group.group) {
+          ForEach(group.categories) { Text("\($0.emoji ?? "") \($0.name)").tag(Int?.some($0.id)) }
+        }
+      }
+    } label: {
+      Label("Category", systemImage: "tag")
+    }
+  }
+
+  private var form: some View {
     NavigationStack {
       Form {
         if money.isPrivate {
@@ -76,27 +161,13 @@ struct AddTransactionSheet: View {
       .clearRow()
     }
     Section {
-      Picker(selection: $account) {
-        Text("Choose").tag("")
-        ForEach(model.derived?.base ?? []) { Text(accountLabel($0)).tag($0.id) }
-      } label: {
-        Label("Account", systemImage: "creditcard")
-      }
+      accountPicker
       .pickerStyle(.navigationLink)
       .accessibilityIdentifier("newAccountPicker")
       labelled("Description", "text.alignleft") {
         TextField("RSU vest", text: $name).accessibilityLabel("Description").accessibilityIdentifier("newName")
       }
-      Picker(selection: $category) {
-        Text("Uncategorized").tag(Int?.none)
-        ForEach(Transactions.groupCategories(categories), id: \.group) { group in
-          Section(group.group) {
-            ForEach(group.categories) { Text("\($0.emoji ?? "") \($0.name)").tag(Int?.some($0.id)) }
-          }
-        }
-      } label: {
-        Label("Category", systemImage: "tag")
-      }
+      categoryPicker
       DatePicker(
         selection: $date, in: ...dateOf(CalendarMath.addDays(CalendarMath.todayIso(), 365)),
         displayedComponents: .date

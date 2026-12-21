@@ -158,6 +158,15 @@ struct DataPage: View {
       chose(result, choosing)
     }
     .sheet(isPresented: $adding) { ManualAccountSheet() }
+    #if DEBUG
+      // Development only: MONEYRILL_OPEN_SHEET=manualAccount opens the manual account sheet.
+      .task {
+        if ProcessInfo.processInfo.environment["MONEYRILL_OPEN_SHEET"] == "manualAccount" {
+          try? await Task.sleep(for: .seconds(3))
+          adding = true
+        }
+      }
+    #endif
     .alert("Import archive", isPresented: $confirming, presenting: archive) { archive in
       Button("Import these records") { importArchive(archive.data) }
       Button("Cancel", role: .cancel) {}

@@ -16,18 +16,54 @@ struct ManualAccountSheet: View {
   }
 
   var body: some View {
+    #if os(macOS)
+      dialog
+    #else
+      form
+    #endif
+  }
+
+  #if os(macOS)
+    private var dialog: some View {
+      Dialog(eyebrow: "Offline account", title: "Add an account") {
+        Text("Track a balance yourself. No bank connection required.").font(.caption).foregroundStyle(.mutedText)
+        if let error = model.error { Text(error).font(.caption).foregroundStyle(.negative) }
+        DialogField(label: "Account name") {
+          TextField("e.g. Emergency savings", text: $name).accessibilityIdentifier("accountName")
+        }
+        DialogField(label: "Institution") { TextField("Bank or personal account", text: $institution) }
+        DialogField(label: "Account type") { kindPicker.pickerStyle(.menu).buttonStyle(.plain) }
+        DialogField(label: "Current balance (USD)", note: "For cards and loans, enter a positive amount for money owed.") {
+          TextField("0.00", text: $balance).accessibilityIdentifier("accountBalance")
+        }
+      } buttons: {
+        Button("Cancel") { dismiss() }.buttonStyle(DialogButtonStyle())
+        Button("Save account") { save() }
+          .buttonStyle(DialogButtonStyle(primary: true))
+          .keyboardShortcut(.defaultAction)
+          .disabled(!ready || busy)
+      }
+      .interactiveDismissDisabled(!name.isEmpty || !balance.isEmpty)
+    }
+  #endif
+
+  private var kindPicker: some View {
+    Picker("Account type", selection: $kind) {
+      Text("Cash").tag(AccountKind.cash)
+      Text("Investment").tag(AccountKind.investment)
+      Text("Credit card").tag(AccountKind.credit)
+      Text("Other debt").tag(AccountKind.loan)
+    }
+  }
+
+  private var form: some View {
     NavigationStack {
       Form {
         if let error = model.error { ErrorSection(message: error) }
         Section {
           TextField("Account name, e.g. Emergency savings", text: $name).accessibilityIdentifier("accountName")
           TextField("Institution", text: $institution)
-          Picker("Account type", selection: $kind) {
-            Text("Cash").tag(AccountKind.cash)
-            Text("Investment").tag(AccountKind.investment)
-            Text("Credit card").tag(AccountKind.credit)
-            Text("Other debt").tag(AccountKind.loan)
-          }
+          kindPicker
           TextField("Current balance (USD)", text: $balance)
             .keyboardType(.numbersAndPunctuation)
             .accessibilityIdentifier("accountBalance")

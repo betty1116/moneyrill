@@ -33,6 +33,15 @@ struct RulesPage: View {
     #if os(macOS)
       mac
         .task { await load() }
+        #if DEBUG
+          // Development only: MONEYRILL_OPEN_SHEET=newRule opens the rule editor on a new rule.
+          .task {
+            if ProcessInfo.processInfo.environment["MONEYRILL_OPEN_SHEET"] == "newRule" {
+              try? await Task.sleep(for: .seconds(3))
+              editing = Editing(rule: nil)
+            }
+          }
+        #endif
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { edit in
           RuleEditor(rule: edit.rule, categories: categories)
         }

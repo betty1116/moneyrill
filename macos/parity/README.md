@@ -20,36 +20,39 @@ Status:
 
 ## Pages
 
-| #   | Page                               | Status | Screenshots                                                                                 |
-| --- | ---------------------------------- | ------ | ------------------------------------------------------------------------------------------- |
-| 01  | Home                               | close  | [web](shots/01-home-web.png) · [mac](shots/01-home-mac.png)                                 |
-| 02  | Accounts                           | close  | [web](shots/02-accounts-web.png) · [mac](shots/02-accounts-mac.png)                         |
-| 03  | Account page: checking             | close  | [web](shots/03-account-checking-web.png) · [mac](shots/03-account-checking-mac.png)         |
-| 04  | Account page: brokerage            | close  | [web](shots/04-account-brokerage-web.png) · [mac](shots/04-account-brokerage-mac.png)       |
-| 05  | Investments                        | close  | [web](shots/05-investments-web.png) · [mac](shots/05-investments-mac.png)                   |
-| 06  | Holding details (VTI)              | close  | [web](shots/06-holding-vti-web.png) · [mac](shots/06-holding-vti-mac.png)                   |
-| 07  | Transactions                       | close  | [web](shots/07-transactions-web.png) · [mac](shots/07-transactions-mac.png)                 |
-| 08  | Transaction details (docked panel) | close  | [web](shots/08-transaction-detail-web.png) · [mac](shots/08-transaction-detail-mac.png)     |
-| 09  | Reports: Cash flow                 | close  | [web](shots/09-reports-cash-flow-web.png) · [mac](shots/09-reports-cash-flow-mac.png)       |
-| 10  | Reports: Spending                  | close  | [web](shots/10-reports-spending-web.png) · [mac](shots/10-reports-spending-mac.png)         |
-| 11  | Reports: Income                    | close  | [web](shots/11-reports-income-web.png) · [mac](shots/11-reports-income-mac.png)             |
-| 12  | Category history (Groceries)       | close  | [web](shots/12-category-history-web.png) · [mac](shots/12-category-history-mac.png)         |
-| 13  | Settings: Connections              | close  | [web](shots/13-settings-connections-web.png) · [mac](shots/13-settings-connections-mac.png) |
-| 14  | Settings: Data                     | close  | [web](shots/14-settings-data-web.png) · [mac](shots/14-settings-data-mac.png)               |
-| 15  | Settings: Categories               | close  | [web](shots/15-settings-categories-web.png) · [mac](shots/15-settings-categories-mac.png)   |
-| 16  | Settings: Rules                    | close  | [web](shots/16-settings-rules-web.png) · [mac](shots/16-settings-rules-mac.png)             |
-| 17  | Settings: Sync                     | close  | [web](shots/17-settings-sync-web.png) · [mac](shots/17-settings-sync-mac.png)               |
-| 18  | Settings: Display                  | close  | [web](shots/18-settings-display-web.png) · [mac](shots/18-settings-display-mac.png)         |
-| 19  | Settings: Sign-in                  | close  | [web](shots/19-settings-sign-in-web.png) · [mac](shots/19-settings-sign-in-mac.png)         |
-| 20  | Merchant history (Whole Market)    | close  | [web](shots/20-merchant-history-web.png) · [mac](shots/20-merchant-history-mac.png)         |
-| 21  | Signed out                         | close  | [web](shots/21-signed-out-web.png) · [mac](shots/21-signed-out-mac.png)                     |
+| #   | Page                               | Status         | Screenshots                                                                                 |
+| --- | ---------------------------------- | -------------- | ------------------------------------------------------------------------------------------- |
+| 01  | Home                               | close          | [web](shots/01-home-web.png) · [mac](shots/01-home-mac.png)                                 |
+| 02  | Accounts                           | close          | [web](shots/02-accounts-web.png) · [mac](shots/02-accounts-mac.png)                         |
+| 03  | Account page: checking             | close          | [web](shots/03-account-checking-web.png) · [mac](shots/03-account-checking-mac.png)         |
+| 04  | Account page: brokerage            | close          | [web](shots/04-account-brokerage-web.png) · [mac](shots/04-account-brokerage-mac.png)       |
+| 05  | Investments                        | close          | [web](shots/05-investments-web.png) · [mac](shots/05-investments-mac.png)                   |
+| 06  | Holding details (VTI)              | close          | [web](shots/06-holding-vti-web.png) · [mac](shots/06-holding-vti-mac.png)                   |
+| 07  | Transactions                       | close          | [web](shots/07-transactions-web.png) · [mac](shots/07-transactions-mac.png)                 |
+| 08  | Transaction details (docked panel) | close          | [web](shots/08-transaction-detail-web.png) · [mac](shots/08-transaction-detail-mac.png)     |
+| 09  | Reports: Cash flow                 | close          | [web](shots/09-reports-cash-flow-web.png) · [mac](shots/09-reports-cash-flow-mac.png)       |
+| 10  | Reports: Spending                  | close          | [web](shots/10-reports-spending-web.png) · [mac](shots/10-reports-spending-mac.png)         |
+| 11  | Reports: Income                    | close          | [web](shots/11-reports-income-web.png) · [mac](shots/11-reports-income-mac.png)             |
+| 12  | Category history (Groceries)       | close          | [web](shots/12-category-history-web.png) · [mac](shots/12-category-history-mac.png)         |
+| 13  | Settings: Connections              | close          | [web](shots/13-settings-connections-web.png) · [mac](shots/13-settings-connections-mac.png) |
+| 14  | Settings: Data                     | close          | [web](shots/14-settings-data-web.png) · [mac](shots/14-settings-data-mac.png)               |
+| 15  | Settings: Categories               | close          | [web](shots/15-settings-categories-web.png) · [mac](shots/15-settings-categories-mac.png)   |
+| 16  | Settings: Rules                    | close          | [web](shots/16-settings-rules-web.png) · [mac](shots/16-settings-rules-mac.png)             |
+| 17  | Settings: Sync                     | close          | [web](shots/17-settings-sync-web.png) · [mac](shots/17-settings-sync-mac.png)               |
+| 18  | Settings: Display                  | close          | [web](shots/18-settings-display-web.png) · [mac](shots/18-settings-display-mac.png)         |
+| 19  | Settings: Sign-in                  | close          | [web](shots/19-settings-sign-in-web.png) · [mac](shots/19-settings-sign-in-mac.png)         |
+| 20  | Merchant history (Whole Market)    | close          | [web](shots/20-merchant-history-web.png) · [mac](shots/20-merchant-history-mac.png)         |
+| 21  | Signed out                         | close          | [web](shots/21-signed-out-web.png) · [mac](shots/21-signed-out-mac.png)                     |
+| 22  | Add transaction                    | close          | [web](shots/22-add-transaction-web.png) · [mac](shots/22-add-transaction-mac.png)           |
+| 23  | Add a manual account               | close          | [web](shots/23-manual-account-web.png) · [mac](shots/23-manual-account-mac.png)             |
+| 24  | Create rule                        | layout differs | [web](shots/24-new-rule-web.png) · [mac](shots/24-new-rule-mac.png)                         |
 
 Search is not a page of its own: on the web and the Mac alike, the top bar's search button opens Transactions (07).
 
-Not captured yet:
+Not captured:
 
-- The first-run screen (the Mac app's own; the web has none) and creating a passphrase
-- Sheets: add a manual account, edit holdings, edit a rule, add a transaction
+- Edit holdings: only a manual brokerage account has it, and the demo data has none, on the web or the Mac.
+- The first-run screen: the Mac app's own, so there is nothing on the web to compare it with.
 
 ## What differs, page by page
 
@@ -143,6 +146,18 @@ month is named under the bars, as on the web (12 too).
 
 Now the web's card: the mark, the name, a line, the passphrase labelled above its field and the button, the version at
 the bottom. What is left: the Mac adds "Use a different server" under the card, and the window keeps its title bar.
+
+### 22–23 Add transaction, add a manual account (close)
+
+Both were broken on the Mac: a Mac sheet's form puts labels in a column beside the fields, which cut them off. Now the
+web's dialog (`Dialog.swift`): a serif title and ✕, each field labelled above it on a soft fill, Cancel and the action
+at the bottom right. What is left: the web starts Add transaction on "Money in"; the Mac starts on "Money out", as the
+iPhone does.
+
+### 24 Create rule (layout differs)
+
+Usable, but a grouped form in one column. The web puts the conditions on the left and the update on the right, with
+Settings / Preview changes as tabs.
 
 ## Done so far
 

@@ -59,6 +59,13 @@ struct TransactionsScreen: View {
           open = store.paging.rows.first
         }
       }
+      // MONEYRILL_OPEN_SHEET=addTransaction opens the new-transaction sheet.
+      .task {
+        if ProcessInfo.processInfo.environment["MONEYRILL_OPEN_SHEET"] == "addTransaction" {
+          try? await Task.sleep(for: .seconds(3))
+          adding = true
+        }
+      }
     #endif
     // Investment accounts are off again on the next visit.
     .onChange(of: model.tab) { _, tab in
