@@ -64,6 +64,11 @@ struct NativeRoot: View {
       }
     }
     .background(.page)
+    // A holding opens in the web's drawer, over the whole window (the top bar too).
+    .sidePanel(
+      isPresented: Binding(
+        get: { model.input.openSecurity != nil }, set: { if !$0 { model.input.openSecurity = nil } })
+    ) { SecurityPanel() }
     .environment(model)
     .environment(\.money, model.money)
     .preferredColorScheme(model.appearance.colorScheme)

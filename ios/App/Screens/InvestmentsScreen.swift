@@ -37,10 +37,14 @@ struct InvestmentsScreen: View {
         }
       }
     #endif
-    .sheet(
-      isPresented: Binding(
-        get: { model.input.openSecurity != nil }, set: { if !$0 { model.input.openSecurity = nil } })
-    ) { SecuritySheet() }
+    #if os(iOS)
+      // On the Mac the window opens it in a drawer (NativeRoot).
+      .sheet(isPresented: securityOpen) { SecuritySheet() }
+    #endif
+  }
+
+  private var securityOpen: Binding<Bool> {
+    Binding(get: { model.input.openSecurity != nil }, set: { if !$0 { model.input.openSecurity = nil } })
   }
 
   private func list(_ derived: Derived) -> some View {

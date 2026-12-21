@@ -20,6 +20,7 @@ struct TransactionDetailSheet: View {
   @State private var changed = false
   @State private var splitting = false
   @State private var deleting = false
+  @State private var historyOpen = false
   @FocusState private var writing: Bool
 
   init(
@@ -48,7 +49,10 @@ struct TransactionDetailSheet: View {
           editable
           if t.source == .manual && !t.pending { ManualFields(transaction: t) { await save($0) } }
           notesSection
-          more
+          #if os(iOS)
+            // On the Mac the heading has these.
+            more
+          #endif
           if t.source == .manual {
             Section {
               Button("Delete transaction", role: .destructive) { deleting = true }
@@ -63,6 +67,16 @@ struct TransactionDetailSheet: View {
         .listRowBackground(Color.surface)
       }
       .formStyle(.grouped)
+      #if os(macOS)
+        // A destination inside a form's row is not seen: it goes on the form.
+        .navigationDestination(isPresented: $historyOpen) {
+          HistoryScreen(
+            target: HistoryTarget(
+              merchant: Transactions.merchantOf(t), type: t.amount.double < 0 ? .income : .expense,
+              scope: ReportScope(date: .all)),
+            categories: categories)
+        }
+      #endif
       .sheetPage()
       .listSectionSpacing(16)
       .contentMargins(.top, 0, for: .scrollContent)
@@ -111,6 +125,54 @@ struct TransactionDetailSheet: View {
     }
   }
 
+  #if os(macOS)
+    /// The web's panel heading: what it was and how much, left-aligned, the link to the others like it, where it came
+    /// from, and the original statement.
+    private var head: some View {
+      let t = transaction
+      let merchant = Transactions.merchantOf(t)
+      return Section {
+        VStack(alignment: .leading, spacing: 10) {
+          Text("TRANSACTION").font(.caption2.weight(.semibold)).tracking(1.2).foregroundStyle(.mutedText)
+          Text(merchant).font(.serif(28)).accessibilityAddTraits(.isHeader)
+          SignedAmount(value: t.amount.double).font(.serif(46, relativeTo: .largeTitle))
+          if let count {
+            // A button, not a NavigationLink: a link in a form row draws a chevron at the far side.
+            Button {
+              historyOpen = true
+            } label: {
+              Text("View \(count.formatted()) transaction\(count == 1 ? "" : "s")").underline()
+            }
+            .buttonStyle(.plain)
+            .font(.caption).foregroundStyle(.sage)
+            .accessibilityIdentifier("history")
+          }
+          Text(
+            [
+              "\(t.accountName)\(t.accountMask.map { " (…\($0))" } ?? "")", t.institution,
+              t.pending ? "Pending" : nil,
+            ].compactMap { $0 }.joined(separator: " · ")
+          )
+          .font(.caption).foregroundStyle(.mutedText)
+          if t.source == .manual {
+            LabeledContent("Source", value: "Added by you").labeledContentStyle(SettingsRow())
+          } else {
+            LabeledContent("Original statement") {
+              HStack(spacing: 6) {
+                Text(t.name).fontWeight(.medium).lineLimit(1)
+                Button("Copy original statement", systemImage: "doc.on.doc") { UIPasteboard.general.string = t.name }
+                  .labelStyle(.iconOnly).buttonStyle(.borderless)
+              }
+            }
+            .labeledContentStyle(SettingsRow())
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, 4)
+        .clearRow()
+      }
+    }
+  #else
   /// What it was, how much, when and where from.
   private var head: some View {
     let t = transaction
@@ -130,6 +192,7 @@ struct TransactionDetailSheet: View {
       .clearRow()
     }
   }
+  #endif
 
   @ViewBuilder private var activity: some View {
     let t = transaction

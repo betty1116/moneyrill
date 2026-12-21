@@ -20,27 +20,27 @@ Status:
 
 ## Pages
 
-| #   | Page                               | Status         | Screenshots                                                                                 |
-| --- | ---------------------------------- | -------------- | ------------------------------------------------------------------------------------------- |
-| 01  | Home                               | close          | [web](shots/01-home-web.png) · [mac](shots/01-home-mac.png)                                 |
-| 02  | Accounts                           | close          | [web](shots/02-accounts-web.png) · [mac](shots/02-accounts-mac.png)                         |
-| 03  | Account page: checking             | close          | [web](shots/03-account-checking-web.png) · [mac](shots/03-account-checking-mac.png)         |
-| 04  | Account page: brokerage            | close          | [web](shots/04-account-brokerage-web.png) · [mac](shots/04-account-brokerage-mac.png)       |
-| 05  | Investments                        | close          | [web](shots/05-investments-web.png) · [mac](shots/05-investments-mac.png)                   |
-| 06  | Holding details (VTI)              | layout differs | [web](shots/06-holding-vti-web.png) · [mac](shots/06-holding-vti-mac.png)                   |
-| 07  | Transactions                       | close          | [web](shots/07-transactions-web.png) · [mac](shots/07-transactions-mac.png)                 |
-| 08  | Transaction details (docked panel) | close          | [web](shots/08-transaction-detail-web.png) · [mac](shots/08-transaction-detail-mac.png)     |
-| 09  | Reports: Cash flow                 | close          | [web](shots/09-reports-cash-flow-web.png) · [mac](shots/09-reports-cash-flow-mac.png)       |
-| 10  | Reports: Spending                  | close          | [web](shots/10-reports-spending-web.png) · [mac](shots/10-reports-spending-mac.png)         |
-| 11  | Reports: Income                    | close          | [web](shots/11-reports-income-web.png) · [mac](shots/11-reports-income-mac.png)             |
-| 12  | Category history (Groceries)       | close          | [web](shots/12-category-history-web.png) · [mac](shots/12-category-history-mac.png)         |
-| 13  | Settings: Connections              | close          | [web](shots/13-settings-connections-web.png) · [mac](shots/13-settings-connections-mac.png) |
-| 14  | Settings: Data                     | close          | [web](shots/14-settings-data-web.png) · [mac](shots/14-settings-data-mac.png)               |
-| 15  | Settings: Categories               | close          | [web](shots/15-settings-categories-web.png) · [mac](shots/15-settings-categories-mac.png)   |
-| 16  | Settings: Rules                    | close          | [web](shots/16-settings-rules-web.png) · [mac](shots/16-settings-rules-mac.png)             |
-| 17  | Settings: Sync                     | close          | [web](shots/17-settings-sync-web.png) · [mac](shots/17-settings-sync-mac.png)               |
-| 18  | Settings: Display                  | close          | [web](shots/18-settings-display-web.png) · [mac](shots/18-settings-display-mac.png)         |
-| 19  | Settings: Sign-in                  | close          | [web](shots/19-settings-sign-in-web.png) · [mac](shots/19-settings-sign-in-mac.png)         |
+| #   | Page                               | Status | Screenshots                                                                                 |
+| --- | ---------------------------------- | ------ | ------------------------------------------------------------------------------------------- |
+| 01  | Home                               | close  | [web](shots/01-home-web.png) · [mac](shots/01-home-mac.png)                                 |
+| 02  | Accounts                           | close  | [web](shots/02-accounts-web.png) · [mac](shots/02-accounts-mac.png)                         |
+| 03  | Account page: checking             | close  | [web](shots/03-account-checking-web.png) · [mac](shots/03-account-checking-mac.png)         |
+| 04  | Account page: brokerage            | close  | [web](shots/04-account-brokerage-web.png) · [mac](shots/04-account-brokerage-mac.png)       |
+| 05  | Investments                        | close  | [web](shots/05-investments-web.png) · [mac](shots/05-investments-mac.png)                   |
+| 06  | Holding details (VTI)              | close  | [web](shots/06-holding-vti-web.png) · [mac](shots/06-holding-vti-mac.png)                   |
+| 07  | Transactions                       | close  | [web](shots/07-transactions-web.png) · [mac](shots/07-transactions-mac.png)                 |
+| 08  | Transaction details (docked panel) | close  | [web](shots/08-transaction-detail-web.png) · [mac](shots/08-transaction-detail-mac.png)     |
+| 09  | Reports: Cash flow                 | close  | [web](shots/09-reports-cash-flow-web.png) · [mac](shots/09-reports-cash-flow-mac.png)       |
+| 10  | Reports: Spending                  | close  | [web](shots/10-reports-spending-web.png) · [mac](shots/10-reports-spending-mac.png)         |
+| 11  | Reports: Income                    | close  | [web](shots/11-reports-income-web.png) · [mac](shots/11-reports-income-mac.png)             |
+| 12  | Category history (Groceries)       | close  | [web](shots/12-category-history-web.png) · [mac](shots/12-category-history-mac.png)         |
+| 13  | Settings: Connections              | close  | [web](shots/13-settings-connections-web.png) · [mac](shots/13-settings-connections-mac.png) |
+| 14  | Settings: Data                     | close  | [web](shots/14-settings-data-web.png) · [mac](shots/14-settings-data-mac.png)               |
+| 15  | Settings: Categories               | close  | [web](shots/15-settings-categories-web.png) · [mac](shots/15-settings-categories-mac.png)   |
+| 16  | Settings: Rules                    | close  | [web](shots/16-settings-rules-web.png) · [mac](shots/16-settings-rules-mac.png)             |
+| 17  | Settings: Sync                     | close  | [web](shots/17-settings-sync-web.png) · [mac](shots/17-settings-sync-mac.png)               |
+| 18  | Settings: Display                  | close  | [web](shots/18-settings-display-web.png) · [mac](shots/18-settings-display-mac.png)         |
+| 19  | Settings: Sign-in                  | close  | [web](shots/19-settings-sign-in-web.png) · [mac](shots/19-settings-sign-in-mac.png)         |
 
 Not captured yet, all to do:
 
@@ -85,13 +85,11 @@ value with its return, gain and contributions beside it, and the chart; the allo
 Security, a sentence, one stacked bar, the list) beside the holdings table (Security, Shares, Price, Value, Change,
 sorted by the column clicked, Export CSV).
 
-### 06 Holding details (layout differs)
+### 06 Holding details (close)
 
-- The web opens a drawer on the right, over the page, like the transaction panel. The Mac opens a centred sheet with
-  Done.
-- The sheet was empty on the Mac (a list in a Mac sheet has no size). Fixed: it now has a minimum size and shows the
-  chart, the summary and the accounts.
-- The web's ranges are 1M, 2M, 3M, 6M, YTD, 1Y, All. The Mac's are 1M, 3M, YTD, 1Y, All.
+Now the web's drawer: it opens over the right of the window with the page (top bar too) dimmed, and closes with ✕,
+Escape or a click on the page. The symbol, the name, the price and its change, the ranges (with 2M and 6M), the chart,
+the summary and the accounts. (`SidePanel.swift`, opened by `NativeRoot`.)
 
 ### 07 Transactions (close)
 
@@ -101,12 +99,9 @@ sorted by the column clicked, Export CSV).
 
 ### 08 Transaction details (close)
 
-- The web's panel:
-  - A left-aligned name and amount, with a "View 101 transactions" link.
-  - The fields (date, category, notes) as boxed inputs.
-- The Mac's panel:
-  - A centred icon, name and amount.
-  - A grouped form, with the history link as a row.
+Now the web's heading: "TRANSACTION", the name and the amount left-aligned, a "View 101 transactions" link, the
+account, institution and status on one line, and the original statement with a copy button. What is left: the fields
+(category, date, notes) are a grouped form, where the web has boxed inputs with their labels above.
 
 ### 09 Reports: Cash flow (close)
 
