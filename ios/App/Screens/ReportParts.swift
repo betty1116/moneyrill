@@ -69,6 +69,43 @@ struct ReportTransactions: View {
   }
 }
 
+/// The same transactions as cards' content for the wide page, which is not a List.
+struct ReportTransactionsCard: View {
+  @Environment(AppModel.self) private var model
+  @Environment(\.money) private var money
+  let list: ReportList
+  let filter: TransactionFilter
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Transactions").font(.headline)
+      if let error = list.error { Text(error).font(.caption) }
+      if list.error == nil && list.paging.rows.isEmpty {
+        Text("No transactions.").font(.caption).foregroundStyle(.mutedText)
+      }
+      ForEach(Transactions.groupByDate(list.paging.rows)) { day in
+        HStack {
+          Text(Transactions.dayHeading(day.date))
+          Spacer()
+          Text(TransactionText.dayTotal(day.net, format: money)).wholeAmount()
+        }
+        .font(.caption)
+        .foregroundStyle(.mutedText)
+        .padding(.top, 6)
+        ForEach(day.rows) { row in
+          Button { list.open = row } label: { TransactionRow(transaction: row) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("transaction")
+        }
+      }
+      if list.paging.cursor != nil {
+        Button("Load more") { Task { await list.load(filter, model, more: true) } }
+          .buttonStyle(.plain).foregroundStyle(.sage)
+      }
+    }
+  }
+}
+
 private struct ReportListLoader: ViewModifier {
   private struct Key: Equatable {
     let filter: TransactionFilter?
@@ -118,6 +155,37 @@ struct ReportSummary: View {
       LabeledContent("Last transaction", value: s.lastDate.map { Transactions.longDate($0.iso) } ?? "—")
     }
     .listRowBackground(Color.surface)
+  }
+}
+
+/// The summary as a card's content for the wide page.
+struct ReportSummaryCard: View {
+  @Environment(\.money) private var money
+  let type: CategoryType
+  let report: CategoryReport
+
+  var body: some View {
+    let s = report.summary
+    VStack(alignment: .leading, spacing: 10) {
+      Text("Summary").font(.headline)
+      row("Total transactions", s.count.formatted())
+      row("Largest transaction", money.cash(s.largest.double))
+      row("Average transaction", money.cash(s.average.double))
+      row(
+        "Total \(type == .expense ? "spending" : "income")",
+        (type == .income ? "+" : "") + money.cash(report.total.double))
+      row("First transaction", s.firstDate.map { Transactions.longDate($0.iso) } ?? "—")
+      row("Last transaction", s.lastDate.map { Transactions.longDate($0.iso) } ?? "—")
+    }
+  }
+
+  private func row(_ label: String, _ value: String) -> some View {
+    HStack {
+      Text(label).foregroundStyle(.mutedText)
+      Spacer()
+      Text(value).wholeAmount()
+    }
+    .font(.subheadline)
   }
 }
 

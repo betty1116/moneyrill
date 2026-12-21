@@ -50,7 +50,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Only one Moneyrill may run on this Mac's data: a second copy would share the database and the Tailscale node. A second
+    /// launch brings the running one forward and quits. A copy on its own data (MONEYRILL_SUPPORT_DIR, development) is exempt.
+    private func anotherCopyIsRunning() -> Bool {
+        if ProcessInfo.processInfo.environment["MONEYRILL_SUPPORT_DIR"] != nil { return false }
+        guard let id = Bundle.main.bundleIdentifier else { return false }
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+            .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && !$0.isTerminated }
+        guard let running = others.first else { return false }
+        running.activate()
+        return true
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if anotherCopyIsRunning() {
+            quitForReal = true
+            NSApp.terminate(nil)
+            return
+        }
         power.apply(Power.keepAwakeWanted)
         MainActor.assumeIsolated { Backend.shared.start() }
         followWindows()

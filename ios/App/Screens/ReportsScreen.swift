@@ -45,7 +45,7 @@ struct ReportsScreen: View {
   var body: some View {
     @Bindable var model = model
     Group {
-      if size != .compact && model.reportPage == .cashFlow { wide } else { phoneList }
+      if size != .compact { model.reportPage == .cashFlow ? AnyView(wide) : AnyView(wideCategory) } else { phoneList }
     }
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
     .reportList(
@@ -88,20 +88,7 @@ struct ReportsScreen: View {
     @Bindable var model = model
     ScrollView {
       VStack(alignment: .leading, spacing: 24) {
-        PageHeading(title: "Reports", sentence: sentence) {
-          HStack(spacing: 10) {
-            Picker("Reports", selection: $model.reportPage) {
-              ForEach(ReportPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 290)
-            ReportDateButton(spec: $model.reportScope.date)
-            Button { filtering = true } label: {
-              FilterIcon(on: model.reportScope.filterCount > 0, inBar: true)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("reportFilters")
-          }
-        }
+        wideHeading
         if let error { ErrorBanner(message: error) { Task { await load() } } }
         if let data = cashFlow {
           if data.firstDate == nil {
@@ -123,6 +110,82 @@ struct ReportsScreen: View {
                 .gridSpan(medium: 1, wide: 6)
             }
             breakdownSections(data, only: true)
+          }
+        } else {
+          ProgressView().frame(maxWidth: .infinity)
+        }
+        PageFooter()
+      }
+      .pagePadding(windowWidth)
+      .padding(.top, 8).padding(.bottom, 16)
+      .pageWidth()
+    }
+  }
+
+  @ViewBuilder private var wideHeading: some View {
+    @Bindable var model = model
+    PageHeading(title: "Reports", sentence: sentence) {
+      HStack(spacing: 10) {
+        Picker("Reports", selection: $model.reportPage) {
+          ForEach(ReportPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented).labelsHidden().frame(width: 290)
+        ReportDateButton(spec: $model.reportScope.date)
+        Button { filtering = true } label: {
+          FilterIcon(on: model.reportScope.filterCount > 0, inBar: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("reportFilters")
+      }
+    }
+  }
+
+  /// The web's wide Spending and Income pages: the donut beside the categories, then the transactions and a summary.
+  @ViewBuilder private var wideCategory: some View {
+    let noun = type == .expense ? "spending" : "income"
+    ScrollView {
+      VStack(alignment: .leading, spacing: 24) {
+        wideHeading
+        if let error { ErrorBanner(message: error) { Task { await load() } } }
+        if let data = breakdown, data.type == type {
+          let legend = Reports.legend(data.slices)
+          let bounds = ReportDates.resolveSpec(model.reportScope.date, today)
+          if legend.all.isEmpty {
+            Text(emptyText(noun)).font(.caption).foregroundStyle(.mutedText)
+          } else {
+            DenseGrid(size: size, spacing: 16) {
+              ZenCard(spacing: 12) {
+                HStack {
+                  Text(
+                    ReportDates.rangeLabel(
+                      bounds.from ?? data.summary.firstDate?.iso, bounds.to ?? data.summary.lastDate?.iso)
+                  )
+                  .font(.caption).foregroundStyle(.mutedText)
+                  Spacer()
+                  csvLink(
+                    "\(noun)-by-category.csv", ["Category", "Group", "Amount", "Share (%)"],
+                    data.slices.map { [$0.category.name, $0.category.group, "\($0.amount.value)", "\($0.share)"] })
+                }
+                donut(data, legend.items)
+              }
+              .gridSpan(medium: 1, wide: 5)
+              ZenCard(spacing: 10) {
+                ForEach(allLegend ? legend.all : legend.items) { item in legendRow(data, item) }
+                if legend.all.count > legend.items.count {
+                  Button(allLegend ? "Show fewer categories" : "Show all categories") { allLegend.toggle() }
+                    .buttonStyle(.plain).font(.subheadline).foregroundStyle(.sage)
+                }
+              }
+              .gridSpan(medium: 1, wide: 7)
+            }
+          }
+          DenseGrid(size: size, spacing: 16) {
+            ZenCard(spacing: 10) {
+              ReportTransactionsCard(list: list, filter: reportFilter(model.reportScope.query(today: today), type: type))
+            }
+            .gridSpan(medium: 1, wide: 8)
+            ZenCard(spacing: 10) { ReportSummaryCard(type: type, report: data) }
+              .gridSpan(medium: 1, wide: 4)
           }
         } else {
           ProgressView().frame(maxWidth: .infinity)

@@ -76,6 +76,7 @@ struct NativeRoot: View {
         if case .signedIn = model.phase, let name = env["MONEYRILL_SECTION"], let s = MacSection(rawValue: name) {
           section = s
           model.tab = s.tab
+          if let page = env["MONEYRILL_REPORT_PAGE"].flatMap(ReportPage.init(rawValue:)) { model.reportPage = page }
           // Once more after the data has loaded: the first choice can be overtaken while the app is still starting.
           Task {
             try? await Task.sleep(for: .seconds(6))
