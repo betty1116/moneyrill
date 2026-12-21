@@ -221,10 +221,18 @@ func periodAxis(_ labels: [String]) -> [String] {
 
 /// The "…" menu of a chart card.
 func csvLink(_ name: String, _ header: [String], _ rows: [[String?]]) -> some View {
-  Menu("More", systemImage: "ellipsis") {
+  #if os(macOS)
+    // The web's CSV button.
     ShareLink(item: CSVFile(name: name) { Reports.toCsv(header, rows) }, preview: SharePreview(name)) {
-      Label("Export CSV", systemImage: "square.and.arrow.up")
+      Label("CSV", systemImage: "arrow.down.to.line")
     }
-  }
-  .labelStyle(.iconOnly)
+    .buttonStyle(SettingsButtonStyle())
+  #else
+    Menu("More", systemImage: "ellipsis") {
+      ShareLink(item: CSVFile(name: name) { Reports.toCsv(header, rows) }, preview: SharePreview(name)) {
+        Label("Export CSV", systemImage: "square.and.arrow.up")
+      }
+    }
+    .labelStyle(.iconOnly)
+  #endif
 }

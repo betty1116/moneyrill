@@ -182,14 +182,24 @@ struct ReportDateButton: View {
     Button {
       dates = true
     } label: {
-      HStack(spacing: 4) {
-        Text(ReportDates.specLabel(spec))
-        Image(systemName: "chevron.down").font(.caption.weight(.semibold))
-      }
-      .font(.body.weight(.medium))
-      .foregroundStyle(.sage)
-      .padding(.vertical, 8)
-      .contentShape(Rectangle())
+      #if os(macOS)
+        // The web's pill: a calendar and the range.
+        Label(ReportDates.specLabel(spec), systemImage: "calendar")
+          .font(.caption.weight(.medium))
+          .foregroundStyle(.sage)
+          .padding(.horizontal, 14).padding(.vertical, 8)
+          .background(Color.sage.opacity(0.14), in: Capsule())
+          .contentShape(Capsule())
+      #else
+        HStack(spacing: 4) {
+          Text(ReportDates.specLabel(spec))
+          Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+        }
+        .font(.body.weight(.medium))
+        .foregroundStyle(.sage)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+      #endif
     }
     .buttonStyle(.borderless)
     .accessibilityIdentifier("reportDate")

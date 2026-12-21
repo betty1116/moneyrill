@@ -96,6 +96,25 @@ import SwiftUI
     static var settingsPrimary: SettingsButtonStyle { SettingsButtonStyle(prominent: true) }
   }
 
+  /// The web's page pills (Reports' Cash flow, Spending, Income; Filters): the chosen one light on dark, the others
+  /// on the muted fill; `outlined` adds an edge instead.
+  struct PillStyle: ButtonStyle {
+    let selected: Bool
+    var outlined = false
+
+    func makeBody(configuration: Configuration) -> some View {
+      configuration.label
+        .font(.caption.weight(.medium))
+        .padding(.horizontal, 15)
+        .padding(.vertical, 8)
+        .foregroundStyle(selected ? Color.page : Color.textColor.opacity(0.85))
+        .background(selected ? Color.textColor : outlined ? Color.clear : Color.mutedSurface, in: Capsule())
+        .overlay { if outlined { Capsule().strokeBorder(.hairline) } }
+        .opacity(configuration.isPressed ? 0.7 : 1)
+        .contentShape(Capsule())
+    }
+  }
+
   /// A label and its value on one line, with a hairline under it (the web's summary rows).
   struct SettingsRow: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {

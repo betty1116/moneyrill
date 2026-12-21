@@ -30,9 +30,9 @@ Status:
 | 06  | Holding details (VTI)              | layout differs | [web](shots/06-holding-vti-web.png) · [mac](shots/06-holding-vti-mac.png)                   |
 | 07  | Transactions                       | close          | [web](shots/07-transactions-web.png) · [mac](shots/07-transactions-mac.png)                 |
 | 08  | Transaction details (docked panel) | close          | [web](shots/08-transaction-detail-web.png) · [mac](shots/08-transaction-detail-mac.png)     |
-| 09  | Reports: Cash flow                 | layout differs | [web](shots/09-reports-cash-flow-web.png) · [mac](shots/09-reports-cash-flow-mac.png)       |
-| 10  | Reports: Spending                  | layout differs | [web](shots/10-reports-spending-web.png) · [mac](shots/10-reports-spending-mac.png)         |
-| 11  | Reports: Income                    | layout differs | [web](shots/11-reports-income-web.png) · [mac](shots/11-reports-income-mac.png)             |
+| 09  | Reports: Cash flow                 | close          | [web](shots/09-reports-cash-flow-web.png) · [mac](shots/09-reports-cash-flow-mac.png)       |
+| 10  | Reports: Spending                  | close          | [web](shots/10-reports-spending-web.png) · [mac](shots/10-reports-spending-mac.png)         |
+| 11  | Reports: Income                    | close          | [web](shots/11-reports-income-web.png) · [mac](shots/11-reports-income-mac.png)             |
 | 12  | Category history (Groceries)       | close          | [web](shots/12-category-history-web.png) · [mac](shots/12-category-history-mac.png)         |
 | 13  | Settings: Connections              | close          | [web](shots/13-settings-connections-web.png) · [mac](shots/13-settings-connections-mac.png) |
 | 14  | Settings: Data                     | close          | [web](shots/14-settings-data-web.png) · [mac](shots/14-settings-data-mac.png)               |
@@ -111,20 +111,20 @@ Connection status cards. What is left:
   - A centred icon, name and amount.
   - A grouped form, with the history link as a row.
 
-### 09 Reports: Cash flow (layout differs)
+### 09 Reports: Cash flow (close)
 
-- Chart: the web draws income and expenses as bars side by side, with every month labelled. The Mac draws income up
-  and expenses down from zero, labelling every third month.
-- Header: the web has Cash flow, Spending, Income, "This year" and Filters as separate pill buttons. The Mac uses a
-  segmented control, a "This year" menu and a filter icon.
-- The web has a CSV button and a date-range row above the two cards; the Mac has neither.
+Now the web's: pills for Cash flow, Spending, Income, the range and Filters; income and expenses side by side for each
+period with every period named, the legend, the interval and a CSV button. What is left:
 
-### 10–11 Reports: Spending and Income (layout differs)
+- The web has one period row above the two breakdown cards ("Dec 1 – Dec 20, 2026", a period menu); the Mac has a
+  period menu in each card.
+- The breakdown cards: the web has a small heading ("Spending by category"), "Where it went this month" and an
+  "Open Spending →" link at the top; the Mac has the title and the menu, and the link at the bottom.
 
-- Web: one card, with the donut on the left and the legend in four columns. Mac: two cards, the donut, then the legend
-  as a list.
-- Transactions: web table rows, Mac iPhone rows (as 03).
-- Header as 09.
+### 10–11 Reports: Spending and Income (close)
+
+Now the web's: one card with the range as its title and CSV, the donut, and the legend in four columns; the
+transactions as the web's table beside the summary.
 
 ### 12 Category history (close)
 
@@ -162,7 +162,7 @@ grouped forms. What is left:
 1. ~~Settings (13–19): one shared card style replaces the grouped form.~~ Done.
 2. ~~The account page (03–04) and category history (12): the same 2/3 + 1/3 layout, with a breadcrumb.~~ Done.
 3. Table rows for transactions and holdings on wide pages: ~~03, 04, 10–12~~ done (`TransactionTable.swift`); 05 left.
-4. Reports (09–11): the side-by-side bars, the one-card donut, the header buttons.
+4. ~~Reports (09–11): the side-by-side bars, the one-card donut, the header buttons.~~ Done.
 5. Holding details as a docked panel (06), as Transactions does.
 6. The small items under "close" (01, 02, 07, 08), such as ranges, digits and sparklines.
 7. The pages not yet captured.

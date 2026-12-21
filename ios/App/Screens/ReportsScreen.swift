@@ -94,7 +94,11 @@ struct ReportsScreen: View {
           if data.firstDate == nil {
             Text(emptyText("income or spending")).font(.caption).foregroundStyle(.mutedText)
           } else {
-            ZenCard { trend(data) }
+            #if os(macOS)
+              ZenCard { wideTrend(data) }
+            #else
+              ZenCard { trend(data) }
+            #endif
             HStack(spacing: 16) {
               stat("Total income", money.cash(data.totals.income.double), tone: .positive)
               stat("Total expenses", money.cash(data.totals.expenses.double), tone: .clay)
@@ -125,17 +129,33 @@ struct ReportsScreen: View {
   @ViewBuilder private var wideHeading: some View {
     @Bindable var model = model
     PageHeading(title: "Reports", sentence: sentence) {
-      HStack(spacing: 10) {
-        Picker("Reports", selection: $model.reportPage) {
-          ForEach(ReportPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-        }
-        .pickerStyle(.segmented).labelsHidden().frame(width: 290)
-        ReportDateButton(spec: $model.reportScope.date)
-        Button { filtering = true } label: {
-          FilterIcon(on: model.reportScope.filterCount > 0, inBar: true)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("reportFilters")
+      HStack(spacing: 8) {
+        #if os(macOS)
+          // The web's pills: one per report, the range, then Filters.
+          ForEach(ReportPage.allCases, id: \.self) { page in
+            Button(page.rawValue) { model.reportPage = page }
+              .buttonStyle(PillStyle(selected: model.reportPage == page))
+          }
+          ReportDateButton(spec: $model.reportScope.date).padding(.leading, 4)
+          Button { filtering = true } label: {
+            Label(
+              model.reportScope.filterCount > 0 ? "Filters (\(model.reportScope.filterCount))" : "Filters",
+              systemImage: "line.3.horizontal.decrease")
+          }
+          .buttonStyle(PillStyle(selected: false, outlined: true))
+          .accessibilityIdentifier("reportFilters")
+        #else
+          Picker("Reports", selection: $model.reportPage) {
+            ForEach(ReportPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+          }
+          .pickerStyle(.segmented).labelsHidden().frame(width: 290)
+          ReportDateButton(spec: $model.reportScope.date)
+          Button { filtering = true } label: {
+            FilterIcon(on: model.reportScope.filterCount > 0, inBar: true)
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("reportFilters")
+        #endif
       }
     }
   }
@@ -153,6 +173,33 @@ struct ReportsScreen: View {
           if legend.all.isEmpty {
             Text(emptyText(noun)).font(.caption).foregroundStyle(.mutedText)
           } else {
+            #if os(macOS)
+              ZenCard(spacing: 16) {
+                HStack {
+                  Text(
+                    ReportDates.rangeLabel(
+                      bounds.from ?? data.summary.firstDate?.iso, bounds.to ?? data.summary.lastDate?.iso)
+                  )
+                  .font(.serif(22))
+                  Spacer()
+                  csvLink(
+                    "\(noun)-by-category.csv", ["Category", "Group", "Amount", "Share (%)"],
+                    data.slices.map { [$0.category.name, $0.category.group, "\($0.amount.value)", "\($0.share)"] })
+                }
+                HStack(alignment: .center, spacing: 40) {
+                  donut(data, legend.items).frame(width: 260)
+                  VStack(alignment: .leading, spacing: 14) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .topLeading), count: 4), spacing: 16) {
+                      ForEach(allLegend ? legend.all : legend.items) { item in legendCell(data, item) }
+                    }
+                    if legend.all.count > legend.items.count {
+                      Button(allLegend ? "Show fewer categories" : "Show all categories") { allLegend.toggle() }
+                        .buttonStyle(.plain).font(.caption).foregroundStyle(.sage)
+                    }
+                  }
+                }
+              }
+            #else
             DenseGrid(size: size, spacing: 16) {
               ZenCard(spacing: 12) {
                 HStack {
@@ -178,6 +225,7 @@ struct ReportsScreen: View {
               }
               .gridSpan(medium: 1, wide: 7)
             }
+            #endif
           }
           DenseGrid(size: size, spacing: 16) {
             ZenCard(spacing: 10) {
@@ -384,6 +432,62 @@ struct ReportsScreen: View {
     .listRowBackground(Color.surface)
   }
 
+  #if os(macOS)
+    /// The web's cash flow chart: income and expenses side by side for each period, every period named.
+    private func wideTrend(_ data: CashFlowReport) -> some View {
+      let rows = Reports.chartRows(data.series, interval)
+      let picked = choice.bounds(today: today, interval: interval, from: query.from?.iso, to: query.to?.iso)?.start
+      let unit = Self.intervals.first { $0.0 == interval }?.1.lowercased() ?? ""
+      return VStack(alignment: .leading, spacing: 14) {
+        HStack(spacing: 12) {
+          Text("Income and expenses · \(unit)").font(.caption).foregroundStyle(.mutedText)
+          Spacer()
+          HStack(spacing: 12) {
+            Label { Text("Income") } icon: { Circle().fill(Color.positive).frame(width: 7, height: 7) }
+            Label { Text("Expenses") } icon: { Circle().fill(Color.clay).frame(width: 7, height: 7) }
+          }
+          .font(.caption2).foregroundStyle(.mutedText)
+          Picker("Interval", selection: $interval) {
+            ForEach(Self.intervals, id: \.0) { Text($0.1).tag($0.0) }
+          }
+          .labelsHidden().fixedSize().controlSize(.small)
+          .accessibilityIdentifier("interval")
+          csvLink(
+            "cash-flow.csv", ["Period start", "Period end", "Income", "Expenses", "Net"],
+            data.series.map {
+              [$0.start.iso, $0.end.iso, "\($0.income.value)", "\($0.expenses.value)", "\($0.net.value)"]
+            })
+        }
+        Chart {
+          ForEach(rows, id: \.start) { row in
+            ForEach([("Income", row.income), ("Expenses", abs(row.expenses))], id: \.0) { kind, value in
+              BarMark(x: .value("Period", row.label), y: .value(kind, value), width: .ratio(0.8))
+                .position(by: .value("Kind", kind), axis: .horizontal, span: .ratio(0.7))
+                .foregroundStyle(by: .value("Kind", kind))
+                .cornerRadius(4)
+                .opacity((picked.map { $0 == row.start } ?? (row.start == rows.last?.start)) ? 1 : 0.55)
+                .accessibilityLabel("\(row.label), \(kind)")
+                .accessibilityValue(money.cash(value))
+            }
+          }
+        }
+        .chartForegroundStyleScale(["Income": Color.positive, "Expenses": Color.clay])
+        .chartLegend(.hidden)
+        .chartXAxis {
+          AxisMarks { _ in AxisValueLabel().foregroundStyle(Color.zen(.chartTick)) }
+        }
+        .chartYAxis(.hidden)
+        .chartXSelection(value: $barDate)
+        .frame(height: 200)
+        .accessibilityIdentifier("cashFlowChart")
+        .onChange(of: barDate) { _, label in
+          guard let row = rows.first(where: { $0.label == label }) else { return }
+          choice = picked == row.start ? .whole : .period(row.start, row.end)
+        }
+      }
+    }
+  #endif
+
   private func averages(_ data: CashFlowReport) -> [(kind: String, amount: Double)] {
     [("Income", data.series.map { ("\($0.income.value)", $0.partial) }),
      ("Expenses", data.series.map { ("\(abs($0.expenses.value))", $0.partial) })]
@@ -586,6 +690,27 @@ struct ReportsScreen: View {
       }
     }
     .frame(height: 220)
+  }
+
+  /// The web's wide legend: a dot and the category, its amount and share under it.
+  private func legendCell(_ data: CategoryReport, _ item: LegendItem) -> some View {
+    Button {
+      if let slice = data.slices.first(where: { $0.category.id == item.categoryID }) { open(slice.category, type) }
+    } label: {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Circle().fill(color(item.color)).frame(width: 8, height: 8)
+        VStack(alignment: .leading, spacing: 3) {
+          Text(item.label).lineLimit(1).font(.caption)
+          Text("\(money.cash(Double(item.amount))) (\(item.share.formatted())%)")
+            .wholeAmount().font(.caption2).foregroundStyle(.mutedText)
+        }
+      }
+      .foregroundStyle(.textColor)
+      .accessibilityElement(children: .combine)
+    }
+    .buttonStyle(.plain)
+    .disabled(item.categoryID == nil)
+    .accessibilityIdentifier("slice")
   }
 
   private func legendRow(_ data: CategoryReport, _ item: LegendItem) -> some View {
