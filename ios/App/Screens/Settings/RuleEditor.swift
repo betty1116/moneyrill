@@ -36,6 +36,79 @@ struct RuleEditor: View {
   }
 
   var body: some View {
+    #if os(macOS)
+      wide
+    #else
+      form
+    #endif
+  }
+
+  #if os(macOS)
+    /// The web's editor: Settings and Preview as tabs, the criteria on the left and the update on the right, then
+    /// whether to update existing transactions.
+    private var wide: some View {
+      NavigationStack {
+        VStack(alignment: .leading, spacing: 0) {
+          if let error { Text(error).font(.caption).foregroundStyle(.negative).padding(.horizontal, 20) }
+          Picker("View", selection: $showingPreview) {
+            Text("Settings").tag(false)
+            Text("Preview changes \(preview?.total ?? 0)").tag(true)
+          }
+          .pickerStyle(.segmented).labelsHidden().fixedSize()
+          .padding(.horizontal, 20).padding(.top, 12)
+          if showingPreview {
+            Form { changes }.settingsStyle(rule == nil ? "Create rule" : "Edit rule")
+          } else {
+            HStack(alignment: .top, spacing: 0) {
+              Form {
+                Section {} header: { Text("If transaction matches criteria…") }
+                criteria
+              }
+              .settingsStyle(rule == nil ? "Create rule" : "Edit rule")
+              Form { update }.settingsStyle(rule == nil ? "Create rule" : "Edit rule")
+            }
+          }
+          Divider().overlay(Color.hairline)
+          HStack(spacing: 12) {
+            Toggle("Update existing transactions", isOn: $apply).toggleStyle(.checkbox)
+            Spacer()
+            Text(preview.map { Rules.matchSummary(matching: $0.matching, skipped: $0.skipped) } ?? problem ?? "")
+              .font(.caption).foregroundStyle(.mutedText)
+            if rule != nil {
+              Button("Delete rule", role: .destructive) { deleting = true }
+                .confirmationDialog("Delete this rule?", isPresented: $deleting, titleVisibility: .visible) {
+                  Button("Delete and restore automatic categories", role: .destructive) { remove(revert: true) }
+                  Button("Delete and keep the categories", role: .destructive) { remove(revert: false) }
+                }
+            }
+          }
+          .padding(.horizontal, 20).padding(.vertical, 12)
+        }
+        .background(.page)
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+          ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(key == nil || busy) }
+        }
+        .task(id: key) { await loadPreview() }
+      }
+      .frame(minWidth: 820, idealWidth: 860, minHeight: 600, idealHeight: 640)
+      .tint(.sage)
+    }
+  #endif
+
+  private func loadPreview() async {
+    guard let key else {
+      preview = nil
+      return
+    }
+    // A short pause, so typing does not ask on every letter.
+    try? await Task.sleep(for: .milliseconds(300))
+    if Task.isCancelled { return }
+    let found = try? await model.client?.previewRule(key.conditions, categoryID: key.category, ruleID: rule?.id)
+    if !Task.isCancelled { preview = found }
+  }
+
+  private var form: some View {
     NavigationStack {
       Form {
         if let error { ErrorSection(message: error) }
@@ -68,17 +141,7 @@ struct RuleEditor: View {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(key == nil || busy) }
       }
-      .task(id: key) {
-        guard let key else {
-          preview = nil
-          return
-        }
-        // A short pause, so typing does not ask on every letter.
-        try? await Task.sleep(for: .milliseconds(300))
-        if Task.isCancelled { return }
-        let found = try? await model.client?.previewRule(key.conditions, categoryID: key.category, ruleID: rule?.id)
-        if !Task.isCancelled { preview = found }
-      }
+      .task(id: key) { await loadPreview() }
     }
     .tint(.sage)
   }
@@ -113,6 +176,11 @@ struct RuleEditor: View {
   }
 
   @ViewBuilder private var conditions: some View {
+    criteria
+    update
+  }
+
+  @ViewBuilder private var criteria: some View {
     TextConditionSection(
       title: "Merchant name", prompt: "e.g. costco", on: $draft.merchantOn, op: $draft.merchantOp,
       values: $draft.merchantValues)
@@ -163,6 +231,9 @@ struct RuleEditor: View {
         }
       }
     }
+  }
+
+  private var update: some View {
     Section {
       Picker("Category to apply", selection: $draft.categoryId) {
         Text("Choose a category").tag(Int?.none)

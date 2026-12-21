@@ -154,10 +154,11 @@ web's dialog (`Dialog.swift`): a serif title and ✕, each field labelled above 
 at the bottom right. What is left: the web starts Add transaction on "Money in"; the Mac starts on "Money out", as the
 iPhone does.
 
-### 24 Create rule (layout differs)
+### 24 Create rule (close)
 
-Usable, but a grouped form in one column. The web puts the conditions on the left and the update on the right, with
-Settings / Preview changes as tabs.
+Now the web's layout: Settings / Preview changes as tabs, the criteria on the left, the category to apply on the right,
+and "Update existing transactions" with the match count at the bottom. What is left: the web's title and ✕ are in the
+dialog; the Mac's are in the sheet's bar with Cancel and Save.
 
 ## Done so far
 
