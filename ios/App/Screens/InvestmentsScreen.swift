@@ -70,6 +70,15 @@ struct InvestmentsScreen: View {
     let positions = derived.positions
     return ScrollView {
       VStack(alignment: .leading, spacing: 24) {
+        #if os(macOS)
+          PageHeading(title: "Investments", sentence: sentence(derived))
+          ZenCard { wideValue(derived) }
+          if let error = model.error { ErrorBanner(message: error) { Task { await model.load() } } }
+          DenseGrid(size: size, spacing: 20) {
+            ZenCard(spacing: 14) { allocation(derived) }.gridSpan(medium: 1, wide: 5)
+            ZenCard(spacing: 0) { holdingsTable(derived) }.gridSpan(medium: 1, wide: 7)
+          }
+        #else
         PageHeading(title: "Investments", sentence: sentence(derived)) { picker(derived) }
         ZenCard { value(derived) }
         if let error = model.error { ErrorBanner(message: error) { Task { await model.load() } } }
@@ -115,6 +124,7 @@ struct InvestmentsScreen: View {
           }
           .gridSpan(medium: 1, wide: 8)
         }
+        #endif
         PageFooter()
       }
       .pagePadding(windowWidth)
@@ -125,6 +135,167 @@ struct InvestmentsScreen: View {
   }
 
   private static let dots: [Color] = [.sage, .sage.opacity(0.6), .clay, .mutedText]
+
+  #if os(macOS)
+    /// The web's portfolio card: the accounts to count beside the title and the ranges at the top right, the value
+    /// with its return, gain and contributions beside it, then the chart.
+    @ViewBuilder private func wideValue(_ derived: Derived) -> some View {
+      @Bindable var model = model
+      let returns = derived.returns
+      let ret: Double? =
+        if let returns { returns.ret.map { $0 * 100 } } else { MoneyFormat.pct(derived.portfolio, derived.portfolioStart) }
+      let gain = returns?.gain ?? MoneyFormat.delta(derived.portfolio, derived.portfolioStart)
+      let points =
+        returns.map { Performance.valueSeries($0).map { SeriesPoint(date: $0.date, value: $0.value, missing: 0) } }
+        ?? derived.investmentHistory
+      HStack(spacing: 12) {
+        Text("Portfolio value").font(.caption).foregroundStyle(.mutedText)
+        accountMenu(derived)
+        Spacer()
+        RangePicker(selection: $model.input.investmentPeriod, choices: ["1M", "3M", "6M", "YTD", "1Y", "ALL"]).fixedSize()
+      }
+      HStack(alignment: .firstTextBaseline, spacing: 28) {
+        AmountText(value: derived.portfolio).accessibilityIdentifier("portfolio")
+        stat(
+          InvestmentText.returnLabel(period: derived.activePeriod, hasReturn: returns != nil),
+          InvestmentText.signedPercent(ret), tone: ret)
+        stat("Gain", InvestmentText.signedCash(gain, format: money), tone: money.isPrivate ? nil : gain)
+        if let returns { stat("Contributed", money.cash(returns.flow), tone: nil) }
+      }
+      if derived.investmentHistory.count > 1 {
+        if let returns {
+          Text(InvestmentText.countedFrom(returns, format: money))
+            .font(.caption).foregroundStyle(.mutedText)
+            .accessibilityIdentifier("countedFrom")
+        }
+        LineAreaChart(points: points, height: 220)
+      } else {
+        EmptyNote(text: "A period comparison needs at least two dated snapshots.", title: "Waiting for history")
+      }
+    }
+
+    /// "All investment accounts", or how many are counted, as the web's menu button.
+    private func accountMenu(_ derived: Derived) -> some View {
+      let count = derived.selected.count
+      return Menu {
+        Toggle("All accounts", isOn: Binding(get: { count == 0 }, set: { _ in model.input.selected = [] }))
+        Divider()
+        ForEach(derived.investments) { account in
+          Toggle(
+            account.name + (account.mask.map { " …\($0)" } ?? ""),
+            isOn: Binding(
+              get: { derived.selected.contains(account.id) },
+              set: { on in
+                model.input.selected =
+                  on ? derived.selected + [account.id] : derived.selected.filter { $0 != account.id }
+              }))
+        }
+      } label: {
+        Label(
+          count == 0 ? "All investment accounts" : "\(count) of \(derived.investments.count) accounts",
+          systemImage: "slider.horizontal.3")
+      }
+      .menuStyle(.button)
+      .buttonStyle(SettingsButtonStyle())
+      .fixedSize()
+      .menuActionDismissBehavior(.disabled)
+      .accessibilityIdentifier("accountPicker")
+    }
+
+    /// The web's allocation card: by asset class, account or security, a sentence, one stacked bar, then the list.
+    @ViewBuilder private func allocation(_ derived: Derived) -> some View {
+      @Bindable var model = model
+      let total = derived.allocationTotal
+      let top = derived.positiveAllocation.first.map { (name: $0.name, share: total > 0 ? $0.value / total * 100 : 0) }
+      HStack {
+        Text("Allocation").font(.caption).foregroundStyle(.mutedText)
+        Spacer()
+        HStack(spacing: 4) {
+          ForEach([("asset", "Asset class"), ("account", "Account"), ("security", "Security")], id: \.0) { key, label in
+            Button(label) { model.input.allocation = key }
+              .buttonStyle(PillStyle(selected: model.input.allocation == key))
+          }
+        }
+      }
+      SentenceView(sentence: Summary(format: money).allocationSentence(top), size: 22)
+      GeometryReader { geo in
+        HStack(spacing: 3) {
+          ForEach(Array(derived.positiveAllocation.enumerated()), id: \.offset) { index, slice in
+            Capsule().fill(Self.dots[index % Self.dots.count])
+              .frame(width: max(2, (geo.size.width - 3 * CGFloat(derived.positiveAllocation.count - 1)) * slice.value / max(total, 1)))
+          }
+        }
+      }
+      .frame(height: 10)
+      ForEach(Array(derived.allocations.enumerated()), id: \.offset) { index, slice in
+        HStack(spacing: 10) {
+          Circle().fill(Self.dots[index % Self.dots.count]).frame(width: 8, height: 8)
+          Text(slice.name).lineLimit(1)
+          Spacer()
+          Text(InvestmentText.share(slice.value, total)).foregroundStyle(.mutedText)
+          Text(money.cash(slice.value)).fontWeight(.medium).wholeAmount().frame(minWidth: 100, alignment: .trailing)
+        }
+        .font(.subheadline)
+        .padding(.vertical, 6)
+        .overlay(alignment: .bottom) { Rectangle().fill(.hairline).frame(height: 1) }
+      }
+    }
+
+    /// The web's holdings table: a column for each figure, sorted by the column clicked, and Export CSV.
+    @ViewBuilder private func holdingsTable(_ derived: Derived) -> some View {
+      let sort = model.input.holdingSort
+      let positions = derived.positions
+      HStack {
+        Text("Holdings").font(.caption).foregroundStyle(.mutedText)
+        Spacer()
+        ShareLink(
+          item: CSVFile(name: "holdings.csv") { InvestmentText.holdingsCSV(positions, portfolio: derived.portfolio) },
+          preview: SharePreview("Holdings")
+        ) { Text("Export CSV") }
+          .buttonStyle(.plain).font(.caption).foregroundStyle(.sage)
+      }
+      .padding(.bottom, 14)
+      Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 0) {
+        GridRow {
+          ForEach(Self.sorts, id: \.0) { key, label in
+            Button {
+              model.input.holdingSort = Holdings.nextSort(sort, key)
+            } label: {
+              Text(label + (sort.key == key ? (sort.dir == .asc ? " ▲" : " ▼") : ""))
+                .foregroundStyle(sort.key == key ? Color.textColor : Color.mutedText)
+            }
+            .buttonStyle(.plain)
+            .gridColumnAlignment(key == "symbol" ? .leading : .trailing)
+          }
+        }
+        .font(.caption2)
+        .padding(.bottom, 10)
+        ForEach(positions, id: \.securityID) { holding in
+          Divider().overlay(Color.hairline)
+          let symbol = holding.symbol.flatMap { $0.isEmpty ? nil : $0 }
+          let change = holding.change.flatMap { $0 == 0 ? nil : $0 }
+          GridRow {
+            HStack(spacing: 8) {
+              Text(symbol ?? holding.name).fontWeight(.semibold)
+              if symbol != nil { Text(holding.name).font(.caption2).foregroundStyle(.mutedText).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(holding.quantity.map { money.shares($0) } ?? "—")
+            Text(money.price(holding.price))
+            Text(money.cash(holding.value)).wholeAmount()
+            Text(change.map { percentText($0) } ?? "")
+              .foregroundStyle((change ?? 0) < 0 ? Color.negative : Color.positive)
+          }
+          .font(.caption)
+          .padding(.vertical, 12)
+          .contentShape(Rectangle())
+          .onTapGesture {
+            if holding.assetClass != Holdings.unreported { model.input.openSecurity = holding.securityKey }
+          }
+        }
+      }
+    }
+  #endif
 
   private func sentence(_ derived: Derived) -> Sentence {
     let change: Double? =

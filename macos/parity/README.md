@@ -26,7 +26,7 @@ Status:
 | 02  | Accounts                           | close          | [web](shots/02-accounts-web.png) · [mac](shots/02-accounts-mac.png)                         |
 | 03  | Account page: checking             | close          | [web](shots/03-account-checking-web.png) · [mac](shots/03-account-checking-mac.png)         |
 | 04  | Account page: brokerage            | close          | [web](shots/04-account-brokerage-web.png) · [mac](shots/04-account-brokerage-mac.png)       |
-| 05  | Investments                        | layout differs | [web](shots/05-investments-web.png) · [mac](shots/05-investments-mac.png)                   |
+| 05  | Investments                        | close          | [web](shots/05-investments-web.png) · [mac](shots/05-investments-mac.png)                   |
 | 06  | Holding details (VTI)              | layout differs | [web](shots/06-holding-vti-web.png) · [mac](shots/06-holding-vti-mac.png)                   |
 | 07  | Transactions                       | close          | [web](shots/07-transactions-web.png) · [mac](shots/07-transactions-mac.png)                 |
 | 08  | Transaction details (docked panel) | close          | [web](shots/08-transaction-detail-web.png) · [mac](shots/08-transaction-detail-mac.png)     |
@@ -78,15 +78,12 @@ Connection status cards. What is left:
 - The chart's value labels are on the right; the web puts them on the left.
 - Holdings: the web's columns are spread across the card; the Mac's sit to the right.
 
-### 05 Investments (layout differs)
+### 05 Investments (close)
 
-- Portfolio card:
-  - The web puts the account picker ("All investment accounts") beside the title and the ranges (1M…All, with 6M) at
-    the top right.
-  - The Mac has a filter icon at the top right of the page, and the ranges centred under the chart.
-- Allocation: the web has an Asset class / Account / Security switch, a sentence ("Mostly US equities, 61%…") and one
-  stacked bar. The Mac has the list only.
-- Holdings: the web is a table (Shares, Price, Value, Change) with Export CSV. The Mac shows bars per holding.
+Now the web's: the portfolio card with "All investment accounts" beside its title and the ranges at the top right, the
+value with its return, gain and contributions beside it, and the chart; the allocation card (Asset class / Account /
+Security, a sentence, one stacked bar, the list) beside the holdings table (Security, Shares, Price, Value, Change,
+sorted by the column clicked, Export CSV).
 
 ### 06 Holding details (layout differs)
 
@@ -161,7 +158,7 @@ grouped forms. What is left:
 
 1. ~~Settings (13–19): one shared card style replaces the grouped form.~~ Done.
 2. ~~The account page (03–04) and category history (12): the same 2/3 + 1/3 layout, with a breadcrumb.~~ Done.
-3. Table rows for transactions and holdings on wide pages: ~~03, 04, 10–12~~ done (`TransactionTable.swift`); 05 left.
+3. Table rows for transactions and holdings on wide pages: ~~03, 04, 10–12~~ done (`TransactionTable.swift`); ~~05~~ done.
 4. ~~Reports (09–11): the side-by-side bars, the one-card donut, the header buttons.~~ Done.
 5. Holding details as a docked panel (06), as Transactions does.
 6. The small items under "close" (01, 02, 07, 08), such as ranges, digits and sparklines.
