@@ -61,11 +61,9 @@ low and high (it was flat), and a link opens its page (tried by clicking). What 
 
 ### 02 Accounts (close)
 
-- Account rows: the web shows the last four digits, a sparkline, "As of" date and a chevron. The Mac shows the name,
-  the institution and the balance.
-- The chart card: the web has 1M, 2M, 3M, 6M, YTD, 1Y, All at the top right, a "Net worth" legend, the "simulated
-  history" note and "Export account balances". The Mac has five ranges centred, and none of the rest.
-- Sort: the web's button reads "Balance ↓"; the Mac's is an icon.
+Fixed: account rows show the last digits, a sparkline, the "As of" date and a chevron; the chart card has 1M to All
+(with 2M and 6M) at the top right, a "Net worth" legend and the dates it covers; the sort button reads "Balance ↓".
+What is left: the web's "Export account balances" link and its "simulated history" note (demo data only).
 
 ### 03–04 Account page (close)
 

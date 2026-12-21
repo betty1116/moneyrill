@@ -1,3 +1,4 @@
+import Charts
 import MoneyrillKit
 import SwiftUI
 
@@ -142,7 +143,12 @@ struct AccountsScreen: View {
               Text("Name A–Z").tag(true)
             }
           } label: {
-            FilterIcon(on: shown != nil, label: "Filter and sort")
+            #if os(macOS)
+              // The web's button names the order.
+              Text(byName ? "Name A–Z" : "Balance ↓") + Text(shown.map { " · \(AccountText.groupLabel($0))" } ?? "")
+            #else
+              FilterIcon(on: shown != nil, label: "Filter and sort")
+            #endif
           }
           .menuStyle(.button).fixedSize()
         }
@@ -182,9 +188,22 @@ struct AccountsScreen: View {
         }
         .frame(width: 340, alignment: .leading)
         VStack(alignment: .trailing, spacing: 12) {
-          RangePicker(selection: $model.input.period, compact: true)
+          #if os(macOS)
+            RangePicker(selection: $model.input.period, compact: true, choices: Periods.all).fixedSize()
+          #else
+            RangePicker(selection: $model.input.period, compact: true)
+          #endif
           if derived.chart.count > 1 {
             LineAreaChart(points: derived.chart, bare: true, height: 250)
+            #if os(macOS)
+              HStack(spacing: 6) {
+                Circle().fill(Color.sage).frame(width: 6, height: 6)
+                Text("Net worth")
+                Spacer()
+                Text(rangeText(derived.chart))
+              }
+              .font(.caption2).foregroundStyle(.mutedText)
+            #endif
           } else {
             EmptyNote(text: "Your chart will grow as balance snapshots accumulate.", title: "Waiting for history")
           }
@@ -204,8 +223,14 @@ struct AccountsScreen: View {
           if list.isEmpty { Text(AccountText.emptyGroup(kind)).font(.caption).foregroundStyle(.mutedText) }
           ForEach(Array(list.enumerated()), id: \.element.id) { index, account in
             if index > 0 { Divider().overlay(Color.hairline) }
-            NavigationLink(value: account.id) { row(account, among: derived.base).padding(.vertical, 10).contentShape(Rectangle()) }
-              .buttonStyle(.plain)
+            NavigationLink(value: account.id) {
+              #if os(macOS)
+                wideRow(account, among: derived).padding(.vertical, 10).contentShape(Rectangle())
+              #else
+                row(account, among: derived.base).padding(.vertical, 10).contentShape(Rectangle())
+              #endif
+            }
+            .buttonStyle(.plain)
           }
         }
       }
@@ -297,6 +322,51 @@ struct AccountsScreen: View {
     .accessibilityIdentifier("group \(AccountText.groupLabel(kind))")
   }
 
+  #if os(macOS)
+    /// The first and last day the chart covers, as the web writes under it.
+    private func rangeText(_ points: [SeriesPoint]) -> String {
+      guard let first = points.first?.date, let last = points.last?.date else { return "" }
+      return "\(MoneyFormat.dateLabel(first)) – \(MoneyFormat.dateLabel(last))"
+    }
+
+    /// The web's account row: the name and its last digits, where it is from, a sparkline of the range, the balance
+    /// and its date, and a chevron.
+    private func wideRow(_ account: Account, among derived: Derived) -> some View {
+      let history = History.balanceHistory(
+        [(account.id, account.kind)], model.overview?.balances ?? [], from: derived.start, signed: false)
+      let points = history.compactMap { point in point.value.map { NSDecimalNumber(decimal: $0).doubleValue } }
+      return HStack(spacing: 14) {
+        InstitutionCircle(name: account.institution.isEmpty ? account.name : account.institution)
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(spacing: 6) {
+            Text(account.name).fontWeight(.medium).lineLimit(1)
+            if let mask = account.mask { Text("…\(mask)").font(.caption).foregroundStyle(.mutedText) }
+            if AccountText.isFailing(account) { Badge(text: "Reconnect", kind: .warning) }
+          }
+          Text(AccountText.rowDetail(account, among: derived.base))
+            .font(.caption).foregroundStyle(.mutedText).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if points.count > 1 {
+          Sparkline(values: points).frame(width: 56, height: 18).accessibilityHidden(true)
+        }
+        VStack(alignment: .trailing, spacing: 3) {
+          Text(balanceText(account, money)).fontWeight(.semibold).wholeAmount()
+          Text(AccountText.rowStatus(account)).font(.caption2)
+            .foregroundStyle(
+              AccountText.rowNote(account) == nil || account.source == .manual ? Color.mutedText : Color.warningText)
+        }
+        .frame(minWidth: 110, alignment: .trailing)
+        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.mutedText)
+      }
+      .font(.subheadline)
+      .foregroundStyle(.textColor)
+      .opacity(account.included ? 1 : 0.55)
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("account")
+    }
+  #endif
+
   private func row(_ account: Account, among all: [Account]) -> some View {
     SideBySide {
       InstitutionCircle(name: account.institution.isEmpty ? account.name : account.institution)
@@ -369,3 +439,27 @@ struct ConnectInWebApp: ViewModifier {
     }
   }
 }
+
+#if os(macOS)
+  /// A line with no axes: how a balance moved over the range.
+  private struct Sparkline: View {
+    let values: [Double]
+
+    var body: some View {
+      let low = values.min() ?? 0
+      let high = values.max() ?? 1
+      let pad = max(abs(high) * 0.03 - (high - low) / 2, 1)
+      Chart(Array(values.enumerated()), id: \.offset) { index, value in
+        LineMark(x: .value("Day", index), y: .value("Balance", value))
+          .interpolationMethod(.monotone)
+          .lineStyle(StrokeStyle(lineWidth: 1.5))
+          .foregroundStyle(Color.sage)
+      }
+      .chartXAxis(.hidden)
+      .chartYAxis(.hidden)
+      // A small move stays small: the scale is at least a few percent of the balance.
+      .chartYScale(domain: (low - pad)...(high + pad))
+      .chartLegend(.hidden)
+    }
+  }
+#endif
