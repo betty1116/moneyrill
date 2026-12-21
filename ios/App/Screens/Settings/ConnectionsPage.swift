@@ -8,11 +8,112 @@ struct ConnectionsPage: View {
   /// The connection the Reconnect that was tapped belongs to; nil when adding an account.
   @State private var reconnectOf: String?
   @State private var syncing = false
+  @State private var disconnecting: Connection?
 
   var body: some View {
+    #if os(macOS)
+      mac
+        .onAppear { model.error = nil }
+        .modifier(ConnectInWebApp(isPresented: $connecting, connection: reconnectOf))
+    #else
+      phone
+    #endif
+  }
+
+  #if os(macOS)
+    /// The web's card: the connections as tiles, two to a row, each with Reconnect and Disconnect, then the buttons.
+    private var mac: some View {
+      let connections = ConnectionText.sorted(model.overview?.connections ?? [])
+      let keys = model.overview?.hasPlaidKeys ?? false
+      return SettingsCards {
+        SettingsCard(
+          icon: "building.columns", title: model.isStaging ? "Sandbox connections" : "Connections",
+          description: model.isStaging
+            ? "Test bank and brokerage connections with fake data, separately from production."
+            : "Connect your bank or brokerage. Your balances and holdings stay available locally between syncs."
+        ) {
+          if let error = model.error { Text(error).font(.caption).foregroundStyle(.negative).padding(.bottom, 8) }
+          if connections.isEmpty {
+            Text("No connections yet. Add a bank or brokerage below.").font(.caption).foregroundStyle(.mutedText)
+          } else {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+              ForEach(connections) { tile($0) }
+            }
+          }
+          SettingsButtons {
+            Button("Add an account", systemImage: "plus") {
+              reconnectOf = nil
+              connecting = true
+            }
+            .disabled(!keys)
+            .buttonStyle(.settingsPrimary)
+            Button(syncing ? "Syncing…" : "Sync connected accounts", systemImage: "arrow.clockwise", action: sync)
+              .disabled(syncing || !connections.contains(where: ConnectionText.isLive))
+          }
+          .padding(.top, 16)
+          if !keys { Fineprint("Plaid credentials are not configured for this environment. Manual accounts remain available.") }
+        }
+      }
+      .confirmationDialog(
+        "Disconnect \(disconnecting?.institution ?? "")?",
+        isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }),
+        titleVisibility: .visible, presenting: disconnecting
+      ) { connection in
+        Button("Disconnect institution", role: .destructive) {
+          Task { await model.perform("Disconnected") { _ = try await $0.disconnect(connection: connection.id) } }
+        }
+      } message: { _ in
+        Text(
+          "This removes the Plaid connection and stops future syncs. Saved balances and history remain. Connecting again later can create a new Item."
+        )
+      }
+    }
+
+    private func tile(_ connection: Connection) -> some View {
+      let failing = ConnectionText.isFailing(connection)
+      return VStack(alignment: .leading, spacing: 12) {
+        HStack(spacing: 14) {
+          InstitutionCircle(name: connection.institution)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(connection.institution).font(.subheadline)
+            Text(note(connection) + (failing ? " · " + (connection.lastError ?? "") : ""))
+              .font(.caption2).foregroundStyle(.mutedText)
+          }
+          Spacer()
+          if failing { Badge(text: "Needs attention", kind: .warning) }
+        }
+        VStack(alignment: .leading, spacing: 4) {
+          Text(connection.lastSynced == nil ? "Not synced yet" : "Last sync: \(dayText(connection.lastSynced))")
+          if connection.createdAt != nil { Text("Added: \(dateTimeText(connection.createdAt, time: false))") }
+          if connection.consentExpiresAt != nil {
+            Text("Consent expires: \(dateTimeText(connection.consentExpiresAt, time: false))")
+          }
+        }
+        .font(.caption2)
+        .foregroundStyle(.mutedText)
+        if ConnectionText.isLive(connection) {
+          HStack(spacing: 6) {
+            Button("Reconnect") {
+              reconnectOf = connection.id
+              connecting = true
+            }
+            Button("Disconnect") { disconnecting = connection }
+          }
+        }
+      }
+      .padding(20)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(failing ? Color.surface : Color.mutedSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+      .overlay {
+        if failing { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.clay, lineWidth: 1.5) }
+      }
+    }
+  #endif
+
+  private var phone: some View {
     let connections = model.overview?.connections ?? []
     let keys = model.overview?.hasPlaidKeys ?? false
-    Form {
+    return Form {
       if let error = model.error { ErrorSection(message: error) }
       Section { top(connections).clearRow(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4)) }
       if !connections.isEmpty {

@@ -26,6 +26,99 @@ struct CategoriesPage: View {
   @State private var group: GroupEdit?
 
   var body: some View {
+    #if os(macOS)
+      sheets(mac)
+    #else
+      sheets(phone)
+    #endif
+  }
+
+  #if os(macOS)
+    /// The web's card: each type with its groups as boxes of category rows.
+    private var mac: some View {
+      SettingsCards {
+        SettingsCard(
+          icon: "tag", title: "Categories",
+          description:
+            "Changes here apply everywhere in Moneyrill. Deleting a category sends its transactions back to their automatic category."
+        ) {
+          if let error { Fineprint(error) }
+          if let list {
+            ForEach(Self.types, id: \.type) { type, label in
+              HStack(alignment: .firstTextBaseline) {
+                Text(label).font(.headline)
+                Spacer()
+                Button("Create group") { group = GroupEdit(group: nil, type: type) }
+                  .buttonStyle(.plain).font(.caption).underline().foregroundStyle(.sage)
+              }
+              .padding(.top, 26)
+              .padding(.bottom, 10)
+              ForEach(list.groups.filter { $0.type == type }) { box($0, list) }
+            }
+          }
+        }
+      }
+    }
+
+    private func box(_ item: CategoryGroup, _ list: CategoryList) -> some View {
+      VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+          Text(item.name).font(.subheadline.weight(.semibold))
+          Button("Edit") { group = GroupEdit(group: item, type: item.type) }
+            .buttonStyle(.plain).font(.caption2).foregroundStyle(.mutedText)
+            .accessibilityLabel("Edit group \(item.name)")
+        }
+        .padding(.horizontal, 6)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { Rectangle().fill(.hairline).frame(height: 1) }
+        .padding(.bottom, 2)
+        ForEach(list.categories.filter { $0.groupID == item.id }) { row in
+          Button {
+            category = CategoryEdit(category: row, group: item)
+          } label: {
+            HStack(spacing: 12) {
+              Text(row.emoji ?? "·").frame(width: 22)
+              Text(row.name).foregroundStyle(.textColor)
+              Spacer()
+              Text("\(row.key == nil ? "Custom · " : "")\(row.transactionCount) used")
+                .font(.caption2).foregroundStyle(.mutedText)
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .background(.surface, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+        }
+        Button("Create category", systemImage: "plus") { category = CategoryEdit(category: nil, group: item) }
+          .padding(.top, 4)
+      }
+      .padding(.horizontal, 10)
+      .padding(.bottom, 10)
+      .background(Color.mutedSurface.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+      .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.hairline) }
+      .padding(.bottom, 14)
+    }
+  #endif
+
+  private func sheets(_ content: some View) -> some View {
+    content
+      .task(id: model.loaded) { await load() }
+      .sheet(item: $category) { edit in
+        CategoryForm(
+          category: edit.category, group: edit.group, groups: list?.groups.filter { $0.type == edit.group.type } ?? [])
+      }
+      .sheet(item: $group) { edit in
+        GroupForm(
+          group: edit.group, type: edit.type,
+          empty: !(list?.categories.contains { $0.groupID == edit.group?.id } ?? false))
+      }
+  }
+
+  private var phone: some View {
     List {
       if let error { ErrorSection(message: error) }
       if let list {
@@ -40,16 +133,6 @@ struct CategoriesPage: View {
       }
     }
     .settingsStyle("Categories")
-    .task(id: model.loaded) { await load() }
-    .sheet(item: $category) { edit in
-      CategoryForm(
-        category: edit.category, group: edit.group, groups: list?.groups.filter { $0.type == edit.group.type } ?? [])
-    }
-    .sheet(item: $group) { edit in
-      GroupForm(
-        group: edit.group, type: edit.type,
-        empty: !(list?.categories.contains { $0.groupID == edit.group?.id } ?? false))
-    }
   }
 
   private func section(_ item: CategoryGroup, _ list: CategoryList) -> some View {

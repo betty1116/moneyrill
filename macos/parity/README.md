@@ -34,13 +34,13 @@ Status:
 | 10  | Reports: Spending                  | layout differs | [web](shots/10-reports-spending-web.png) · [mac](shots/10-reports-spending-mac.png)         |
 | 11  | Reports: Income                    | layout differs | [web](shots/11-reports-income-web.png) · [mac](shots/11-reports-income-mac.png)             |
 | 12  | Category history (Groceries)       | layout differs | [web](shots/12-category-history-web.png) · [mac](shots/12-category-history-mac.png)         |
-| 13  | Settings: Connections              | layout differs | [web](shots/13-settings-connections-web.png) · [mac](shots/13-settings-connections-mac.png) |
-| 14  | Settings: Data                     | layout differs | [web](shots/14-settings-data-web.png) · [mac](shots/14-settings-data-mac.png)               |
-| 15  | Settings: Categories               | layout differs | [web](shots/15-settings-categories-web.png) · [mac](shots/15-settings-categories-mac.png)   |
-| 16  | Settings: Rules                    | layout differs | [web](shots/16-settings-rules-web.png) · [mac](shots/16-settings-rules-mac.png)             |
-| 17  | Settings: Sync                     | layout differs | [web](shots/17-settings-sync-web.png) · [mac](shots/17-settings-sync-mac.png)               |
-| 18  | Settings: Display                  | layout differs | [web](shots/18-settings-display-web.png) · [mac](shots/18-settings-display-mac.png)         |
-| 19  | Settings: Sign-in                  | layout differs | [web](shots/19-settings-sign-in-web.png) · [mac](shots/19-settings-sign-in-mac.png)         |
+| 13  | Settings: Connections              | close          | [web](shots/13-settings-connections-web.png) · [mac](shots/13-settings-connections-mac.png) |
+| 14  | Settings: Data                     | close          | [web](shots/14-settings-data-web.png) · [mac](shots/14-settings-data-mac.png)               |
+| 15  | Settings: Categories               | close          | [web](shots/15-settings-categories-web.png) · [mac](shots/15-settings-categories-mac.png)   |
+| 16  | Settings: Rules                    | close          | [web](shots/16-settings-rules-web.png) · [mac](shots/16-settings-rules-mac.png)             |
+| 17  | Settings: Sync                     | close          | [web](shots/17-settings-sync-web.png) · [mac](shots/17-settings-sync-mac.png)               |
+| 18  | Settings: Display                  | close          | [web](shots/18-settings-display-web.png) · [mac](shots/18-settings-display-mac.png)         |
+| 19  | Settings: Sign-in                  | close          | [web](shots/19-settings-sign-in-web.png) · [mac](shots/19-settings-sign-in-mac.png)         |
 
 Not captured yet, all to do:
 
@@ -136,18 +136,17 @@ Not captured yet, all to do:
   (so far)"), then Transactions at 2/3 and Summary at 1/3.
 - The Mac has the iPhone layout: a big category title, then the chart, the period picker and a full-width list.
 
-### 13–19 Settings (layout differs)
+### 13–19 Settings (close)
 
-- Web:
-  - Each section is its own card: an icon, a serif title, a sentence, then a row of buttons.
-  - Data has two cards; Sync has two cards (Schedule and Activity).
-- Mac:
-  - One big card holding the iPhone's grouped form, centred and narrower than the card.
-- Connections: the web shows "Sandbox connections", "Load sandbox samples", "Add an account" and "Sync connected
-  accounts". The Mac shows "No connections yet." and "Add an account".
-- The card at the bottom left: the web shows the environment and "Your workspace". The Mac shows the server address,
-  the version and Sign out.
-- The web has a footer line (stored locally, environment, version); the Mac has none.
+Each page is now a column of the web's cards (icon, serif title, sentence, then the controls). The iPhone keeps its
+grouped forms. What is left:
+
+- Connections: the web has "Load sandbox samples" on staging. The Mac app has no such button: its sandbox starts
+  empty and connects through Plaid Link.
+- Rules: the web reorders by dragging; on the Mac, right-click a rule and choose Move up or Move down.
+- Sync: the web puts the switch before "Sync automatically"; the Mac puts it after.
+- The card at the bottom left: the web shows the environment and "Your workspace". The Mac shows the server address
+  (for the iPhone app), the version and Sign out.
 
 ## Done so far
 
@@ -156,10 +155,7 @@ Not captured yet, all to do:
 - Transactions: the detail panel docks on the right like the web's drawer.
 - Reports: the wide layout for Cash flow, Spending and Income (cards in a grid). Not yet the web's exact arrangement:
   see 09–11.
-- Settings:
-  - Rules: search and Create rule are in the page, not the window's title bar.
-  - Sign-in: the passphrase fields have a border.
-  - Sync: no longer mentions Docker on the Mac.
+- Settings: every page is the web's cards (`ios/App/Screens/Settings/SettingsCard.swift`), on the Mac only.
 - Account page: a heading and the page margins. Not yet the web layout.
 - Holding details: the empty sheet now has a size.
 - Home card links now open their page.
@@ -167,8 +163,7 @@ Not captured yet, all to do:
 
 ## Suggested order
 
-1. Settings (13–19): one shared card style (icon, title, sentence, buttons) replaces the grouped form. That fixes seven
-   pages.
+1. ~~Settings (13–19): one shared card style replaces the grouped form.~~ Done.
 2. The account page (03–04) and category history (12): the same 2/3 + 1/3 layout, with a breadcrumb.
 3. Table rows for transactions and holdings on wide pages (03, 04, 05, 10–12).
 4. Reports (09–11): the side-by-side bars, the one-card donut, the header buttons.

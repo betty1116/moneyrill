@@ -57,13 +57,10 @@ struct MacSettings: View {
           keep
         }
         .frame(width: 270)
-        // A settings page is a form; it sits in one card, as on the web.
+        // Each page is a column of cards, as on the web (SettingsCards); a page it opens (a connection) is pushed.
         NavigationStack { content }
-          .environment(\.settingsBackground, AnyShapeStyle(.surface))
           .id(page)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .background(.surface, in: RoundedRectangle(cornerRadius: 26))
-          .clipShape(RoundedRectangle(cornerRadius: 26))
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       }
       PageFooter()
     }

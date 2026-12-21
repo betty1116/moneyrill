@@ -39,7 +39,78 @@ struct DataPage: View {
   @State private var adding = false
 
   var body: some View {
-    Form {
+    #if os(macOS)
+      actions(SettingsCards {
+        if let error { Text(error).font(.caption).foregroundStyle(.negative) }
+        SettingsCard(
+          icon: "arrow.down.circle", title: "Your data travels with you",
+          description:
+            "Download a portable archive of accounts, balances and holdings. Provider credentials are never included."
+        ) {
+          SettingsButtons {
+            if let client = model.client {
+              ShareLink(item: ArchiveFile(client: client), preview: SharePreview("Moneyrill archive")) {
+                Label("Download JSON archive", systemImage: "arrow.down.to.line")
+              }
+              ShareLink(item: AccountsFile(client: client), preview: SharePreview("Account balances")) {
+                Text("Download accounts CSV")
+              }
+            }
+            Button("Import JSON archive") { choosing = .archive }
+            Button("Add manual account", systemImage: "plus") {
+              model.error = nil
+              adding = true
+            }
+          }
+          Fineprint(
+            "Imports are merged into your accounts. Re-imports of the same archive are deduplicated. Back up the database and token key separately for full recovery."
+          )
+        }
+        SettingsCard(
+          icon: "doc.badge.arrow.up", title: "Import from Monarch",
+          description:
+            "Brings in older bank and card transactions from a Monarch export (Monarch → Settings → Data → Export transactions). Sync your accounts first: what Plaid already has is kept, and Monarch only adds older rows and fills in categories and notes you have not set yourself. You see a summary before anything is saved, and importing the same file again is safe."
+        ) {
+          Button { choosing = .monarch } label: { Text("Choose a Monarch CSV").frame(maxWidth: .infinity) }
+            .disabled(busy)
+          if let done { Text(done).font(.caption).foregroundStyle(.positive).padding(.top, 10) }
+          if let summary { macSummary(summary) }
+        }
+      })
+    #else
+      phone
+    #endif
+  }
+
+  #if os(macOS)
+    @ViewBuilder private func macSummary(_ summary: MonarchSummary) -> some View {
+      let changes = summary.totals.toImport + summary.totals.toMerge
+      VStack(alignment: .leading, spacing: 6) {
+        Text("This is what would happen").font(.subheadline.weight(.medium))
+        ForEach(SettingsText.monarchLines(summary), id: \.self) { Text($0).font(.caption) }
+        if !summary.newCategories.isEmpty {
+          Fineprint(
+            "New categories, in the group \"Imported from Monarch\": "
+              + summary.newCategories.map { "\($0.name) (\($0.rows))" }.joined(separator: ", "))
+        }
+        ForEach(summary.accounts, id: \.label) { account in
+          LabeledContent("\(account.label) · \(account.rows) rows", value: account.matched ?? account.skipped ?? "")
+        }
+        SettingsButtons {
+          Button("Import \(changes) changes") { commit() }.disabled(busy || changes == 0).buttonStyle(.settingsPrimary)
+          Button("Cancel") {
+            self.summary = nil
+            csv = nil
+          }
+        }
+        if changes == 0 { Fineprint("Nothing to import from this file.") }
+      }
+      .padding(.top, 16)
+    }
+  #endif
+
+  private var phone: some View {
+    actions(Form {
       if let error { ErrorSection(message: error) }
       Section {
         if let client = model.client {
@@ -74,7 +145,12 @@ struct DataPage: View {
       }
       if let summary { monarch(summary) }
     }
-    .settingsStyle("Data")
+    .settingsStyle("Data"))
+  }
+
+  /// The file picker, the manual account sheet and the archive alert, on both layouts.
+  private func actions(_ content: some View) -> some View {
+    content
     .fileImporter(
       isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
       allowedContentTypes: choosing == .monarch ? [.commaSeparatedText, .plainText] : [.json]

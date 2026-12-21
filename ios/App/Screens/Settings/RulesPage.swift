@@ -30,17 +30,59 @@ struct RulesPage: View {
   }
 
   var body: some View {
-    List {
-      if let error { ErrorSection(message: error) }
-      #if os(macOS)
-        // The Mac page is inside a card: the search and the button go in the page, not in the window's title bar.
-        Section {
-          HStack(spacing: 12) {
-            SearchField(prompt: "Search rules", text: $search)
-            Button("Create rule", systemImage: "plus") { editing = Editing(rule: nil) }
+    #if os(macOS)
+      mac
+        .task { await load() }
+        .sheet(item: $editing, onDismiss: { Task { await load() } }) { edit in
+          RuleEditor(rule: edit.rule, categories: categories)
+        }
+    #else
+      phone
+    #endif
+  }
+
+  #if os(macOS)
+    /// The web's card: the count, the search and Create rule on one line, then the rules in order. Right-click a
+    /// rule to move it up or down.
+    private var mac: some View {
+      SettingsCards {
+        SettingsCard(
+          icon: "line.3.horizontal.decrease", title: "Rules",
+          description:
+            "Rules put transactions in the right category as they arrive. If several rules match, they apply in the order listed here (top to bottom) and the last match wins. Your own category choice always wins over a rule."
+        ) {
+          if let error { Text(error).font(.caption).foregroundStyle(.negative) }
+          HStack(spacing: 10) {
+            Text("\(rules.count) rule\(rules.count == 1 ? "" : "s")").font(.caption.weight(.semibold))
+            Spacer()
+            TextField("Search", text: $search).frame(width: 180)
+            Button("Create rule", systemImage: "plus") { editing = Editing(rule: nil) }.buttonStyle(.settingsPrimary)
+          }
+          .padding(.bottom, 12)
+          if loaded && rules.isEmpty {
+            Text("No rules yet. Create one, or change a transaction's category and make a rule from it.")
+              .font(.caption).foregroundStyle(.mutedText)
+          }
+          ForEach(shown) { (rule: Rule) in
+            row(rule)
+              .buttonStyle(.plain)
+              .padding(.vertical, 12)
+              .overlay(alignment: .top) { Rectangle().fill(.hairline).frame(height: 1) }
+              .contextMenu {
+                if let index = rules.firstIndex(where: { $0.id == rule.id }), !searching {
+                  Button("Move up") { move(from: [index], to: index - 1) }.disabled(index == 0)
+                  Button("Move down") { move(from: [index], to: index + 2) }.disabled(index == rules.count - 1)
+                }
+              }
           }
         }
-      #endif
+      }
+    }
+  #endif
+
+  private var phone: some View {
+    List {
+      if let error { ErrorSection(message: error) }
       Section {
         if loaded && rules.isEmpty {
           Text("No rules yet. Create one here.").font(.caption).foregroundStyle(.mutedText)
