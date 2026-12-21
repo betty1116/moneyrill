@@ -53,12 +53,10 @@ Not captured yet, all to do:
 
 ### 01 Home (close)
 
-- Web range buttons: 1W, 1M, 3M, YTD, 1Y, All and Custom. Mac: 1M, 3M, YTD, 1Y, All in a segmented control.
-- Card links:
-  - The web's are plain green text ("Cash flow →"); the Mac's are filled pills.
-  - On the Mac they did nothing, and Home redrew its chart with another tab's figures. Fixed (the Mac follows the tab
-    a link picks), but not yet tried by clicking.
-- The net worth chart is flatter on the Mac: the web scales it to the range's low and high.
+Fixed: the card links are plain green text, the ranges are the web's small pills, the chart is scaled to the range's
+low and high (it was flat), and a link opens its page (tried by clicking). What is left:
+
+- The web also has 1W and Custom ranges (the shared range code has neither yet).
 - The Investments card: the web puts BND on a second row; the Mac fits four columns on one row.
 
 ### 02 Accounts (close)
@@ -155,7 +153,7 @@ grouped forms. What is left:
 2. ~~The account page (03–04) and category history (12): the same 2/3 + 1/3 layout, with a breadcrumb.~~ Done.
 3. Table rows for transactions and holdings on wide pages: ~~03, 04, 10–12~~ done (`TransactionTable.swift`); ~~05~~ done.
 4. ~~Reports (09–11): the side-by-side bars, the one-card donut, the header buttons.~~ Done.
-5. Holding details as a docked panel (06), as Transactions does.
+5. ~~Holding details as a docked panel (06), as Transactions does.~~ Done.
 6. The small items under "close" (01, 02, 07, 08), such as ranges, digits and sparklines.
 7. The pages not yet captured.
 

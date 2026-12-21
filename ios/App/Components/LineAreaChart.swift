@@ -34,9 +34,19 @@ struct LineAreaChart: View {
     let marks = marks
     let low = marks.map(\.value).min() ?? 0
     let high = marks.map(\.value).max() ?? 1
-    let padding = max((high - low) * 0.12, abs(high) * 0.01, 1)
-    // The hero keeps its line above the card that overlaps the bottom of the chart.
-    let floor = low - (bare ? max((high - low) * 0.45, padding) : padding)
+    #if os(macOS)
+      // The web scales an edge-to-edge chart to the range's low and high, so a small move still shows.
+      let padding = bare && high > low ? (high - low) * 0.1 : max((high - low) * 0.12, abs(high) * 0.01, 1)
+    #else
+      let padding = max((high - low) * 0.12, abs(high) * 0.01, 1)
+    #endif
+    // The hero keeps its line above the card that overlaps the bottom of the chart (a phone's); on the Mac the
+    // cards sit below it, so the line spans the chart's height as on the web.
+    #if os(macOS)
+      let floor = low - padding
+    #else
+      let floor = low - (bare ? max((high - low) * 0.45, padding) : padding)
+    #endif
     let chosen = selected.flatMap { day in
       marks.min { abs($0.date.timeIntervalSince(day)) < abs($1.date.timeIntervalSince(day)) }
     }

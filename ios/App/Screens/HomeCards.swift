@@ -24,6 +24,10 @@ struct HomeCard<Content: View>: View {
             }
             .font(.caption)
           }
+          #if os(macOS)
+            // The web's plain text link; a Mac button is otherwise drawn as a pill.
+            .buttonStyle(.plain)
+          #endif
           .foregroundStyle(.positive)
         }
       }

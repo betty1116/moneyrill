@@ -56,6 +56,34 @@ struct RangePicker: View {
   var choices = Self.options
 
   var body: some View {
+    #if os(macOS)
+      // The web's ranges: small words, the chosen one in a light pill.
+      HStack(spacing: 2) {
+        ForEach(choices, id: \.self) { choice in
+          let chosen = selection == choice
+          Button {
+            selection = choice
+          } label: {
+            Text(choice == "ALL" ? "All" : choice)
+              .font(.caption2.weight(chosen ? .semibold : .medium))
+              .foregroundStyle(chosen ? Color.textColor : Color.mutedText)
+              .padding(.horizontal, 9).padding(.vertical, 5)
+              .background(chosen ? Color.mutedSurface : Color.clear, in: Capsule())
+              .contentShape(Capsule())
+          }
+          .buttonStyle(.plain)
+          .accessibilityAddTraits(chosen ? .isSelected : [])
+        }
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("Chart range")
+      .frame(maxWidth: compact ? nil : .infinity)
+    #else
+      picker
+    #endif
+  }
+
+  private var picker: some View {
     Picker("Chart range", selection: $selection) {
       ForEach(choices, id: \.self) { Text($0 == "ALL" ? "All" : $0).tag($0) }
     }
