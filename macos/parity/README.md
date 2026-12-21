@@ -89,9 +89,9 @@ the summary and the accounts. (`SidePanel.swift`, opened by `NativeRoot`.)
 
 ### 07 Transactions (close)
 
-- The filter sidebar: the web lists When and Accounts as plain rows. The Mac shows chips, as on the iPhone.
-- Day headings: the web writes "December 21, 2026". The Mac writes "Mon, Dec 21", "Today" and "Yesterday".
-- Rows: the web adds the account digits ("Everyday card (…7204)").
+Fixed: the filter rail lists When and Accounts as rows (accounts under their bank, with their digits), with the web's
+small headings; day headings write the whole date; rows name the account with its digits. What is left: the category
+chips are a little larger than the web's.
 
 ### 08 Transaction details (close)
 
@@ -152,7 +152,8 @@ grouped forms. What is left:
 3. Table rows for transactions and holdings on wide pages: ~~03, 04, 10–12~~ done (`TransactionTable.swift`); ~~05~~ done.
 4. ~~Reports (09–11): the side-by-side bars, the one-card donut, the header buttons.~~ Done.
 5. ~~Holding details as a docked panel (06), as Transactions does.~~ Done.
-6. The small items under "close" (01, 02, 07, 08), such as ranges, digits and sparklines.
+6. ~~The small items under "close" (01, 02, 07, 08), such as ranges, digits and sparklines.~~ Done; what remains is
+   listed under each page.
 7. The pages not yet captured.
 
 ## Making the screenshots again

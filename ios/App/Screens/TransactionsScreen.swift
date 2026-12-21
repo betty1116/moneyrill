@@ -173,7 +173,12 @@ struct TransactionsScreen: View {
           ForEach(day.rows) { row($0) }
         } header: {
           HStack {
-            Text(Transactions.dayHeading(day.date))
+            #if os(macOS)
+              // The web writes the whole date.
+              Text(Transactions.longDate(day.date))
+            #else
+              Text(Transactions.dayHeading(day.date))
+            #endif
             Spacer()
             Text(TransactionText.dayTotal(day.net, format: money)).wholeAmount()
               .foregroundStyle(day.net > 0 && !money.isPrivate ? Color.positive : Color.mutedText)

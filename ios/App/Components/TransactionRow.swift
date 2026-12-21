@@ -19,7 +19,7 @@ struct TransactionRow: View {
             if t.pending { Badge(text: "Pending", kind: .warning) }
             if t.source == .manual { Badge(text: "Manual") }
           }
-          Text(TransactionText.detail(t, showsAccount: showsAccount))
+          Text(detail)
             .font(.caption).foregroundStyle(.mutedText).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
           if !t.splits.isEmpty && !t.splitBalanced { Badge(text: "Amount changed", kind: .warning) }
         }
@@ -48,6 +48,17 @@ struct TransactionRow: View {
     .foregroundStyle(.textColor)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
+  }
+
+  private var detail: String {
+    let t = transaction
+    #if os(macOS)
+      // The web's rows name the account with its last digits.
+      if showsAccount, let mask = t.accountMask {
+        return "\(TransactionText.detail(t, showsAccount: false)) · \(t.accountName) (…\(mask))"
+      }
+    #endif
+    return TransactionText.detail(t, showsAccount: showsAccount)
   }
 }
 

@@ -79,8 +79,18 @@ struct TransactionFilterGroups: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 24) {
-      dates
-      accounts
+      #if os(macOS)
+        if showAll {
+          railDates
+          railAccounts
+        } else {
+          dates
+          accounts
+        }
+      #else
+        dates
+        accounts
+      #endif
       categories
     }
     .onAppear {
@@ -97,7 +107,18 @@ struct TransactionFilterGroups: View {
 
   private func group(_ title: String, @ViewBuilder content: () -> some View) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      Text(title).font(.headline).foregroundStyle(.mutedText).accessibilityAddTraits(.isHeader)
+      #if os(macOS)
+        if showAll {
+          // The rail's headings, as on the web.
+          Text(title.uppercased()).font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(.mutedText)
+            .padding(.horizontal, 8)
+            .accessibilityAddTraits(.isHeader)
+        } else {
+          Text(title).font(.headline).foregroundStyle(.mutedText).accessibilityAddTraits(.isHeader)
+        }
+      #else
+        Text(title).font(.headline).foregroundStyle(.mutedText).accessibilityAddTraits(.isHeader)
+      #endif
       FlowLayout { content() }
     }
   }
@@ -183,6 +204,91 @@ struct TransactionFilterGroups: View {
       }
     }
   }
+
+  #if os(macOS)
+    /// The web's rail: a small heading, then one row per choice, the chosen ones on a light fill.
+    private func railGroup(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title.uppercased()).font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(.mutedText)
+          .padding(.horizontal, 8).padding(.bottom, 6)
+          .accessibilityAddTraits(.isHeader)
+        content()
+      }
+    }
+
+    private func railRow(_ label: String, detail: String? = nil, on: Bool, action: @escaping () -> Void) -> some View {
+      Button(action: action) {
+        HStack(spacing: 6) {
+          Text(label).fontWeight(on ? .semibold : .regular).lineLimit(1)
+          if let detail { Text(detail).font(.caption2).foregroundStyle(.mutedText) }
+          Spacer(minLength: 0)
+        }
+        .font(.subheadline)
+        .foregroundStyle(on ? Color.textColor : Color.textColor.opacity(0.8))
+        .padding(.horizontal, 8).padding(.vertical, 7)
+        .background(on ? Color.mutedSurface : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    @ViewBuilder private var railDates: some View {
+      railGroup("When") {
+        ForEach(Self.when, id: \.1) { spec, label in
+          railRow(label, on: store.filters.when == spec) { store.filters.when = spec }
+        }
+        railRow("Custom range", on: custom != nil) {
+          let today = CalendarMath.todayIso()
+          if custom == nil { store.filters.when = .range(from: String(today.prefix(8)) + "01", to: today) }
+        }
+        if let custom {
+          VStack {
+            DatePicker(
+              "From",
+              selection: day(custom.from) { store.filters.when = .range(from: $0, to: max($0, custom.to)) },
+              displayedComponents: .date)
+            DatePicker(
+              "To",
+              selection: day(custom.to) { store.filters.when = .range(from: min($0, custom.from), to: $0) },
+              displayedComponents: .date)
+          }
+          .font(.caption)
+          .padding(.horizontal, 8).padding(.top, 6)
+        }
+      }
+    }
+
+    /// Accounts under their bank, with their last digits, as the web lists them.
+    @ViewBuilder private var railAccounts: some View {
+      let all = model.derived?.base ?? []
+      let offered = store.filters.offered(all)
+      let banks = offered.reduce(into: [String]()) { if !$0.contains($1.institution) { $0.append($1.institution) } }
+      railGroup("Accounts") {
+        railRow("All accounts", on: store.filters.accounts.isEmpty) { store.filters.accounts = [] }
+        Toggle(
+          "Show investment accounts",
+          isOn: Binding(
+            get: { store.filters.investments }, set: { store.filters.showInvestments($0, accounts: all) })
+        )
+        .toggleStyle(.switch).controlSize(.small)
+        .font(.subheadline)
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        ForEach(banks, id: \.self) { bank in
+          Text(bank.isEmpty ? "Added by you" : bank).font(.caption2).foregroundStyle(.mutedText)
+            .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 2)
+          ForEach(offered.filter { $0.institution == bank }) { account in
+            railRow(
+              account.name, detail: account.mask.map { "…\($0)" },
+              on: store.filters.accounts.contains(account.id)
+            ) {
+              toggle(&store.filters.accounts, account.id)
+            }
+          }
+        }
+      }
+    }
+  #endif
 
   private func toggle<T: Equatable>(_ list: inout [T], _ value: T) {
     if let at = list.firstIndex(of: value) { list.remove(at: at) } else { list.append(value) }
