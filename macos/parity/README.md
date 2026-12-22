@@ -59,7 +59,7 @@ Not captured:
 ### 01 Home (close)
 
 Fixed: the card links are plain green text, the ranges are the web's small pills, the chart is scaled to the range's
-low and high (it was flat), and a link opens its page (tried by clicking). What is left:
+low and high (it was flat), and a link opens its page (not yet tried by clicking). What is left:
 
 - The web also has 1W and Custom ranges (the shared range code has neither yet).
 - The Investments card: the web puts BND on a second row; the Mac fits four columns on one row.
