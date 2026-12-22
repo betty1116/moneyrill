@@ -12,3 +12,6 @@ with the wordmark `money` + italic sage `rill` in Instrument Serif.
 
 The PNGs were rendered with a headless Chromium at the exact pixel size (no scaling of a large image), and the ICO
 holds the three favicon sizes. Change the SVG first, then re-render every file so they stay identical.
+
+The Mac menu bar icon is the tile filled in with the line cut out, drawn in code (`macos/Moneyrill/MenuBarIcon.swift`)
+because macOS colours it itself.

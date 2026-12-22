@@ -142,7 +142,7 @@ struct MoneyrillApp: App {
                 Button("Show Logs") { NSWorkspace.shared.open(Backend.logsDir) }
             }
         }
-        MenuBarExtra("Moneyrill", systemImage: "chart.line.uptrend.xyaxis") {
+        MenuBarExtra {
             Text(statusText)
             Divider()
             Button("Open Moneyrill") { AppDelegate.showMainWindow { openWindow(id: "main") } }
@@ -150,6 +150,8 @@ struct MoneyrillApp: App {
             Button("Settings…") { openSettings() }
             Divider()
             Button("Quit Moneyrill") { delegate.quitForReal = true; NSApp.terminate(nil) }
+        } label: {
+            Image(nsImage: MenuBarIcon.image).accessibilityLabel("Moneyrill")
         }
     }
 }
