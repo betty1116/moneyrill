@@ -77,6 +77,9 @@ func Encrypt(key []byte, value string) (string, error) {
 	return base64.StdEncoding.EncodeToString(out), nil
 }
 
+// ErrWrongKey: the value was encrypted with another key (or is damaged), so it cannot be read again.
+var ErrWrongKey = errors.New("cannot decrypt: wrong key or damaged value")
+
 // Decrypt reverses Encrypt, and anything the Node server wrote.
 func Decrypt(key []byte, value string) (string, error) {
 	b, err := base64.StdEncoding.DecodeString(value)
@@ -90,7 +93,7 @@ func Decrypt(key []byte, value string) (string, error) {
 	iv, tag, data := b[:12], b[12:28], b[28:]
 	plain, err := g.Open(nil, iv, append(append([]byte{}, data...), tag...), nil)
 	if err != nil {
-		return "", errors.New("cannot decrypt: wrong key or damaged value")
+		return "", ErrWrongKey
 	}
 	return string(plain), nil
 }

@@ -3,6 +3,7 @@ package syncer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	moneyrill "github.com/betty1116/moneyrill"
+	"github.com/betty1116/moneyrill/server-go/internal/apierr"
 	"github.com/betty1116/moneyrill/server-go/internal/config"
 	"github.com/betty1116/moneyrill/server-go/internal/migrate"
 	"github.com/betty1116/moneyrill/server-go/internal/plaid"
@@ -291,6 +293,26 @@ func TestSyncAgainstFakePlaid(t *testing.T) {
 	}
 	if count(`SELECT count(*) FROM connections WHERE last_error='ITEM_LOGIN_REQUIRED'`) != 1 {
 		t.Error("no keys: the connection's state must not change")
+	}
+	// The token key was replaced: say so, do not retry with Plaid, and still let the connection go.
+	fake.fail = ""
+	otherKey := filepath.Join(t.TempDir(), "other")
+	os.WriteFile(otherKey, []byte(strings.Repeat("cd", 32)), 0o600)
+	lost := New(pool, &config.Config{AppEnv: "staging", PlaidEnv: "sandbox", KeyFile: otherKey, MarketData: false, HasKeys: true})
+	lost.Plaid = s.Plaid
+	if res, _ = lost.SyncAll(ctx); res.Message != "0 connections updated; TOKEN_UNREADABLE" {
+		t.Errorf("lost key: %+v", res)
+	}
+	var known *apierr.Error
+	if _, err := lost.CreateLink(ctx, map[string]any{"connectionId": "item1"}); !errors.As(err, &known) || known.Status != 409 {
+		t.Errorf("lost key, reconnect: %v", err)
+	}
+	if _, err := lost.Disconnect(ctx, "item1"); err != nil {
+		t.Errorf("lost key, disconnect: %v", err)
+	}
+	if fake.calls["/item/remove"] != 0 || count(`SELECT count(*) FROM connections WHERE id='item1' AND disconnected_at IS NOT NULL`) != 1 ||
+		count(`SELECT count(*) FROM transactions WHERE id='item1:t-post'`) != 1 {
+		t.Error("lost key: disconnected here, history kept")
 	}
 }
 

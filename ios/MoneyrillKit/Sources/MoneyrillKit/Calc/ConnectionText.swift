@@ -13,6 +13,11 @@ public enum ConnectionText {
     !isLive(c) ? "Disconnected" : isFailing(c) ? "Needs attention" : "Connected"
   }
 
+  /// Why it needs attention: the provider's code, or words where the code does not say what to do.
+  public static func problem(_ c: Connection) -> String {
+    c.lastError == "TOKEN_UNREADABLE" ? "Its key is gone: disconnect it, then add the bank again" : c.lastError ?? ""
+  }
+
   /// Those that need attention first and the disconnected last, otherwise in the server's order.
   public static func sorted(_ connections: [Connection]) -> [Connection] {
     connections.filter(isFailing) + connections.filter { isLive($0) && !isFailing($0) }

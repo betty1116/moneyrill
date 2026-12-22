@@ -59,6 +59,10 @@ func (s *Service) decrypt(v string) (string, error) {
 	return tokencrypto.Decrypt(k, v)
 }
 
+// tokenUnreadable is the code of a connection whose token was saved with a key this installation no longer has. No
+// retry or reconnect can help: Plaid needs that token for both.
+const tokenUnreadable = "TOKEN_UNREADABLE"
+
 // assertTokenEnvironment: a sandbox server only takes sandbox tokens and a production one production tokens.
 func (s *Service) assertTokenEnvironment(token, kind string) error {
 	if !strings.HasPrefix(token, kind+"-"+s.Cfg.PlaidEnv+"-") {
@@ -79,6 +83,9 @@ func apiErr(err error) error {
 func errorCode(err error) string {
 	if c := plaid.CodeOf(err); c != "" {
 		return c
+	}
+	if errors.Is(err, tokencrypto.ErrWrongKey) {
+		return tokenUnreadable
 	}
 	return "SYNC_FAILED"
 }

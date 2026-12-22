@@ -11,6 +11,7 @@ import (
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 	"github.com/betty1116/moneyrill/server-go/internal/plaid"
+	"github.com/betty1116/moneyrill/server-go/internal/tokencrypto"
 )
 
 // Plaid's recommended personal-finance flow keeps brokerage coverage while requesting investment consent without
@@ -129,6 +130,9 @@ func (s *Service) CreateLink(ctx context.Context, body any) (any, error) {
 			return nil, err
 		}
 		token, err := s.decrypt(enc)
+		if errors.Is(err, tokencrypto.ErrWrongKey) {
+			return nil, apierr.New(409, "This connection was saved with a key this installation no longer has, so it cannot be reconnected. Disconnect it, then add the bank again.")
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -186,10 +190,14 @@ func (s *Service) Disconnect(ctx context.Context, id string) (any, error) {
 		return msg("Already disconnected. Saved history retained."), nil
 	}
 	token, err := s.decrypt(enc)
-	if err != nil {
+	unreadable := errors.Is(err, tokencrypto.ErrWrongKey)
+	if err != nil && !unreadable {
 		return nil, err
 	}
-	if err := s.Plaid.ItemRemove(ctx, token); err != nil {
+	// Without the token Plaid cannot be told; the connection is of no use here either way.
+	if unreadable {
+		applog.Warn("connection.disconnected_locally", applog.Fields{"connection": id})
+	} else if err := s.Plaid.ItemRemove(ctx, token); err != nil {
 		if c := plaid.CodeOf(err); c != "ITEM_NOT_FOUND" && c != "INVALID_ACCESS_TOKEN" {
 			return nil, apiErr(err)
 		}
@@ -199,6 +207,9 @@ func (s *Service) Disconnect(ctx context.Context, id string) (any, error) {
 	}
 	if _, err := s.DB.Exec(ctx, `UPDATE accounts SET last_error='DISCONNECTED' WHERE connection_id=$1`, id); err != nil {
 		return nil, err
+	}
+	if unreadable {
+		return msg("Disconnected here. Its key is gone, so Plaid could not be told: you can also end the access at my.plaid.com. Saved balances and history are retained."), nil
 	}
 	return msg("Disconnected. Saved balances and history are retained."), nil
 }

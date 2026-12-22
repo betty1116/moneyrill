@@ -76,7 +76,7 @@ struct ConnectionsPage: View {
           InstitutionCircle(name: connection.institution)
           VStack(alignment: .leading, spacing: 4) {
             Text(connection.institution).font(.subheadline)
-            Text(note(connection) + (failing ? " · " + (connection.lastError ?? "") : ""))
+            Text(note(connection) + (failing ? " · " + ConnectionText.problem(connection) : ""))
               .font(.caption2).foregroundStyle(.mutedText)
           }
           Spacer()
@@ -237,8 +237,8 @@ private struct ConnectionPage: View {
   @ViewBuilder private func sections(_ connection: Connection) -> some View {
     Section {
       LabeledContent("Status", value: ConnectionText.status(connection))
-      if ConnectionText.isFailing(connection), let error = connection.lastError {
-        LabeledContent("Problem", value: error)
+      if ConnectionText.isFailing(connection) {
+        LabeledContent("Problem", value: ConnectionText.problem(connection))
       }
       LabeledContent("Type", value: ConnectionText.kind(connection))
       LabeledContent(
