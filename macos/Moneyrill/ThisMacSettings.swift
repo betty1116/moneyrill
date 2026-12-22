@@ -74,18 +74,6 @@ struct ThisMacRow<Control: View>: View {
   }
 }
 
-/// Shown on the iPhone page too: a sleeping Mac cannot answer the phone.
-struct KeepAwakeRow: View {
-  @EnvironmentObject private var thisMac: ThisMac
-  var first = false
-
-  var body: some View {
-    ThisMacRow(title: "Keep this Mac awake", note: "A sleeping Mac cannot answer your iPhone.", first: first) {
-      Toggle("Keep this Mac awake", isOn: $thisMac.keepAwake).labelsHidden()
-    }
-  }
-}
-
 /// Which Plaid environment (and so which database) the app uses, its Plaid keys, and how the app runs on this Mac.
 struct GeneralPage: View {
   @EnvironmentObject private var thisMac: ThisMac
@@ -133,7 +121,9 @@ struct GeneralPage: View {
         }
       }
       SettingsCard(title: "On this Mac") {
-        KeepAwakeRow(first: true)
+        ThisMacRow(title: "Keep this Mac awake", note: "A sleeping Mac cannot answer your iPhone.", first: true) {
+          Toggle("Keep this Mac awake", isOn: $thisMac.keepAwake).labelsHidden()
+        }
         ThisMacRow(title: "Open at login", note: "Moneyrill starts when you log in to this Mac.") {
           Toggle("Open at login", isOn: $launchAtLogin).labelsHidden()
             .onChange(of: launchAtLogin) { _, on in Power.launchAtLogin = on }

@@ -15,7 +15,6 @@ struct PhoneView: View {
           Text("The server is not running.").font(.caption).foregroundStyle(.negative).padding(.top, 8)
         }
       }
-      SettingsCard(title: "On this Mac") { KeepAwakeRow(first: true) }
     }
     .onAppear { tailnet.startPolling() }
     .onDisappear { tailnet.stopPolling() }
