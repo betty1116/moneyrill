@@ -249,6 +249,11 @@ func (s *Service) syncConnection(ctx context.Context, c connection, failures *[]
 		for _, a := range accounts {
 			if a.Type == "investment" {
 				r, err := s.Plaid.InvestmentHoldings(ctx, token)
+				if plaid.CodeOf(err) == "PRODUCTS_NOT_SUPPORTED" {
+					// The bank lists an investment account but has no holdings to give: its balances still count.
+					applog.Info("sync.holdings_not_supported", applog.Fields{"connection": c.ID})
+					break
+				}
 				if err != nil {
 					return err
 				}

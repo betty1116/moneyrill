@@ -44,6 +44,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - **Mac app: connecting a bank closed at once with "Sign in required"**: the bank window did not have the app's sign-in. It is now passed along, and nothing from that window is kept on disk.
 - **A bank connection whose saved key is gone** (for example after deleting the Keychain items) only said "Request failed" and could not be disconnected. The Go server now says what to do, and Disconnect works.
+- **A bank that lists an investment account but does not support investments** failed to sync at all (`PRODUCTS_NOT_SUPPORTED`). The Go server now saves its balances, without holdings.
 - **Mac app: Customize Home was empty**, and "Include in net worth" seemed to need two clicks (it waited for the server before moving). Switches are green when on, also in a window that is not in front.
 - **Mac app: a transaction opens in a panel from the right**, as on the web, and the transactions list has the web's cards, "auto"/"rule" tags and a highlight under the pointer.
 - **Investments showed a stale price for today after the US market closed**: Yahoo's daily bars lag the closing price, for hours some tickers had no bar for the day at all, so evening syncs kept the previous close, and the day's balance kept the prices of the last sync before the close. Prices and benchmarks now take the latest day from Yahoo's regular-market price (the official close once the market has closed), and each sync re-prices the balances of the last 3 days at their own day's close.

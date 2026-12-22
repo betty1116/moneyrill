@@ -143,6 +143,7 @@ type fakePlaid struct {
 	pending   bool
 	fail      string // error code for /accounts/get
 	txFail    string // error code for /transactions/sync
+	brokerage bool   // also an investment account, at a bank without the investments product
 	calls     map[string]int
 }
 
@@ -159,8 +160,15 @@ func (f *fakePlaid) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(400, f.fail)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"accounts": []any{map[string]any{"account_id": f.accountID, "type": "depository", "name": "Checking", "mask": "0001",
-			"balances": map[string]any{"current": 123.45, "iso_currency_code": "USD", "last_updated_datetime": nil}}}})
+		accounts := []any{map[string]any{"account_id": f.accountID, "type": "depository", "name": "Checking", "mask": "0001",
+			"balances": map[string]any{"current": 123.45, "iso_currency_code": "USD", "last_updated_datetime": nil}}}
+		if f.brokerage {
+			accounts = append(accounts, map[string]any{"account_id": "ira", "type": "investment", "name": "IRA", "mask": "0002",
+				"balances": map[string]any{"current": 320.76, "iso_currency_code": "USD", "last_updated_datetime": nil}})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"accounts": accounts})
+	case "/investments/holdings/get", "/investments/transactions/get":
+		fail(400, "PRODUCTS_NOT_SUPPORTED")
 	case "/transactions/sync":
 		if f.txFail != "" {
 			fail(400, f.txFail)
@@ -293,6 +301,16 @@ func TestSyncAgainstFakePlaid(t *testing.T) {
 	}
 	if count(`SELECT count(*) FROM connections WHERE last_error='ITEM_LOGIN_REQUIRED'`) != 1 {
 		t.Error("no keys: the connection's state must not change")
+	}
+	// A bank that lists an investment account but does not support investments: every balance is saved, nothing fails.
+	fake.fail, fake.brokerage = "", true
+	pool.Exec(ctx, `UPDATE connections SET products='["transactions","investments"]'`)
+	if res, _ = s.SyncAll(ctx); res.Status != "success" {
+		t.Errorf("holdings not supported: %+v", res)
+	}
+	if fake.calls["/investments/holdings/get"] != 1 || count(`SELECT count(*) FROM accounts WHERE id='item1:ira' AND kind='investment' AND last_error IS NULL`) != 1 ||
+		count(`SELECT count(*) FROM balance_snapshots WHERE account_id='item1:ira' AND current_balance=320.76`) != 1 {
+		t.Error("holdings not supported: the balances must be saved")
 	}
 	// The token key was replaced: say so, do not retry with Plaid, and still let the connection go.
 	fake.fail = ""
