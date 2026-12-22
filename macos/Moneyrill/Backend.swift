@@ -22,6 +22,8 @@ final class Backend: ObservableObject {
         case starting(String)
         case ready(URL)
         case failed(String)
+        /// The Keychain lost a key that saved data needs: ask for it, never make a new one unasked.
+        case needsKey
     }
 
     /// One per app: started at launch (not when a window appears: the app runs on from the menu bar with no window).
@@ -54,7 +56,15 @@ final class Backend: ObservableObject {
 
     /// The folder the backups of a mode go to, and the Keychain account of the key that encrypts them.
     static func backupsDir(_ mode: Mode) -> URL { supportDir.appendingPathComponent(mode.rawValue, isDirectory: true).appendingPathComponent("backups", isDirectory: true) }
-    static func backupKey(_ mode: Mode) -> String? { Keychain.tokenKey(mode: "backup-" + mode.rawValue) }
+    /// The recovery key: encrypts the backups, and the copy of the other keys in the database (server-go/internal/backup/keycopy.go).
+    static func recoveryKey(_ mode: Mode) -> String? { Keychain.get(recoveryAccount(mode)) }
+    private static func recoveryAccount(_ mode: Mode) -> String { "token-key-backup-" + mode.rawValue }
+    private static func bankAccount(_ mode: Mode) -> String { "token-key-" + mode.rawValue }
+
+    /// Something to tell once the app is running again (a new recovery key to save).
+    @Published var notice: String?
+    /// The owner chose to go on without the lost keys: the next start makes new ones.
+    private var startingFresh = false
 
     /// Time Machine keeps the encrypted backups, but not the live database (a copy of a running cluster can be
     /// inconsistent: the daily backups are the copy to restore) nor the Tailscale keys (they must not sit in an
@@ -86,6 +96,8 @@ final class Backend: ObservableObject {
                 let url = try await self.launch()
                 self.state = .ready(url)
                 self.startWatchdog()
+            } catch is KeysMissing {
+                self.state = .needsKey // the database keeps running: the key is checked against it
             } catch {
                 self.stop()
                 self.state = .failed(error.localizedDescription)
@@ -193,7 +205,7 @@ final class Backend: ObservableObject {
         guard let exe = Bundle.main.resourceURL?.appendingPathComponent("moneyrill-server"), FileManager.default.isExecutableFile(atPath: exe.path) else {
             throw BackendError(message: "The server is missing from the app (Resources/moneyrill-server)")
         }
-        guard let key = Keychain.tokenKey(mode: mode.rawValue) else { throw BackendError(message: "Could not create the token key in the Keychain") }
+        let (key, recoveryKey) = try await keys(mode)
         let port = freePort(preferred: mode.port)
         var tokenBytes = [UInt8](repeating: 0, count: 24)
         _ = SecRandomCopyBytes(kSecRandomDefault, tokenBytes.count, &tokenBytes)
@@ -219,7 +231,7 @@ final class Backend: ObservableObject {
             "PARENT_PID": String(ProcessInfo.processInfo.processIdentifier),
             "TAILNET_DIR": Self.supportDir.appendingPathComponent(mode.rawValue, isDirectory: true).appendingPathComponent("tailscale", isDirectory: true).path,
         ]
-        if let backupKey = Self.backupKey(mode) { env["BACKUP_KEY"] = backupKey }
+        env["BACKUP_KEY"] = recoveryKey
         if let id = Keychain.get("plaid-client-id-\(mode.rawValue)") { env["PLAID_CLIENT_ID"] = id }
         if let secret = Keychain.get("plaid-secret-\(mode.rawValue)") { env["PLAID_SECRET"] = secret }
         let log = Self.logsDir.appendingPathComponent("server.log")
@@ -264,16 +276,126 @@ final class Backend: ObservableObject {
         _ = try? await URLSession.shared.data(for: req)
     }
 
+    // MARK: Keys
+
+    private struct KeysMissing: Error {}
+
+    private struct KeyStatus: Decodable {
+        var connections: Int
+        var hasCopy: Bool
+    }
+
+    private struct Keys: Decodable {
+        var tokenKey: String
+        var plaidClientId: String?
+        var plaidSecret: String?
+        var wasRecoveryKey: Bool?
+    }
+
+    /// Runs one of the server's one-off commands and returns what it printed; its error text is meant for the owner.
+    private func command(_ args: [String], env: [String: String]) async throws -> Data {
+        guard let bin = pgBin, !databaseURL.isEmpty, let exe = Bundle.main.resourceURL?.appendingPathComponent("moneyrill-server") else {
+            throw BackendError(message: "Moneyrill is not running yet.")
+        }
+        let p = Process()
+        p.executableURL = exe
+        p.arguments = args
+        p.environment = ["DATABASE_URL": databaseURL, "PG_BIN": bin.path, "PLAID_ENV": Self.mode.rawValue].merging(env) { $1 }
+        let out = Pipe(), err = Pipe()
+        p.standardOutput = out
+        p.standardError = err
+        try p.run()
+        let (o, e) = await Task.detached { (out.fileHandleForReading.readDataToEndOfFile(), err.fileHandleForReading.readDataToEndOfFile()) }.value
+        p.waitUntilExit()
+        guard p.terminationStatus == 0 else { throw BackendError(message: String(decoding: e, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return o
+    }
+
+    /// The bank key and the recovery key. New ones are made only where nothing depends on the old: when saved bank
+    /// connections or the locked copy need a key that is gone, this throws KeysMissing. With the recovery key still
+    /// here, the copy gives the bank key back without asking.
+    private func keys(_ mode: Mode) async throws -> (bank: String, recovery: String) {
+        let bankAccount = Self.bankAccount(mode), recoveryAccount = Self.recoveryAccount(mode)
+        var bankMissing = false, recoveryMissing = false
+        for account in [bankAccount, recoveryAccount] {
+            switch Keychain.find(account) {
+            case .value: break
+            case .missing: if account == bankAccount { bankMissing = true } else { recoveryMissing = true }
+            case .refused:
+                throw BackendError(message: "macOS did not let Moneyrill read its keys in the Keychain. Choose Try again, and answer its question with Always Allow. Nothing was changed.")
+            }
+        }
+        if (bankMissing || recoveryMissing) && !startingFresh {
+            let status = try JSONDecoder().decode(KeyStatus.self, from: try await command(["keys-status"], env: [:]))
+            if bankMissing, status.hasCopy, let recovery = Self.recoveryKey(mode),
+                let data = try? await command(["keys-recover"], env: ["RECOVERY_KEY": recovery]), let keys = try? JSONDecoder().decode(Keys.self, from: data)
+            {
+                save(keys, mode)
+                bankMissing = Keychain.get(bankAccount) == nil
+            }
+            if bankMissing && (status.hasCopy || status.connections > 0) || recoveryMissing && status.hasCopy { throw KeysMissing() }
+        }
+        guard let bank = Keychain.keyMadeIfMissing(bankAccount), let recovery = Keychain.keyMadeIfMissing(recoveryAccount) else {
+            throw BackendError(message: "Could not save Moneyrill's keys in the Keychain")
+        }
+        startingFresh = false
+        return (bank, recovery)
+    }
+
+    /// Plaid keys only where there are none: those in the Keychain are newer than the copy.
+    private func save(_ keys: Keys, _ mode: Mode) {
+        Keychain.set(Self.bankAccount(mode), keys.tokenKey)
+        guard Keychain.get("plaid-client-id-\(mode.rawValue)") == nil, Keychain.get("plaid-secret-\(mode.rawValue)") == nil else { return }
+        if let id = keys.plaidClientId, !id.isEmpty { Keychain.set("plaid-client-id-\(mode.rawValue)", id) }
+        if let secret = keys.plaidSecret, !secret.isEmpty { Keychain.set("plaid-secret-\(mode.rawValue)", secret) }
+    }
+
+    private static let saveNewKey = "Moneyrill made a new recovery key. Save it from Settings → Backups: it is the one that opens backups from now on."
+
+    /// The key the owner entered: the recovery key, or the bank key itself. Returns what is wrong with it, or nil.
+    func recover(with entered: String) async -> String? {
+        let mode = Self.mode
+        let entered = entered.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        do {
+            let keys = try JSONDecoder().decode(Keys.self, from: try await command(["keys-recover"], env: ["RECOVERY_KEY": entered]))
+            save(keys, mode)
+            if keys.wasRecoveryKey == true {
+                Keychain.set(Self.recoveryAccount(mode), entered)
+            } else if Self.recoveryKey(mode) == nil {
+                makeNewRecoveryKey(mode)
+            }
+            restart()
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// Goes on without the lost keys: history stays, the bank connections have to be added again.
+    func startFresh() {
+        startingFresh = true
+        if Self.recoveryKey(Self.mode) == nil { makeNewRecoveryKey(Self.mode) }
+        restart()
+    }
+
+    private func makeNewRecoveryKey(_ mode: Mode) {
+        guard Keychain.keyMadeIfMissing(Self.recoveryAccount(mode)) != nil else { return }
+        Setup.shared.flow.backupKeySaved = false
+        notice = Self.saveNewKey
+    }
+
     // MARK: Moving another installation in
 
     /// Moves an installation into this one from one of its encrypted backups: the server stops (the database keeps
     /// running), `moneyrill-server import-backup` restores it aside, checks it and puts it in place, the installation's
     /// token key goes to the Keychain (it opens the bank connections), and the server starts again. Only into an
-    /// empty installation; the answer is a summary or what went wrong.
+    /// empty installation; the answer is a summary or what went wrong. Without a token key it comes out of the backup
+    /// (one the Mac app made), and then this Mac goes on with that backup's recovery key: the owner has just the one.
     func importBackup(file: URL, backupKey: String, tokenKey: String) async -> (ok: Bool, message: String) {
-        guard let bin = pgBin, !databaseURL.isEmpty, let exe = Bundle.main.resourceURL?.appendingPathComponent("moneyrill-server") else {
-            return (false, "Moneyrill is not running yet.")
-        }
+        guard pgBin != nil, !databaseURL.isEmpty else { return (false, "Moneyrill is not running yet.") }
+        let mode = Self.mode
+        let backupKey = backupKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let tokenKey = tokenKey.trimmingCharacters(in: .whitespacesAndNewlines)
         stopping = true // the watchdog must not restart the server meanwhile
         watchdog?.cancel()
         if let p = server, p.isRunning {
@@ -283,28 +405,18 @@ final class Backend: ObservableObject {
         }
         server = nil
         state = .starting("Importing")
-        let p = Process()
-        p.executableURL = exe
-        p.arguments = ["import-backup", file.path]
-        p.environment = [
-            "DATABASE_URL": databaseURL, "PG_BIN": bin.path, "PLAID_ENV": Self.mode.rawValue,
-            "BACKUP_KEY": backupKey.trimmingCharacters(in: .whitespacesAndNewlines),
-            "IMPORT_TOKEN_KEY": tokenKey.trimmingCharacters(in: .whitespacesAndNewlines),
-        ]
-        let out = Pipe(), err = Pipe()
-        p.standardOutput = out
-        p.standardError = err
         var result: (Bool, String)
         do {
-            try p.run()
-            let (o, e) = await Task.detached { (out.fileHandleForReading.readDataToEndOfFile(), err.fileHandleForReading.readDataToEndOfFile()) }.value
-            p.waitUntilExit()
-            if p.terminationStatus == 0 {
-                Keychain.set("token-key-\(Self.mode.rawValue)", tokenKey.trimmingCharacters(in: .whitespacesAndNewlines))
-                result = (true, Self.describe(summary: o))
+            let summary = try await command(["import-backup", file.path], env: ["BACKUP_KEY": backupKey, "IMPORT_TOKEN_KEY": tokenKey])
+            struct Summary: Decodable { var keys: Keys? }
+            if let keys = try? JSONDecoder().decode(Summary.self, from: summary).keys {
+                save(keys, mode)
+                Keychain.set(Self.recoveryAccount(mode), backupKey)
+                Setup.shared.flow.backupKeySaved = true
             } else {
-                result = (false, String(decoding: e, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+                Keychain.set(Self.bankAccount(mode), tokenKey)
             }
+            result = (true, Self.describe(summary: summary))
         } catch {
             result = (false, error.localizedDescription)
         }

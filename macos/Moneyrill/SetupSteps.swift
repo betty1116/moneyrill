@@ -193,14 +193,16 @@ private struct BackupKeyStep: View {
 
   var body: some View {
     SetupColumns(
-      title: "Save your backup key",
-      text: (setup.flow.movedIn ? "This Mac encrypts its backups with a key of its own. " : "")
-        + "Moneyrill makes an encrypted backup every day. If this Mac is lost, a copy of a backup and this key bring everything back. The key is not inside the backup."
+      title: "Save your recovery key",
+      text: thisMac.keptRecoveryKey
+        ? "It is still the one from your other Mac, so there is nothing new to save. It opens your backups and brings your bank connections back."
+        : (setup.flow.movedIn ? "This Mac has a recovery key of its own. " : "")
+          + "Moneyrill makes an encrypted backup every day. If this Mac or its Keychain is lost, this key and a copy of a backup bring everything back, bank connections included. Nobody can reset it."
     ) {
       HStack(spacing: 12) {
         Image(systemName: "key").font(.system(size: 18)).foregroundStyle(.sage).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 3) {
-          Text("Backup key").font(.system(size: 14, weight: .semibold))
+          Text("Recovery key").font(.system(size: 14, weight: .semibold))
           Text(copied ? "Copied. Paste it somewhere safe." : "Hidden until you copy it")
             .font(.system(size: 13)).foregroundStyle(.mutedText)
         }
@@ -377,15 +379,14 @@ private struct MoveInStep: View {
   @State private var confirming = false
 
   private var ready: Bool {
-    !thisMac.importing && thisMac.importFile != nil && !thisMac.importBackupKey.isEmpty
-      && !thisMac.importTokenKey.isEmpty && thisMac.otherStopped
+    !thisMac.importing && thisMac.importFile != nil && !thisMac.importBackupKey.isEmpty && thisMac.otherStopped
   }
 
   var body: some View {
     SetupColumns(
       title: "Move everything over",
       text:
-        "Pick a backup from your other Moneyrill. Your accounts, history and passphrase come with it. In the Docker version, both keys are files in its secrets folder."
+        "Pick a backup from your other Moneyrill. Your accounts, history and passphrase come with it. \(ImportKeys.note)"
     ) {
       if let result = thisMac.importResult, !result.ok {
         Label(result.message, systemImage: "exclamationmark.triangle").font(.system(size: 13)).foregroundStyle(.warningText)
@@ -393,11 +394,11 @@ private struct MoveInStep: View {
       }
       Button(thisMac.importFile?.lastPathComponent ?? "Choose a backup…") { thisMac.chooseImportFile() }
         .buttonStyle(.setup(.soft, wide: true))
-      SetupField(label: "Backup key (backup.key)") {
-        SecureField("Backup key", text: $thisMac.importBackupKey, prompt: Text(""))
+      SetupField(label: ImportKeys.recovery) {
+        SecureField("Recovery key", text: $thisMac.importBackupKey, prompt: Text(""))
       }
-      SetupField(label: "Token key (token.key or production.key)") {
-        SecureField("Token key", text: $thisMac.importTokenKey, prompt: Text(""))
+      SetupField(label: ImportKeys.bank) {
+        SecureField("Bank key", text: $thisMac.importTokenKey, prompt: Text(""))
       }
       SetupCheck(title: "I have stopped the other one for good", isOn: $thisMac.otherStopped)
     } footer: {
@@ -435,7 +436,7 @@ private struct ReadyStep: View {
           done: hasAccounts
         ) {}
         SetupRow(
-          title: "Backup key", note: flow.backupKeySaved ? "Saved. Backups run every day." : "Skipped. Home reminds you.",
+          title: "Recovery key", note: flow.backupKeySaved ? "Saved. Backups run every day." : "Skipped. Home reminds you.",
           done: flow.backupKeySaved
         ) {}
         SetupRow(
@@ -467,7 +468,7 @@ struct FinishSetupCard: View {
           Button("Hide this list") { setup.flow.listHidden = true }.buttonStyle(.setup(.quiet))
         }
         row(.account, "Add an account", "A bank, or by hand", "Add", .accounts, hasAccounts)
-        row(.backupKey, "Save your backup key", "Without it a backup cannot be read", "Save", .backupKey, hasAccounts)
+        row(.backupKey, "Save your recovery key", "It brings everything back if this Mac is lost", "Save", .backupKey, hasAccounts)
         row(.iPhone, "Connect your iPhone", "Privately, through Tailscale", "Connect", .iPhone, hasAccounts)
       }
       .padding(24)

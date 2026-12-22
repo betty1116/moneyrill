@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings → Backups: the last one, making one now, and the key that opens them.
+/// Settings → Backups: the last one, making one now, and the recovery key.
 struct BackupView: View {
   @ObservedObject var model: BackupModel
 
@@ -36,8 +36,8 @@ struct BackupView: View {
             .disabled(model.running)
         }
         ThisMacRow(
-          title: "Backup key",
-          note: "Without this key a backup cannot be read, and the key is not inside the backup. Keep a copy in your password manager."
+          title: "Recovery key",
+          note: "Opens your backups, and brings your bank connections back if this Mac or its Keychain is lost. Keep it in your password manager, away from the backups."
         ) {
           Button("Copy key") { model.copyKey() }
         }

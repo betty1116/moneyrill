@@ -58,7 +58,7 @@ final class BackupModel: ObservableObject {
     var folder: URL { Backend.backupsDir(Backend.mode) }
 
     func copyKey() {
-        guard let key = Backend.backupKey(Backend.mode) else { return }
+        guard let key = Backend.recoveryKey(Backend.mode) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(key, forType: .string)
     }

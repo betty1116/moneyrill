@@ -29,8 +29,14 @@ Moneyrill.app
   also has keep-awake and open-at-login. A server whose app disappeared stops itself.
 - **Backups:** the server makes an encrypted backup each day while the app runs (and on opening after a missed day),
   keeps 14, and checks each one by reading it back. Same format as `scripts/backup.sh`, so a Docker backup restores
-  here and the reverse. The key is in the Keychain: Settings → Backups → Copy backup key, and keep it somewhere safe.
+  here and the reverse. The key that encrypts them is the recovery key, in the Keychain: Settings → Backups → Copy key.
   To restore: `BACKUP_KEY=… moneyrill-server decrypt-backup FILE | pg_restore -d DATABASE`.
+- **Recovery key:** the only key the owner saves. The database holds a copy of the bank key (`TOKEN_KEY`) and the Plaid keys,
+  encrypted with the recovery key (`settings.key_copy`, `server-go/internal/backup/keycopy.go`), so it is in every backup too.
+  At start, a bank key missing from the Keychain is taken from that copy; when the recovery key is gone as well the app
+  asks for it (or for the bank key itself, for data from Docker) instead of making new keys. "I don't have it" makes new
+  ones: history stays, banks have to be added again. A key macOS refuses to hand over (Deny) is never replaced. The
+  consequence: a backup and the recovery key together open the bank connections, so keep them apart.
 - **Starts with the app, not the window:** the database and the server start at launch, so a relaunch with the window
   closed (it runs on from the menu bar) still serves the phone.
 - **Time Machine:** keeps `backups/` but not the live database (`pg/`) or the Tailscale keys (`tailscale/`); the app
@@ -38,7 +44,7 @@ Moneyrill.app
 - **Restarts:** if the server or the database stops on its own, the app starts both again within about ten seconds, on
   the same port (it gives up and says so after four restarts in five minutes). A server whose app is gone stops itself.
 - **First run:** a new installation asks how to start: your own accounts, demo data to look around in, or a backup from another
-  Moneyrill. Until then it makes no database and starts no server. Then one step at a time: passphrase, backup key,
+  Moneyrill. Until then it makes no database and starts no server. Then one step at a time: passphrase, recovery key,
   accounts, iPhone. All but the passphrase can be skipped; Home lists what was. The step is saved on every change
   (`SetupFlow` in `ios/MoneyrillKit`, stored without secrets), so quitting comes back to the same one, and the server has
   the last word on whether there is a passphrase. An installation from before this guide never sees it.
@@ -93,7 +99,8 @@ needed. Logs: `~/Library/Application Support/Moneyrill/logs`.
 ## Moving an installation in
 
 Settings → Move in takes an encrypted backup of another installation (the Docker version's `scripts/backup.sh`, or another
-Mac), its backup key and its token key. It goes only into an empty Moneyrill: the server stops, `moneyrill-server
+Mac) and its keys: only the recovery key for a backup of the Mac app, which carries the others and whose recovery key this
+Mac goes on with; `backup.key` and `production.key` (or `token.key`) for Docker. It goes only into an empty Moneyrill: the server stops, `moneyrill-server
 import-backup` restores the backup into a scratch database, checks it is the same kind of installation (sandbox or
 production) and that the token key opens every bank connection in it, then puts it in place; the token key goes to the
 Keychain and the server starts again. Stop the other installation's syncing first: two installations must never sync

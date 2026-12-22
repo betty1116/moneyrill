@@ -82,9 +82,14 @@ func main() {
 		os.Exit(decryptBackup(os.Args[2]))
 	}
 	// moneyrill-server import-backup FILE: moves an installation into this empty one (the Mac app runs it with the
-	// server stopped). BACKUP_KEY, IMPORT_TOKEN_KEY, DATABASE_URL, PG_BIN and PLAID_ENV in the environment; prints a JSON summary.
+	// server stopped). BACKUP_KEY, IMPORT_TOKEN_KEY (empty for a backup of the Mac app), DATABASE_URL, PG_BIN and PLAID_ENV in the environment; prints a JSON summary.
 	if len(os.Args) > 2 && os.Args[1] == "import-backup" {
 		os.Exit(importBackup(os.Args[2]))
+	}
+	// moneyrill-server keys-status, keys-recover: the Mac app asks these, before it starts the server, when its keys are
+	// missing from the Keychain. DATABASE_URL and (recover) RECOVERY_KEY in the environment; the answer is JSON.
+	if len(os.Args) > 1 && (os.Args[1] == "keys-status" || os.Args[1] == "keys-recover") {
+		os.Exit(keys(os.Args[1]))
 	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -162,7 +167,11 @@ func main() {
 		if cfg.Production {
 			env = "production"
 		}
-		backups = backup.New(backup.Config{Dir: dir, Env: env, Key: key, DatabaseURL: cfg.DatabaseURL, PGBin: bin, Keep: 14})
+		backups = backup.New(backup.Config{Dir: dir, Env: env, Key: key, DatabaseURL: cfg.DatabaseURL, PGBin: bin, Keep: 14,
+			Keys: &backup.Keys{TokenKey: strings.TrimSpace(cfg.TokenKey), PlaidClientID: cfg.PlaidClientID, PlaidSecret: cfg.PlaidSecret}})
+		if err := backups.SaveKeys(ctx); err != nil {
+			applog.Warn("backup.no_key_copy", applog.Fields{"message": err.Error()})
+		}
 		if os.Getenv("RUN_WORKER") == "true" {
 			go backups.RunDaily(ctx)
 		}
@@ -212,6 +221,23 @@ func decryptBackup(path string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	return 0
+}
+
+func keys(what string) int {
+	ctx, url := context.Background(), os.Getenv("DATABASE_URL")
+	var answer any
+	var err error
+	if what == "keys-status" {
+		answer, err = backup.Status(ctx, url)
+	} else {
+		answer, err = backup.Recover(ctx, url, os.Getenv("RECOVERY_KEY"))
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	_ = json.NewEncoder(os.Stdout).Encode(answer)
 	return 0
 }
 

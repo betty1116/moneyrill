@@ -125,6 +125,7 @@ struct MoneyrillApp: App {
         switch backend.state {
         case .starting(let what): return what + "…"
         case .failed: return "Could not start"
+        case .needsKey: return "Needs your recovery key"
         case .ready: return tailnet.status.state == "running" ? "Running · iPhone can connect" : "Running on this Mac"
         }
     }

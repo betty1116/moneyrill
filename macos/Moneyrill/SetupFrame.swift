@@ -26,7 +26,7 @@ struct SetupFrame<Content: View>: View {
 /// The line from the logo, across the foot of the window (docs/design/logo/icon.svg, stretched).
 private struct Rill: View {
   let progress: Int
-  private static let names = ["Passphrase", "Backup key", "Accounts", "iPhone"]
+  private static let names = ["Passphrase", "Recovery key", "Accounts", "iPhone"]
   private static let stops: [CGFloat] = [0.14, 0.38, 0.62, 0.86]
 
   private var onStep: Bool { (1...4).contains(progress) }

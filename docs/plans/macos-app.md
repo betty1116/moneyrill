@@ -329,7 +329,7 @@ A sleeping Mac answers nothing; the phone shows its existing "can't reach the se
 | Secret                            | Docker                                        | Mac app                                                                                                    |
 | --------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Token key (encrypts Plaid tokens) | `secrets/*.key`, mounted as a file            | Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), generated on first run, passed on the pipe. |
-| Backup key                        | `secrets/backup.key`                          | Keychain, with an **Export** button: without it, backups are useless.                                      |
+| Recovery (backup) key             | `secrets/backup.key`                          | Keychain, with an **Export** button: without it, backups are useless.                                      |
 | Plaid client id and secret        | `.env*`                                       | Keychain, entered once in the app; passed on the pipe.                                                     |
 | Plaid access tokens               | in the database, encrypted with the token key | Unchanged.                                                                                                 |
 | Sign-in passphrase                | scrypt hash in `settings`                     | Unchanged: created in the web UI on first run; the Mac app never sees it.                                  |

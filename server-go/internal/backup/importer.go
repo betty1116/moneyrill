@@ -21,7 +21,7 @@ import (
 type ImportOptions struct {
 	File        string // the .dump.enc
 	BackupKey   string // the key that encrypted it (secrets/backup.key in Docker)
-	TokenKey    string // the installation's token key (secrets/token.key or production.key): opens its bank connections
+	TokenKey    string // its token key (secrets/token.key or production.key): opens its bank connections. "" for a backup of the Mac app, which carries a copy locked with the backup key
 	DatabaseURL string // this installation's database, which must be empty
 	PGBin       string
 	PlaidEnv    string // "sandbox" or "production": the backup must be from the same kind of installation
@@ -33,6 +33,8 @@ type ImportSummary struct {
 	Counts       map[string]int64 `json:"counts"`
 	Connections  int64            `json:"connections"`
 	TokensOpened int64            `json:"tokensOpened"`
+	// Keys came out of the backup itself, when no token key was given. The Mac app saves them; do not log this.
+	Keys *Keys `json:"keys,omitempty"`
 }
 
 var countedTables = []string{"accounts", "connections", "transactions", "balance_snapshots", "holding_snapshots", "investment_transactions", "categories", "rules"}
@@ -64,9 +66,10 @@ func Import(ctx context.Context, o ImportOptions) (ImportSummary, error) {
 	if _, err := tokencrypto.ParseKey(o.BackupKey, "the backup key"); err != nil {
 		return sum, err
 	}
-	tokenKey, err := tokencrypto.ParseKey(o.TokenKey, "the token key")
-	if err != nil {
-		return sum, err
+	if o.TokenKey != "" {
+		if _, err := tokencrypto.ParseKey(o.TokenKey, "the token key"); err != nil {
+			return sum, err
+		}
 	}
 	target, err := dbName(o.DatabaseURL)
 	if err != nil {
@@ -146,24 +149,23 @@ func Import(ctx context.Context, o ImportOptions) (ImportSummary, error) {
 			}
 			sum.Counts[t] = n
 		}
-		rows, err := db.Query(ctx, "SELECT token FROM connections WHERE disconnected_at IS NULL")
+		tokenKey := o.TokenKey
+		if tokenKey == "" {
+			sealed, err := readKeyCopy(ctx, db)
+			if err != nil {
+				return err
+			}
+			k, err := openKeys(o.BackupKey, sealed)
+			if err != nil {
+				return errors.New("this backup carries no copy of its bank key: enter the bank key of the installation it came from too")
+			}
+			tokenKey, sum.Keys = k.TokenKey, &k
+		}
+		opened, all, err := connectionsOpened(ctx, db, tokenKey)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var token string
-			if err := rows.Scan(&token); err != nil {
-				return err
-			}
-			sum.Connections++
-			if _, err := tokencrypto.Decrypt(tokenKey, token); err == nil {
-				sum.TokensOpened++
-			}
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
+		sum.TokensOpened, sum.Connections = int64(opened), int64(all)
 		if sum.TokensOpened < sum.Connections {
 			return fmt.Errorf("the token key opens %d of the %d bank connections in this backup: use the key of the installation the backup came from", sum.TokensOpened, sum.Connections)
 		}

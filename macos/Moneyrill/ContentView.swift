@@ -12,6 +12,12 @@ struct ContentView: View {
         .frame(minWidth: 1000, minHeight: 680)
         .sheet(isPresented: $thisMac.showingSheet) { ThisMacSheet().environmentObject(thisMac) }
         .environmentObject(thisMac)
+        .alert("Save your new recovery key", isPresented: Binding(get: { backend.notice != nil }, set: { if !$0 { backend.notice = nil } })) {
+            Button("Copy key") { thisMac.backups.copyKey() }
+            Button("Later", role: .cancel) {}
+        } message: {
+            Text(backend.notice ?? "")
+        }
         #if DEBUG
             .task { if ProcessInfo.processInfo.environment["MONEYRILL_SECTION"] == nil { DebugRender.scheduleIfRequested() } }
         #endif
@@ -39,6 +45,7 @@ struct ContentView: View {
             }
             .padding(24).frame(maxWidth: 520)
             .onChange(of: thisMac.request, initial: true) { thisMac.settingsUnavailable() }
+        case .needsKey: RecoverKeys(backend: backend)
         case .ready(let url):
             NativeRoot(url: url)
                 .id(url) // a restart can move the server: connect to the new address

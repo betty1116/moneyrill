@@ -8,8 +8,7 @@ struct ImportView: View {
   @State private var confirming = false
 
   private var ready: Bool {
-    !thisMac.importing && thisMac.importFile != nil && !thisMac.importBackupKey.isEmpty
-      && !thisMac.importTokenKey.isEmpty && thisMac.otherStopped
+    !thisMac.importing && thisMac.importFile != nil && !thisMac.importBackupKey.isEmpty && thisMac.otherStopped
   }
 
   var body: some View {
@@ -31,13 +30,13 @@ struct ImportView: View {
               .font(.caption).foregroundStyle(.mutedText).lineLimit(1).truncationMode(.middle)
           }
         }
-        step(2, "Enter its two keys", "In the Docker version they are files in its secrets folder.") {
+        step(2, "Enter its keys", ImportKeys.note) {
           HStack(alignment: .top, spacing: 14) {
-            DialogField(label: "Backup key (backup.key)") {
-              SecureField("Backup key", text: $thisMac.importBackupKey, prompt: Text(""))
+            DialogField(label: ImportKeys.recovery) {
+              SecureField("Recovery key", text: $thisMac.importBackupKey, prompt: Text(""))
             }
-            DialogField(label: "Token key (token.key or production.key)") {
-              SecureField("Token key", text: $thisMac.importTokenKey, prompt: Text(""))
+            DialogField(label: ImportKeys.bank) {
+              SecureField("Bank key", text: $thisMac.importTokenKey, prompt: Text(""))
             }
           }
         }
@@ -83,5 +82,16 @@ struct ImportView: View {
     }
     .padding(.vertical, 16)
     .overlay(alignment: .top) { if number > 1 { Rectangle().fill(.hairline).frame(height: 1) } }
+  }
+}
+
+/// What the two key fields are called, here and in the setup guide.
+@MainActor
+enum ImportKeys {
+  private static var file: String { Backend.mode == .production ? "production.key" : "token.key" }
+  static let recovery = "Recovery key (backup.key in Docker)"
+  static var bank: String { "Bank key (\(file), Docker only)" }
+  static var note: String {
+    "From another Mac: only its recovery key. From Docker: backup.key and \(file), in its secrets folder."
   }
 }

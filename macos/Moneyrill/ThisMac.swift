@@ -37,6 +37,8 @@ final class ThisMac: ObservableObject {
   @Published var importTokenKey = ""
   @Published var otherStopped = false
   @Published var importing = false
+  /// The import came from another Mac and kept its recovery key.
+  @Published var keptRecoveryKey = false
   @Published var importResult: (ok: Bool, message: String)?
 
   private var watching: AnyCancellable?
@@ -91,6 +93,7 @@ final class ThisMac: ObservableObject {
     Task {
       let result = await backend.importBackup(file: file, backupKey: importBackupKey, tokenKey: importTokenKey)
       if result.ok {
+        keptRecoveryKey = importTokenKey.trimmingCharacters(in: .whitespaces).isEmpty
         importBackupKey = ""
         importTokenKey = ""
         importFile = nil

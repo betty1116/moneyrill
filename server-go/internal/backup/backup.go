@@ -26,6 +26,7 @@ type Config struct {
 	DatabaseURL string
 	PGBin       string // folder with pg_dump and pg_restore
 	Keep        int    // newest N kept (14)
+	Keys        *Keys  // locked with Key and put in the database before each backup; nil to leave it out
 }
 
 // Info is one backup file.
@@ -101,10 +102,21 @@ func (m *Manager) Run(ctx context.Context) (Info, error) {
 	return info, err
 }
 
+// SaveKeys keeps the locked copy of the installation's keys in the database.
+func (m *Manager) SaveKeys(ctx context.Context) error {
+	if m.Cfg.Keys == nil {
+		return nil
+	}
+	return SaveKeyCopyTo(ctx, m.Cfg.DatabaseURL, m.Cfg.Key, *m.Cfg.Keys)
+}
+
 func (m *Manager) run(ctx context.Context) (Info, error) {
 	c := m.Cfg
 	if err := os.MkdirAll(c.Dir, 0o700); err != nil {
 		return Info{}, err
+	}
+	if err := m.SaveKeys(ctx); err != nil { // the data still deserves its backup
+		applog.Warn("backup.no_key_copy", applog.Fields{"message": err.Error()})
 	}
 	final := filepath.Join(c.Dir, m.name(time.Now()))
 	tmp := filepath.Join(c.Dir, "."+filepath.Base(final)+".tmp")
