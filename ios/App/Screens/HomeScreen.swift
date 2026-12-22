@@ -9,6 +9,10 @@ private struct HomeData {
 }
 
 struct HomeScreen: View {
+  #if os(macOS)
+    /// The Mac app's list of what is left to set up, above the net worth.
+    var notice: AnyView?
+  #endif
   @Environment(AppModel.self) private var model
   @State private var opened: MoneyrillKit.Transaction?
   @State private var categories: [MoneyrillKit.Category] = []
@@ -60,6 +64,9 @@ struct HomeScreen: View {
         if size != .compact {
           Text("\(greeting). Here's where you stand today.").font(.body).foregroundStyle(.mutedText).padding(.top, 8)
         }
+        #if os(macOS)
+          if let notice { notice }
+        #endif
         hero(derived)
         let shown = model.homeLayout.visibleWidgets
         DenseGrid(size: size, spacing: 16) {

@@ -78,7 +78,7 @@ struct ThisMacRow<Control: View>: View {
 struct GeneralPage: View {
   @EnvironmentObject private var thisMac: ThisMac
   @State private var launchAtLogin = Power.launchAtLogin
-  @State private var demoLoaded = UserDefaults.standard.bool(forKey: "seedDemo")
+  @State private var demoLoaded = AppDefaults.store.bool(forKey: "seedDemo")
   @State private var hasKeys = PlaidKeys.saved(Backend.mode)
   @State private var editingKeys = false
   @State private var switchingTo: Mode?
@@ -105,7 +105,7 @@ struct GeneralPage: View {
               Label("Loaded", systemImage: "checkmark").font(.caption).foregroundStyle(.sage)
             } else {
               Button("Load demo data") {
-                UserDefaults.standard.set(true, forKey: "seedDemo")
+                AppDefaults.store.set(true, forKey: "seedDemo")
                 demoLoaded = true
                 thisMac.restart(backTo: .general)
               }

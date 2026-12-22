@@ -20,6 +20,19 @@
           window.layoutIfNeeded()
           try? await Task.sleep(for: .seconds(4))
         }
+        // MONEYRILL_CLICKS="500,300 640,420": clicks at those points (from the top left), a few seconds apart.
+        for click in env["MONEYRILL_CLICKS"]?.split(separator: " ") ?? [] {
+          let at = click.split(separator: ",").compactMap { Double($0) }
+          guard at.count == 2 else { continue }
+          for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSEvent.mouseEvent(
+              with: type, location: NSPoint(x: at[0], y: window.frame.height - at[1]), modifierFlags: [],
+              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+              eventNumber: 0, clickCount: 1, pressure: 1
+            ).map(window.sendEvent)
+          }
+          try? await Task.sleep(for: .seconds(Double(env["MONEYRILL_CLICK_WAIT"] ?? "") ?? 3))
+        }
         if let view = window.contentView?.superview ?? window.contentView,
           let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
         {

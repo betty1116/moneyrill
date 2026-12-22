@@ -10,8 +10,8 @@ final class Power {
     private var held = false
 
     static var keepAwakeWanted: Bool {
-        get { UserDefaults.standard.object(forKey: keepAwakeKey) as? Bool ?? false }
-        set { UserDefaults.standard.set(newValue, forKey: keepAwakeKey) }
+        get { AppDefaults.store.object(forKey: keepAwakeKey) as? Bool ?? false }
+        set { AppDefaults.store.set(newValue, forKey: keepAwakeKey) }
     }
 
     /// Stops idle sleep (the screen may still turn off). A closed laptop lid still sleeps.

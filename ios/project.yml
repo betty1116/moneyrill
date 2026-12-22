@@ -38,6 +38,7 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIAppFonts: [InstrumentSerif-Regular.ttf, InstrumentSerif-Italic.ttf]
+        NSCameraUsageDescription: Moneyrill uses the camera only to scan the code your Mac shows, to connect to it.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
   MoneyrillUITests:

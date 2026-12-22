@@ -32,7 +32,12 @@ final class AppModel {
   }
 
   #if DEBUG
-    static let allowsProduction = false
+    #if os(macOS)
+      /// A copy of the Mac app on its own folder is its own server, with only the data made there.
+      static let allowsProduction = ProcessInfo.processInfo.environment["MONEYRILL_SUPPORT_DIR"] != nil
+    #else
+      static let allowsProduction = false
+    #endif
     static let suggestedServer = "http://localhost:3002"
   #else
     static let allowsProduction = true
@@ -71,6 +76,8 @@ final class AppModel {
   var reportScope = ReportScope()
   /// The category or merchant history open over Reports.
   var historyTarget: HistoryTarget?
+  /// The server was just chosen: the sign-in screen says that it was found.
+  private(set) var justConnected = false
   /// What the last change did, shown briefly.
   var notice: String?
 
@@ -132,6 +139,7 @@ final class AppModel {
     let auth = try await candidate.authStatus()
     client = candidate
     defaults.set(address.origin, forKey: Key.server)
+    justConnected = true
     await enter(auth)
   }
 
@@ -167,6 +175,7 @@ final class AppModel {
       try await client.signIn(passphrase: passphrase)
     }
     clearData()
+    justConnected = false
     phase = .signedIn
     await load()
   }

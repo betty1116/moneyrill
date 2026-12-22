@@ -25,6 +25,8 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Go writes: accounts, manual holdings, transactions, splits, categories, groups, rules, settings, archive and Monarch imports.
 - [x] Go sync, worker, market data and Plaid calls (checked against Plaid Sandbox next to the Node server).
 - [x] Mac shell (`macos/`): SwiftUI + WKWebView, Postgres on a socket, Go server, Keychain, Plaid Link sheet; builds and starts.
+- [x] Mac app: a setup guide that resumes where it was left; iPhone app: scan the Mac's code to connect.
+- [ ] Check the iPhone app's scanner on a real phone (the Simulator has no camera).
 - [ ] Signed app releases from GitHub: the workflow is ready (`.github/workflows/apps.yml`); it needs the owner's Apple secrets (`docs/development/APP-RELEASES.md`), then a first `app-v…` tag.
 - [ ] Moving production into the Mac app (owner's decision): stop Docker's syncing, back up, Settings → Move in.
 - [ ] Mac app: run `macos/scripts/release.sh` for real (Developer ID, notary profile, Sparkle keys and a feed host from the owner); the dry run passes. Plaid Link works in Sandbox; still check that an OAuth bank uses the pop-up sheet.

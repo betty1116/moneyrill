@@ -18,16 +18,20 @@ the app shows the same features over the same API and computes the same figures.
    server address, and dropped when the server refuses it.
 2. `http://` is accepted only for `localhost` and `127.0.0.1`; anything else must be `https://`.
 3. A Debug build refuses a server whose `/api/health` says `mode: production`.
-4. Nothing financial is written to disk: no cache; exports are produced only when shared.
-5. Private mode hides every amount and share count, in VoiceOver labels and chart axes too.
-6. Money is `Decimal` from the API's strings; dates are `YYYY-MM-DD` with UTC calendar maths.
-7. Logs never hold amounts, names, cookies or response bodies.
+4. The camera is used only to read a code, on request; nothing is recorded, and a scanned address passes the same checks
+   as a typed one.
+5. Nothing financial is written to disk: no cache; exports are produced only when shared.
+6. Private mode hides every amount and share count, in VoiceOver labels and chart axes too.
+7. Money is `Decimal` from the API's strings; dates are `YYYY-MM-DD` with UTC calendar maths.
+8. Logs never hold amounts, names, cookies or response bodies.
 
 ## Acceptance checks
 
 Run against the demo server (`./ios/scripts/demo-server.sh start`) with `./ios/scripts/test.sh --ui`.
 
 - [ ] Signing in, signing out and relaunching behave as above; a refused session returns to sign-in.
+- [ ] A fresh install connects by scanning the Mac app's code or by typing the address; a code that is not a server address
+      is refused and says so, and the sign-in screen names the server.
 - [ ] A Debug build refuses a production-mode server.
 - [ ] Net worth, returns, reports and sentences match the web's for the same data (golden tests).
 - [ ] An account can be excluded, its balance set and holdings typed in; excluded accounts never count.

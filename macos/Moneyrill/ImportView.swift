@@ -26,7 +26,7 @@ struct ImportView: View {
         }
         step(1, "Choose a backup", "From the Docker version (scripts/backup.sh) or another Mac.") {
           HStack(spacing: 12) {
-            Button("Choose backup…") { choose() }
+            Button("Choose backup…") { thisMac.chooseImportFile() }
             Text(thisMac.importFile?.lastPathComponent ?? "No file chosen")
               .font(.caption).foregroundStyle(.mutedText).lineLimit(1).truncationMode(.middle)
           }
@@ -83,12 +83,5 @@ struct ImportView: View {
     }
     .padding(.vertical, 16)
     .overlay(alignment: .top) { if number > 1 { Rectangle().fill(.hairline).frame(height: 1) } }
-  }
-
-  private func choose() {
-    let panel = NSOpenPanel()
-    panel.allowsMultipleSelection = false
-    panel.canChooseDirectories = false
-    if panel.runModal() == .OK { thisMac.importFile = panel.url }
   }
 }

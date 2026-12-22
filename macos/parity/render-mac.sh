@@ -26,5 +26,7 @@ sleep 3
 for a in token-key-sandbox token-key-backup-sandbox; do
   security delete-generic-password -s app.moneyrill.mac.shots -a $a >/dev/null 2>&1
 done
+while security delete-generic-password -s app.moneyrill.mac.shots.session >/dev/null 2>&1; do :; done
+defaults delete app.moneyrill.mac.copy >/dev/null 2>&1
 rm -rf "$D" "$D.log"
 [ -f "$OUT" ] && echo "$OUT"

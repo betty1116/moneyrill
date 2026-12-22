@@ -32,6 +32,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - **A native Mac window**: a SwiftUI sidebar whose sections are the iPhone app's screens (shared code, `MoneyrillKit`), with Connect/Reconnect a bank in an in-app Plaid Link sheet served by a new `/plaid/link` page of the Go server.
 
+- **A setup guide for the Mac app**: a new installation asks how to start (own accounts, demo data, or a backup from another Moneyrill), then goes one step at a time and comes back to the same step after a quit. Home lists what was skipped.
+
+- **The iPhone app connects by scanning** the code in the Mac app's Settings; typing the address still works.
+
 ### Fixed
 
 - **Investments showed a stale price for today after the US market closed**: Yahoo's daily bars lag the closing price, for hours some tickers had no bar for the day at all, so evening syncs kept the previous close, and the day's balance kept the prices of the last sync before the close. Prices and benchmarks now take the latest day from Yahoo's regular-market price (the official close once the market has closed), and each sync re-prices the balances of the last 3 days at their own day's close.

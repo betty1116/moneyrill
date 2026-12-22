@@ -21,7 +21,7 @@ struct SignInScreen: View {
     #if os(macOS)
       card
     #else
-      form
+      page
     #endif
   }
 
@@ -66,9 +66,6 @@ struct SignInScreen: View {
         .padding(22)
         .frame(width: 300)
         .background(.surface, in: RoundedRectangle(cornerRadius: 22))
-        Button("Use a different server") { Task { await model.changeServer() } }
-          .buttonStyle(.plain).font(.caption).foregroundStyle(.mutedText)
-          .padding(.top, 16)
         Spacer()
         if let health = model.health {
           Text(versionLabel(health.version)).font(.caption2).foregroundStyle(.mutedText).padding(.bottom, 24)
@@ -94,50 +91,60 @@ struct SignInScreen: View {
     }
   #endif
 
-  private var form: some View {
-    EntryForm(footer: model.health.map { versionLabel($0.version) }) {
-      Section {
-        SecureField(configured ? "Passphrase" : "New passphrase", text: $passphrase)
-          .textContentType(configured ? .password : .newPassword)
-          .submitLabel(.go)
-          .onSubmit(submit)
-          .accessibilityIdentifier("passphrase")
-        if !configured {
-          SecureField("Repeat the passphrase", text: $repeated)
-            .textContentType(.newPassword)
-            .accessibilityIdentifier("repeat")
+  #if os(iOS)
+    private var page: some View {
+      EntryPage(footer: model.health.map { versionLabel($0.version) }) {
+        VStack(alignment: .leading, spacing: 10) {
+          HStack(spacing: 10) {
+            if model.justConnected {
+              Label("Found your Moneyrill", systemImage: "checkmark")
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .background(.soft, in: Capsule())
+            } else {
+              Wordmark(size: 34)
+            }
+            if model.isStaging { Badge(text: "STAGING", kind: .warning) }
+          }
+          // Whose passphrase this is: a scanned code could lead anywhere.
+          if let origin = model.serverOrigin, let host = URLComponents(string: origin)?.host {
+            Text(host).font(.footnote).foregroundStyle(.mutedText).accessibilityIdentifier("serverHost")
+          }
         }
-      } header: {
-        HStack {
-          Text(configured ? "Sign in" : "Create a passphrase")
-          if model.isStaging { Badge(text: "STAGING", kind: .warning) }
-        }
-      } footer: {
-        if configured {
-          Text("Enter your passphrase to continue.")
-        } else {
-          Text(
-            !repeated.isEmpty && passphrase != repeated
+        EntryHeading(
+          title: configured ? "Enter your passphrase" : "Create a passphrase",
+          text: configured
+            ? "The one you chose for this Moneyrill."
+            : !repeated.isEmpty && passphrase != repeated
               ? "The passphrases do not match."
               : "Choose a passphrase of at least \(Self.minimumLength) characters to protect your money; you will use it to sign in from every device."
+        )
+        VStack(spacing: 12) {
+          field(configured ? "Passphrase" : "New passphrase", $passphrase, id: "passphrase")
+          if !configured { field("Repeat the passphrase", $repeated, id: "repeat") }
+        }
+        if let error { EntryError(message: error) }
+        VStack(spacing: 8) {
+          PrimaryButton(
+            busy ? (configured ? "Checking…" : "Saving…") : (configured ? "Sign in" : "Create passphrase"), action: submit
           )
+          .disabled(busy || !ready)
+          Button("Use a different server") { Task { await model.changeServer() } }.frame(minHeight: 44)
         }
       }
-      if let error { ErrorSection(message: error) }
-      Section {
-        PrimaryButton(
-          busy ? (configured ? "Checking…" : "Saving…") : (configured ? "Sign in" : "Create passphrase"), action: submit
-        )
-        .disabled(busy || !ready)
-      }
-      .listRowInsets(EdgeInsets())
-      .listRowBackground(Color.clear)
-      Section {
-        Button("Use a different server") { Task { await model.changeServer() } }
-          .frame(maxWidth: .infinity)
-      }
     }
-  }
+
+    private func field(_ label: String, _ text: Binding<String>, id: String) -> some View {
+      SecureField(label, text: text)
+        .textContentType(configured ? .password : .newPassword)
+        .submitLabel(.go)
+        .onSubmit(submit)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 50)
+        .background(.surface, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityIdentifier(id)
+    }
+  #endif
 
   private func submit() {
     guard ready, !busy else { return }

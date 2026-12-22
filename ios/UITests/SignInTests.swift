@@ -50,6 +50,18 @@ final class SignInTests: XCTestCase {
     XCTAssertTrue(field.waitForExistence(timeout: 20), "still signed out")
   }
 
+  @MainActor
+  func testAScannedCodeLeadsToSignIn() throws {
+    try XCTSkipIf((ProcessInfo.processInfo.environment["DEMO_PASSPHRASE"] ?? "").isEmpty, "The demo server is not running.")
+    let app = XCUIApplication()
+    app.launchArguments = ["-ui-reset", "-ui-scan", Self.demo]
+    app.launch()
+    XCTAssertTrue(app.buttons["Scan the code"].waitForExistence(timeout: 20))
+    app.buttons["Scan the code"].tap()
+    XCTAssertTrue(app.secureTextFields["passphrase"].waitForExistence(timeout: 20))
+    XCTAssertEqual(app.staticTexts["serverHost"].label, "localhost", "says whose passphrase it asks for")
+  }
+
   /// iOS may offer to save the passphrase.
   @MainActor
   private func dismissPasswordOffer(_ app: XCUIApplication) {

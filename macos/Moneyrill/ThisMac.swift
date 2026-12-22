@@ -1,3 +1,5 @@
+import AppKit
+import Combine
 import SwiftUI
 
 /// What the "This Mac" settings pages work on, and how Settings is reached. There is one Settings, in the main window;
@@ -37,11 +39,16 @@ final class ThisMac: ObservableObject {
   @Published var importing = false
   @Published var importResult: (ok: Bool, message: String)?
 
+  private var watching: AnyCancellable?
+
   init(backend: Backend, tailnet: TailnetModel, backups: BackupModel, power: Power) {
     self.backend = backend
     self.tailnet = tailnet
     self.backups = backups
     self.power = power
+    watching = tailnet.$status.sink { status in
+      if status.state == "running", !Setup.shared.flow.phoneConnected { Setup.shared.flow.phoneConnected = true }
+    }
   }
 
   /// Settings cannot be shown (signed out, or no server): the sheet, if it was asked for. Coming back waits.
@@ -58,14 +65,23 @@ final class ThisMac: ObservableObject {
 
   /// Only once the restart has begun: before that the window being closed would take the request.
   private func ask(_ next: Request, for page: MacSettings.Page) {
-    guard !showingSheet else { return }
+    guard !showingSheet, !Setup.shared.flow.isGuiding else { return }
     openAt = page
     request = next
   }
 
   func switchMode(to mode: Mode) {
+    // Leaving the demo for real accounts: set them up.
+    if mode == .production, Setup.shared.flow.step == .demo { return Setup.shared.choose(.own, backend: backend) }
     Backend.mode = mode
     backend.restart() // other data: starts on Home, as any launch does
+  }
+
+  func chooseImportFile() {
+    let panel = NSOpenPanel()
+    panel.allowsMultipleSelection = false
+    panel.canChooseDirectories = false
+    if panel.runModal() == .OK { importFile = panel.url }
   }
 
   func runImport() {

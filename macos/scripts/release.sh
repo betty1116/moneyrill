@@ -77,7 +77,7 @@ fi
 echo "every Mach-O file is signed"
 # It must start: run it briefly on throwaway data and Keychain items, and look for its server.
 probe="$(mktemp -d)"
-MONEYRILL_SUPPORT_DIR="$probe" MONEYRILL_KEYCHAIN_SERVICE=app.moneyrill.release-check "$APP/Contents/MacOS/Moneyrill" >"$probe.log" 2>&1 &
+MONEYRILL_SUPPORT_DIR="$probe" MONEYRILL_SKIP_FIRSTRUN=true MONEYRILL_KEYCHAIN_SERVICE=app.moneyrill.release-check "$APP/Contents/MacOS/Moneyrill" >"$probe.log" 2>&1 &
 app_pid=$!
 ok=0
 for _ in $(seq 1 40); do
@@ -88,8 +88,10 @@ done
 kill "$app_pid" 2>/dev/null || true
 sleep 6
 for a in token-key-sandbox token-key-backup-sandbox; do security delete-generic-password -s app.moneyrill.release-check -a "$a" >/dev/null 2>&1 || true; done
+while security delete-generic-password -s app.moneyrill.release-check.session >/dev/null 2>&1; do :; done
 [ "$ok" = 1 ] || { echo "The release app did not start:" >&2; tail -5 "$probe.log" >&2; rm -rf "$probe" "$probe.log"; exit 1; }
 rm -rf "$probe" "$probe.log"
+defaults delete app.moneyrill.mac.copy >/dev/null 2>&1 || true
 echo "the app starts and runs its server"
 
 echo "== DMG"

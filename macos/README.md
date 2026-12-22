@@ -37,9 +37,13 @@ Moneyrill.app
   marks those two at each start.
 - **Restarts:** if the server or the database stops on its own, the app starts both again within about ten seconds, on
   the same port (it gives up and says so after four restarts in five minutes). A server whose app is gone stops itself.
-- **First run:** a welcome sheet says where the data is, asks to copy the backup key, and points to iPhone access.
-- **Development:** `MONEYRILL_SUPPORT_DIR` and `MONEYRILL_KEYCHAIN_SERVICE` run a second copy on its own data and Keychain
-  items. Each ad hoc rebuild makes macOS ask again for Keychain items an earlier build created: sign with your own Apple Development certificate instead (`macos/Local.signing`, see `release.sh`), and `macos/scripts/install-local.sh` rebuilds and installs.
+- **First run:** a new installation asks how to start: your own accounts, demo data to look around in, or a backup from another
+  Moneyrill. Until then it makes no database and starts no server. Then one step at a time: passphrase, backup key,
+  accounts, iPhone. All but the passphrase can be skipped; Home lists what was. The step is saved on every change
+  (`SetupFlow` in `ios/MoneyrillKit`, stored without secrets), so quitting comes back to the same one, and the server has
+  the last word on whether there is a passphrase. An installation from before this guide never sees it.
+- **Development:** `MONEYRILL_SUPPORT_DIR` and `MONEYRILL_KEYCHAIN_SERVICE` run a second copy on its own data, Keychain
+  items, sign-in and preferences (`app.moneyrill.mac.copy`). Each ad hoc rebuild makes macOS ask again for Keychain items an earlier build created: sign with your own Apple Development certificate instead (`macos/Local.signing`, see `release.sh`), and `macos/scripts/install-local.sh` rebuilds and installs.
 - **Schedule:** the server runs the sync schedule itself (`RUN_WORKER=true`) while the app is open.
 - **Quitting** stops the server, then Postgres (`pg_ctl -m fast stop`).
 

@@ -34,12 +34,11 @@ enum MacSection: String, CaseIterable, Identifiable {
 struct NativeRoot: View {
   let url: URL
   @EnvironmentObject private var thisMac: ThisMac
-  @State private var model = AppModel()
+  @ObservedObject private var setup = Setup.shared
+  @State private var model = AppModel(defaults: AppDefaults.store, store: AppDefaults.sessions)
   @State private var section: MacSection? = .home
   @State private var connectError: String?
   @State private var linking: LinkRequest?
-  @AppStorage("firstRunDone") private var firstRunDone = false
-  @State private var showFirstRun = false
 
   /// A list that fills a wide window reads badly: keep these screens to the width of a column (Home, a grid, uses all of it).
   private static let listWidth: CGFloat = 980
@@ -56,6 +55,8 @@ struct NativeRoot: View {
           ProgressView("Connecting…").frame(maxWidth: .infinity, maxHeight: .infinity)
         case .unreachable(let message):
           failure(message)
+        case .signIn(let configured) where setup.showing != nil:
+          SetupSteps(step: setup.showing ?? .passphrase, signIn: configured)
         case .signIn(let configured):
           SignInScreen(configured: configured).frame(maxWidth: 520).frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topTrailing) {
@@ -63,11 +64,23 @@ struct NativeRoot: View {
                 .buttonStyle(SettingsButtonStyle()).padding(20)
             }
         case .signedIn:
-          split
+          if let step = setup.showing { SetupSteps(step: step, signIn: nil) } else { split }
         }
       }
     }
     .background(.page)
+    .environment(\.connectBank, ConnectBankAction { linking = LinkRequest(connection: $0) })
+    .sheet(item: $linking) { request in
+      LinkSheet(origin: url, connection: request.connection) { result in
+        linking = nil
+        guard result["ok"] as? Bool == true else {
+          if let error = result["error"] as? String { model.error = error }
+          return
+        }
+        if setup.showing == nil { model.notice = request.connection == nil ? "Bank connected" : "Reconnected" }
+        Task { await model.load() }
+      }
+    }
     // A holding opens in the web's drawer, over the whole window (the top bar too).
     .sidePanel(
       isPresented: Binding(
@@ -77,7 +90,10 @@ struct NativeRoot: View {
     .environment(\.money, model.money)
     .preferredColorScheme(model.appearance.colorScheme)
     .task(id: url) { await connect() }
-    .onChange(of: model.phase, initial: true) { followRequest() }
+    .onChange(of: model.phase, initial: true) {
+      followSetup()
+      followRequest()
+    }
     .onChange(of: thisMac.request) { followRequest() }
     .onChange(of: connectError) { followRequest() }
     #if DEBUG
@@ -126,13 +142,7 @@ struct NativeRoot: View {
           Task { try? await model.signIn(passphrase: pass, creating: !configured) }
         }
       }
-      .onAppear {
-        let env = ProcessInfo.processInfo.environment
-        if env["MONEYRILL_SKIP_FIRSTRUN"] == "true" { firstRunDone = true; showFirstRun = false }
-      }
     #endif
-    .onAppear { if !firstRunDone { showFirstRun = true } }
-    .sheet(isPresented: $showFirstRun) { FirstRunView(backups: thisMac.backups) { firstRunDone = true; showFirstRun = false } }
   }
 
   /// The web app's layout: a top bar with the pages, then the page.
@@ -141,10 +151,11 @@ struct NativeRoot: View {
       // The window's title bar is hidden: ignore its inset and pad by a fixed amount, so the bar sits at the same height on
       // every tab (the inset differed from tab to tab).
       MacTopBar(section: $section).padding(.top, 32)
+      if setup.flow.step == .demo && Backend.mode == .sandbox { DemoBanner().padding(.horizontal, 32).padding(.top, 12) }
       Group {
         switch section ?? .home {
         case .home:
-          NavigationStack { HomeScreen().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) }
+          NavigationStack { HomeScreen(notice: AnyView(FinishSetupCard())).toolbarBackgroundVisibility(.hidden, for: .windowToolbar) }
         case .accounts:
           NavigationStack { AccountsScreen().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) }
         case .investments:
@@ -173,18 +184,6 @@ struct NativeRoot: View {
     .onChange(of: model.tab) { _, tab in
       if let s = MacSection.allCases.first(where: { $0.tab == tab }), s != section { section = s }
     }
-    .environment(\.connectBank, ConnectBankAction { linking = LinkRequest(connection: $0) })
-    .sheet(item: $linking) { request in
-      LinkSheet(origin: url, connection: request.connection) { result in
-        linking = nil
-        guard result["ok"] as? Bool == true else {
-          if let error = result["error"] as? String { model.error = error }
-          return
-        }
-        model.notice = request.connection == nil ? "Bank connected" : "Reconnected"
-        Task { await model.load() }
-      }
-    }
   }
 
   private func failure(_ message: String) -> some View {
@@ -199,10 +198,29 @@ struct NativeRoot: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
+  /// The server knows whether there is a passphrase; setup goes by that, not only by what it saved.
+  private func followSetup() {
+    switch model.phase {
+    case .signIn(let configured): setup.flow.follow(serverHasPassphrase: configured)
+    case .signedIn:
+      setup.flow.follow(serverHasPassphrase: true)
+      if setup.chooseBankNext {
+        setup.chooseBankNext = false
+        linking = LinkRequest(connection: nil)
+      }
+    default: break
+    }
+  }
+
   /// Settings was asked for (⌘, the menu bar, or coming back after a restart): show it, or say it cannot be shown.
   /// While still connecting the request waits.
   private func followRequest() {
     guard thisMac.request != nil else { return }
+    if setup.flow.isGuiding, connectError == nil {
+      thisMac.request = nil // setup has the window; Settings comes after it
+      return
+    }
+    setup.revisiting = nil
     if connectError != nil { return thisMac.settingsUnavailable() }
     switch model.phase {
     case .signedIn:

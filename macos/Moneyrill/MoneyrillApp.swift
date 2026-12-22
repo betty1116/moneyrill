@@ -69,7 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         power.apply(Power.keepAwakeWanted)
-        MainActor.assumeIsolated { Backend.shared.start() }
+        // A new installation first asks which database to make (SetupWelcome).
+        MainActor.assumeIsolated { if Setup.shared.flow.step != .welcome { Backend.shared.start() } }
         followWindows()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Self.hideDockIconIfNoWindow() } // relaunched with no window
         // A plain `kill` (or a shutdown) quits the app the normal way, so the server and database stop with it.
@@ -101,6 +102,7 @@ struct MoneyrillApp: App {
     @StateObject private var backend: Backend
     @StateObject private var tailnet: TailnetModel
     @StateObject private var thisMac: ThisMac
+    @ObservedObject private var setup = Setup.shared
     private let updates = Updates()
     @Environment(\.openWindow) private var openWindow
 
@@ -119,6 +121,7 @@ struct MoneyrillApp: App {
     }
 
     private var statusText: String {
+        if setup.flow.step == .welcome { return "Not set up yet" }
         switch backend.state {
         case .starting(let what): return what + "…"
         case .failed: return "Could not start"

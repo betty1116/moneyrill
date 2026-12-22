@@ -52,7 +52,8 @@ Search is not a page of its own: on the web and the Mac alike, the top bar's sea
 Not captured:
 
 - Edit holdings: only a manual brokerage account has it, and the demo data has none, on the web or the Mac.
-- The first-run screen: the Mac app's own, so there is nothing on the web to compare it with.
+- The first-run screen: the Mac app's own, so there is nothing on the web to compare it with. `render-setup.sh` draws it: a folder
+  is one installation, so running it again is a relaunch.
 
 The Mac's own settings pages (General, iPhone, Backups, Move in, under "This Mac") have nothing on the web to compare with
 either. `parity.sh` draws them for the Mac only, as 25 to 30. The list of settings pages therefore differs from the web on

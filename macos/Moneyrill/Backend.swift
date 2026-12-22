@@ -42,8 +42,8 @@ final class Backend: ObservableObject {
     private var restarts: [Date] = []
 
     static var mode: Mode {
-        get { Mode(rawValue: UserDefaults.standard.string(forKey: "mode") ?? "") ?? .sandbox }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: "mode") }
+        get { Mode(rawValue: AppDefaults.store.string(forKey: "mode") ?? "") ?? .sandbox }
+        set { AppDefaults.store.set(newValue.rawValue, forKey: "mode") }
     }
 
     static var supportDir: URL {
@@ -73,7 +73,11 @@ final class Backend: ObservableObject {
 
     static var logsDir: URL { supportDir.appendingPathComponent("logs", isDirectory: true) }
 
+    /// Not before setup knows which database to make.
+    private(set) var started = false
+
     func start() {
+        started = true
         stopping = false
         task?.cancel()
         task = Task { [weak self] in
@@ -208,7 +212,7 @@ final class Backend: ObservableObject {
             // development run) adds the demo data, to look at every screen with something in it.
             // Settings → General → Load demo data turns it on (sandbox only; production never seeds).
             "SEED_DEMO": (ProcessInfo.processInfo.environment["MONEYRILL_SEED_DEMO"] == "true"
-                || (mode == .sandbox && UserDefaults.standard.bool(forKey: "seedDemo"))) ? "true" : "false",
+                || (mode == .sandbox && AppDefaults.store.bool(forKey: "seedDemo"))) ? "true" : "false",
             "CONTROL_TOKEN": controlToken,
             "PG_BIN": pgBin?.path ?? "",
             "BACKUP_DIR": Self.backupsDir(mode).path,
