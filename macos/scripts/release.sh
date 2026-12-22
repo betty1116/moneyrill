@@ -8,10 +8,12 @@
 #     DEVELOPER_ID     "Developer ID Application: Name (TEAMID)" (in the login Keychain)
 #     TEAM_ID          the 10-character team id
 #     NOTARY_PROFILE   a profile saved with: xcrun notarytool store-credentials NAME --apple-id … --team-id …
+#     NOTARY_KEYCHAIN  the keychain that profile is in, when it is not the login one (CI)
 #   and for updates (optional; without them the app has no updater):
 #     SPARKLE_FEED_URL     https address of appcast.xml
 #     SPARKLE_PUBLIC_KEY   from Sparkle's generate_keys (the private key stays in the Keychain)
 #     SPARKLE_BIN          folder with Sparkle's generate_appcast, to sign the update and write appcast.xml
+# APP_VERSION (0.2.0) and APP_BUILD set the version and build number; without them project.yml's are used.
 # Output: macos/build/release/Moneyrill-<version>.dmg (macos/build is not committed).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,7 +24,8 @@ if [ "$DRY" = 0 ]; then
   for v in DEVELOPER_ID TEAM_ID NOTARY_PROFILE; do
     [ -n "${!v:-}" ] || { echo "$v is not set (see the top of this script), or use --dry-run." >&2; exit 1; }
   done
-  security find-identity -v -p codesigning | grep -qF "$DEVELOPER_ID" || { echo "The signing identity is not in the Keychain: $DEVELOPER_ID" >&2; exit 1; }
+  # Not piped to grep -q: it stops reading early, which pipefail takes for a failure.
+  [[ "$(security find-identity -v -p codesigning)" == *"$DEVELOPER_ID"* ]] || { echo "The signing identity is not in the Keychain: $DEVELOPER_ID" >&2; exit 1; }
 fi
 IDENTITY="${DEVELOPER_ID:--}"
 if [ "$DRY" = 1 ] && [ -z "${DEVELOPER_ID:-}" ]; then
@@ -41,6 +44,9 @@ echo "== Web UI"
 (cd "$ROOT" && npm run build >/dev/null)
 
 echo "== Release build"
+NUMBERS=()
+[ -n "${APP_VERSION:-}" ] && NUMBERS+=("MARKETING_VERSION=$APP_VERSION")
+[ -n "${APP_BUILD:-}" ] && NUMBERS+=("CURRENT_PROJECT_VERSION=$APP_BUILD")
 command -v xcodegen >/dev/null && xcodegen generate >/dev/null
 OUT="$PWD/build/release"
 rm -rf "$OUT"
@@ -49,7 +55,8 @@ xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Release
   CODE_SIGN_IDENTITY="$IDENTITY" DEVELOPMENT_TEAM="${TEAM_ID:-}" OTHER_CODE_SIGN_FLAGS="--timestamp" \
   CODE_SIGN_STYLE="$([ "$IDENTITY" = "-" ] && echo Automatic || echo Manual)" \
   ENABLE_HARDENED_RUNTIME="$([ "$DRY" = 0 ] && echo YES || echo NO)" \
-  SPARKLE_FEED_URL="${SPARKLE_FEED_URL:-}" SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY:-}" build >"$OUT/build.log" 2>&1 \
+  SPARKLE_FEED_URL="${SPARKLE_FEED_URL:-}" SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY:-}" \
+  ${NUMBERS[@]+"${NUMBERS[@]}"} build >"$OUT/build.log" 2>&1 \
   || { grep -E "error:" "$OUT/build.log" | head -20 >&2; exit 1; }
 APP="$OUT/dd/Build/Products/Release/Moneyrill.app"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
@@ -65,7 +72,7 @@ done < <(find "$APP/Contents" -type f \( -perm -u+x -o -name "*.dylib" \))
 [ "$unsigned" = 0 ] || exit 1
 codesign --verify --deep --strict "$APP"
 if [ "$DRY" = 0 ]; then
-  codesign -dv "$APP" 2>&1 | grep -q "flags=.*runtime" || { echo "The app is not signed with the hardened runtime." >&2; exit 1; }
+  [[ "$(codesign -dv "$APP" 2>&1)" =~ flags=[^$'\n']*runtime ]] || { echo "The app is not signed with the hardened runtime." >&2; exit 1; }
 fi
 echo "every Mach-O file is signed"
 # It must start: run it briefly on throwaway data and Keychain items, and look for its server.
@@ -105,7 +112,8 @@ if [ "$DRY" = 1 ]; then
 fi
 
 echo "== Notarization"
-xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" \
+  ${NOTARY_KEYCHAIN:+--keychain "$NOTARY_KEYCHAIN"} --wait
 xcrun stapler staple "$DMG"
 spctl --assess --type open --context context:primary-signature -v "$DMG"
 

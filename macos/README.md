@@ -97,6 +97,9 @@ the same bank connections. Checked with a backup made the `scripts/backup.sh` wa
 
 ## Releasing
 
+GitHub builds the app on each push, and signs and notarizes it for a tag: see
+[APP-RELEASES.md](../docs/development/APP-RELEASES.md). By hand:
+
 `macos/scripts/release.sh --dry-run` builds Release ad hoc signed, checks that every executable and library inside is
 signed, starts the app once on throwaway data, and makes `macos/build/release/Moneyrill-<version>.dmg` (20 MB).
 Without `--dry-run` it signs with Developer ID and the hardened runtime, notarizes and staples the DMG, and with Sparkle's

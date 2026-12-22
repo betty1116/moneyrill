@@ -63,3 +63,8 @@ The app uses system controls, so layout differs from the web. **Same** means the
 Every chart has a spoken summary or per-bar values, amounts are read as amounts, and hidden amounts are read as
 "Amount hidden". Text follows the phone's setting up to the second accessibility size; larger settings are held there
 so figures still fit the width.
+
+## Releasing
+
+A tag builds the `.ipa` for the App Store on GitHub: see [APP-RELEASES.md](../docs/development/APP-RELEASES.md). By hand:
+`./ios/scripts/release.sh`, or with `--upload` to send it straight to App Store Connect.
