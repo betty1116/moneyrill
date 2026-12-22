@@ -104,10 +104,22 @@ struct Meter: View {
   var tint = Color.sage
 
   var body: some View {
-    ProgressView(value: max(0, min(1, fraction)))
-      .tint(tint)
-      .background(debtTrack ? Color.clay.opacity(0.28) : Color.clear, in: Capsule())
+    #if os(macOS)
+      // A Mac progress view is taller than the bar it draws, so a track behind it shows above and below the bar.
+      GeometryReader { geo in
+        ZStack(alignment: .leading) {
+          Capsule().fill(debtTrack ? Color.clay.opacity(0.28) : Color.textColor.opacity(0.1))
+          Capsule().fill(tint).frame(width: geo.size.width * max(0, min(1, fraction)))
+        }
+      }
+      .frame(height: 6)
       .accessibilityHidden(true)
+    #else
+      ProgressView(value: max(0, min(1, fraction)))
+        .tint(tint)
+        .background(debtTrack ? Color.clay.opacity(0.28) : Color.clear, in: Capsule())
+        .accessibilityHidden(true)
+    #endif
   }
 }
 
