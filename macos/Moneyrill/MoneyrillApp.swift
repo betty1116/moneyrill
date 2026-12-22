@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let power = Power()
+    let power = Power.shared
 
     /// Set by the menu bar's Quit and by a `kill`: only those (and a logout, restart or shutdown) stop Moneyrill.
     var quitForReal = false
@@ -100,15 +100,22 @@ struct MoneyrillApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var backend: Backend
     @StateObject private var tailnet: TailnetModel
-    @StateObject private var backups: BackupModel
+    @StateObject private var thisMac: ThisMac
     private let updates = Updates()
     @Environment(\.openWindow) private var openWindow
 
     init() {
         let b = Backend.shared
         _backend = StateObject(wrappedValue: b)
-        _tailnet = StateObject(wrappedValue: TailnetModel(backend: b))
-        _backups = StateObject(wrappedValue: BackupModel(backend: b))
+        let t = TailnetModel(backend: b)
+        _tailnet = StateObject(wrappedValue: t)
+        _thisMac = StateObject(wrappedValue: ThisMac(backend: b, tailnet: t, backups: BackupModel(backend: b), power: .shared))
+    }
+
+    /// The one Settings, in the main window (there is no separate settings window).
+    private func openSettings() {
+        AppDelegate.showMainWindow { openWindow(id: "main") }
+        thisMac.request = .open
     }
 
     private var statusText: String {
@@ -121,9 +128,12 @@ struct MoneyrillApp: App {
 
     var body: some Scene {
         Window("Moneyrill", id: "main") {
-            ContentView(backend: backend, backups: backups)
+            ContentView(backend: backend, thisMac: thisMac)
         }
         .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { openSettings() }.keyboardShortcut(",")
+            }
             CommandGroup(after: .appInfo) {
                 if updates.enabled { Button("Check for Updates…") { updates.checkForUpdates() } }
                 Button("Open in Browser") {
@@ -137,10 +147,9 @@ struct MoneyrillApp: App {
             Divider()
             Button("Open Moneyrill") { AppDelegate.showMainWindow { openWindow(id: "main") } }
             if tailnet.status.state == "needs_login" { Button("Sign in to Tailscale…") { tailnet.openSignIn() } }
-            SettingsLink { Text("Settings…") }
+            Button("Settings…") { openSettings() }
             Divider()
             Button("Quit Moneyrill") { delegate.quitForReal = true; NSApp.terminate(nil) }
         }
-        Settings { SettingsView(backend: backend, tailnet: tailnet, backups: backups, power: delegate.power) }
     }
 }

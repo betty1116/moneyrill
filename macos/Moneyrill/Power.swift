@@ -4,6 +4,7 @@ import ServiceManagement
 
 /// Keeping the Mac awake (so the phone can reach it) and starting the app at login.
 final class Power {
+    static let shared = Power()
     static let keepAwakeKey = "keepAwake"
     private var assertion: IOPMAssertionID = 0
     private var held = false

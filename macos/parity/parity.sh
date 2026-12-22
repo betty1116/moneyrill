@@ -42,6 +42,13 @@ pages=(
 "22-add-transaction|/transactions|[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Add transaction'))?.click()|MONEYRILL_OPEN_SHEET=addTransaction|Transactions"
 "23-manual-account|/settings/data|[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Add manual account'))?.click()|MONEYRILL_OPEN_SHEET=manualAccount;MONEYRILL_SETTINGS_PAGE=Data|Settings"
 "24-new-rule|/settings/rules|[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Create rule'))?.click()|MONEYRILL_OPEN_SHEET=newRule;MONEYRILL_SETTINGS_PAGE=Rules|Settings"
+# The Mac's own pages: a web path of - means there is nothing on the web to compare with.
+"25-this-mac-general|-||MONEYRILL_SETTINGS_PAGE=General|Settings"
+"26-this-mac-iphone|-||MONEYRILL_SETTINGS_PAGE=iPhone|Settings"
+"27-this-mac-backups|-||MONEYRILL_SETTINGS_PAGE=Backups|Settings"
+"28-this-mac-move-in|-||MONEYRILL_SETTINGS_PAGE=Move in|Settings"
+"29-this-mac-plaid-keys|-||MONEYRILL_OPEN_SHEET=plaidKeys;MONEYRILL_SETTINGS_PAGE=General|Settings"
+"30-this-mac-signed-out|-||MONEYRILL_SIGNED_OUT=true;MONEYRILL_OPEN_SHEET=thisMac|Home"
 )
 for p in "${pages[@]}"; do
   IFS='|' read -r name path js env section <<<"$p"
@@ -49,7 +56,7 @@ for p in "${pages[@]}"; do
   # Signed out: a cookie that signs nothing in.
   if [ "$name" = 21-signed-out ]; then jar=$(mktemp); echo "nothing=1" >|"$jar"; fi
   [ -n "${1:-}" ] && [ "$1" != "$name" ] && continue
-  "$SNAP" "$W$path" "$OUT/$name-web.png" 1500x950 "$jar" 5 "$js" >/dev/null || echo "web failed: $name"
+  [ "$path" = - ] || "$SNAP" "$W$path" "$OUT/$name-web.png" 1500x950 "$jar" 5 "$js" >/dev/null || echo "web failed: $name"
   if [ "$env" = - ]; then "$RENDER" "$section" "$OUT/$name-mac.png" 1500x950 >/dev/null
   else IFS=";" read -ra envs <<<"$env"; env "${envs[@]}" "$RENDER" "$section" "$OUT/$name-mac.png" 1500x950 >/dev/null; fi || echo "mac failed: $name"
   echo "done $name"

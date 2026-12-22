@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @ObservedObject var backend: Backend
-    @ObservedObject var backups: BackupModel
+    @ObservedObject var thisMac: ThisMac
 
     var body: some View {
         Group {
@@ -21,13 +21,18 @@ struct ContentView: View {
                     HStack {
                         Button("Try again") { backend.restart() }
                         Button("Show logs") { NSWorkspace.shared.open(Backend.logsDir) }
+                        Button("This Mac's settings") { thisMac.showingSheet = true }
                     }
-                }.padding(24).frame(maxWidth: 520)
+                }
+                .padding(24).frame(maxWidth: 520)
+                .onChange(of: thisMac.request, initial: true) { thisMac.settingsUnavailable() }
             case .ready(let url):
-                NativeRoot(url: url, backups: backups)
+                NativeRoot(url: url)
                     .id(url) // a restart can move the server: connect to the new address
             }
         }
         .frame(minWidth: 1000, minHeight: 680)
+        .sheet(isPresented: $thisMac.showingSheet) { ThisMacSheet().environmentObject(thisMac) }
+        .environmentObject(thisMac)
     }
 }

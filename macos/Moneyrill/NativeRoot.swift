@@ -33,7 +33,7 @@ enum MacSection: String, CaseIterable, Identifiable {
 /// The Mac window once the server runs: sign in to it with the iPhone app's model and screens, then a sidebar.
 struct NativeRoot: View {
   let url: URL
-  @ObservedObject var backups: BackupModel
+  @EnvironmentObject private var thisMac: ThisMac
   @State private var model = AppModel()
   @State private var section: MacSection? = .home
   @State private var connectError: String?
@@ -58,6 +58,10 @@ struct NativeRoot: View {
           failure(message)
         case .signIn(let configured):
           SignInScreen(configured: configured).frame(maxWidth: 520).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .topTrailing) {
+              Button("This Mac's settings", systemImage: "gearshape") { thisMac.showingSheet = true }
+                .buttonStyle(SettingsButtonStyle()).padding(20)
+            }
         case .signedIn:
           split
         }
@@ -73,6 +77,9 @@ struct NativeRoot: View {
     .environment(\.money, model.money)
     .preferredColorScheme(model.appearance.colorScheme)
     .task(id: url) { await connect() }
+    .onChange(of: model.phase, initial: true) { followRequest() }
+    .onChange(of: thisMac.request) { followRequest() }
+    .onChange(of: connectError) { followRequest() }
     #if DEBUG
       // Development only (never in a release build): sign in with MONEYRILL_DEBUG_PASSPHRASE (a throwaway database),
       // open MONEYRILL_SECTION, skip the welcome sheet. Lets screens be looked at without clicking through.
@@ -81,6 +88,8 @@ struct NativeRoot: View {
         // MONEYRILL_SIGNED_OUT=true signs out again once signed in, to look at the sign-in screen of a set-up app.
         if case .signedIn = model.phase, env["MONEYRILL_SIGNED_OUT"] == "true" {
           await model.signOut()
+          // MONEYRILL_OPEN_SHEET=thisMac asks for Settings while signed out, as ⌘, does.
+          if env["MONEYRILL_OPEN_SHEET"] == "thisMac" { thisMac.request = .open }
           DebugRender.scheduleIfRequested()
           return
         }
@@ -123,7 +132,7 @@ struct NativeRoot: View {
       }
     #endif
     .onAppear { if !firstRunDone { showFirstRun = true } }
-    .sheet(isPresented: $showFirstRun) { FirstRunView(backups: backups) { firstRunDone = true; showFirstRun = false } }
+    .sheet(isPresented: $showFirstRun) { FirstRunView(backups: thisMac.backups) { firstRunDone = true; showFirstRun = false } }
   }
 
   /// The web app's layout: a top bar with the pages, then the page.
@@ -182,9 +191,27 @@ struct NativeRoot: View {
     VStack(spacing: 12) {
       Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.orange)
       Text(message).multilineTextAlignment(.center).frame(maxWidth: 420)
-      Button("Try again") { Task { await connect() } }
+      HStack {
+        Button("Try again") { Task { await connect() } }
+        Button("This Mac's settings") { thisMac.showingSheet = true }
+      }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  /// Settings was asked for (⌘, the menu bar, or coming back after a restart): show it, or say it cannot be shown.
+  /// While still connecting the request waits.
+  private func followRequest() {
+    guard thisMac.request != nil else { return }
+    if connectError != nil { return thisMac.settingsUnavailable() }
+    switch model.phase {
+    case .signedIn:
+      section = .settings
+      model.tab = .settings
+      thisMac.request = nil
+    case .signIn, .unreachable: thisMac.settingsUnavailable()
+    case .server, .connecting: break
+    }
   }
 
   /// Points the model at this app's own server (its address can change after a restart), or rechecks the session.

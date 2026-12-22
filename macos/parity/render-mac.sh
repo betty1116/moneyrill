@@ -17,7 +17,7 @@ MONEYRILL_SUPPORT_DIR=$D MONEYRILL_KEYCHAIN_SERVICE=app.moneyrill.mac.shots MONE
   MONEYRILL_SKIP_FIRSTRUN=true MONEYRILL_RENDER="$OUT" MONEYRILL_RENDER_SIZE="$SIZE" \
   "$APP/Contents/MacOS/Moneyrill" >"$D.log" 2>&1 &
 PID=$!
-for _ in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+for _ in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; [ -s "$OUT" ] && { sleep 1; break; }; sleep 1; done
 kill $PID 2>/dev/null; sleep 3; kill -9 $PID 2>/dev/null
 # Its server and database, found by the throwaway folder (nothing else uses it).
 for p in $(pgrep -f "$DD.*moneyrill-server"); do kill $p 2>/dev/null; done

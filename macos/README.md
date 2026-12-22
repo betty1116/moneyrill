@@ -12,7 +12,7 @@ Moneyrill.app
 
 - **Secrets:** the key that encrypts Plaid tokens is made on first start and kept in the login Keychain
   (`app.moneyrill.mac`), handed to the server as `TOKEN_KEY`; the Plaid client id and secret are saved there from
-  Settings (⌘,). Nothing secret is written to a file.
+  Settings → General (⌘, opens Settings). Nothing secret is written to a file.
 - **Demo data:** Settings → General → Load demo data (sandbox only) adds the staging web app's fake accounts, history, transactions
   and brokerage activity next to what is there. Production never seeds.
 - **Two modes, two databases:** sandbox (fake data) and production never share a database or a key.
@@ -59,6 +59,13 @@ densely and stretched to their row, with the web's spans (spending 8 of 12, cate
 4). At phone widths it is the one column it always was. The list screens (Accounts, Investments, Transactions, Reports) keep
 to a 980-wide column, and Settings is a list of pages beside the page (`MacSettings`). Not yet like the web: Accounts and
 Investments in two columns, and Transactions with a filters rail and a docked detail panel.
+
+**One Settings.** There is no separate settings window. Settings lists the web's pages under "Your money" and the Mac
+app's own under "This Mac" (`ThisMacSettings.swift`: General, iPhone, Backups, Move in); the iPhone app and the web do not
+have those. ⌘, and the menu bar's Settings… open it in the main window. When nobody is signed in, or the server is not
+running, the same four pages open as a sheet, also from "This Mac's settings" on those screens. A control that restarts
+the server (Plaid keys, demo data) comes back to its page afterwards; an import shows its result in the sheet, because it
+ends the session (`ThisMac.swift`).
 
 **Connecting a bank is native too.** The shared screens' Add an account and Reconnect call `connectBank` from the
 environment: on the iPhone it is unset (they send you to the web app), the Mac app sets it and shows `LinkSheet`: a web

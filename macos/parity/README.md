@@ -54,6 +54,10 @@ Not captured:
 - Edit holdings: only a manual brokerage account has it, and the demo data has none, on the web or the Mac.
 - The first-run screen: the Mac app's own, so there is nothing on the web to compare it with.
 
+The Mac's own settings pages (General, iPhone, Backups, Move in, under "This Mac") have nothing on the web to compare with
+either. `parity.sh` draws them for the Mac only, as 25 to 30. The list of settings pages therefore differs from the web on
+purpose: two headings, and slightly closer rows so all eleven pages fit.
+
 ## What differs, page by page
 
 ### 01 Home (close)

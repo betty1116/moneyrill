@@ -1,34 +1,56 @@
 import SwiftUI
 
+/// Settings → Backups: the last one, making one now, and the key that opens them.
 struct BackupView: View {
-    @ObservedObject var model: BackupModel
+  @ObservedObject var model: BackupModel
 
-    private static let when: DateFormatter = {
-        let f = DateFormatter()
-        f.dateStyle = .medium
-        f.timeStyle = .short
-        return f
-    }()
+  private static let when: DateFormatter = {
+    let f = DateFormatter()
+    f.dateStyle = .medium
+    f.timeStyle = .short
+    return f
+  }()
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let newest = model.items.first {
-                Text("Last backup: \(Self.when.string(from: newest.time)) (\(ByteCountFormatter.string(fromByteCount: newest.size, countStyle: .file))). \(model.items.count) kept.")
-            } else {
-                Text("No backup yet. One is made each day while Moneyrill is open (and when it opens after a missed day).")
-            }
-            if !model.lastError.isEmpty {
-                Label(model.lastError, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.caption)
-            }
-            HStack {
-                Button(model.running ? "Backing up…" : "Back up now") { model.backUpNow() }.disabled(model.running)
-                Button("Show backups") { NSWorkspace.shared.open(model.folder) }
-                Button("Copy backup key") { model.copyKey() }
-            }
-            Text("Backups are encrypted with a key kept in your Keychain. Copy it somewhere safe (a password manager): without it a backup cannot be read, and the key is not inside the backup.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .task { while !Task.isCancelled { await model.refresh(); try? await Task.sleep(nanoseconds: 5_000_000_000) } }
+  private var last: (title: String, note: String) {
+    guard let newest = model.items.first else {
+      return ("No backup yet", "One is made each day while Moneyrill is open, and when it opens after a missed day.")
     }
+    let size = ByteCountFormatter.string(fromByteCount: newest.size, countStyle: .file)
+    return ("Last backup: \(Self.when.string(from: newest.time))", "\(size) · \(model.items.count) kept")
+  }
+
+  var body: some View {
+    SettingsCards {
+      SettingsCard(
+        icon: "clock.arrow.circlepath", title: "Backups",
+        description: "Made each day while Moneyrill is open, and encrypted on this Mac."
+      ) {
+        if !model.lastError.isEmpty {
+          Label(model.lastError, systemImage: "exclamationmark.triangle")
+            .font(.caption).foregroundStyle(.warningText).fixedSize(horizontal: false, vertical: true)
+            .padding(.bottom, 12)
+        }
+        ThisMacRow(title: last.title, note: last.note) {
+          Button(model.running ? "Backing up…" : "Back up now") { model.backUpNow() }
+            .buttonStyle(.settingsPrimary)
+            .disabled(model.running)
+        }
+        ThisMacRow(
+          title: "Backup key",
+          note: "Without this key a backup cannot be read, and the key is not inside the backup. Keep a copy in your password manager."
+        ) {
+          Button("Copy key") { model.copyKey() }
+        }
+        ThisMacRow(title: "Backup files") {
+          Button("Show in Finder") { NSWorkspace.shared.open(model.folder) }
+        }
+      }
+    }
+    .task {
+      while !Task.isCancelled {
+        await model.refresh()
+        try? await Task.sleep(for: .seconds(5))
+      }
+    }
+  }
 }
