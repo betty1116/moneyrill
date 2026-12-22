@@ -135,11 +135,8 @@ private struct ReportListLoader: ViewModifier {
       .task(id: Key(filter: filter, loaded: model.loaded)) {
         if let filter { await list.load(filter, model) }
       }
-      .sheet(item: $list.open) { transaction in
-        TransactionDetailSheet(
-          transaction: transaction, categories: categories, onSaved: { list.replace($0) },
-          onDeleted: { list.remove($0) })
-      }
+      .transactionDetail(
+        $list.open, categories: categories, onSaved: { list.replace($0) }, onDeleted: { list.remove($0) })
   }
 }
 

@@ -36,9 +36,7 @@ struct HomeScreen: View {
       }
     }
     .background(.page)
-    .sheet(item: $opened) { transaction in
-      TransactionDetailSheet(transaction: transaction, categories: categories, onSaved: { _ in }, onDeleted: { _ in })
-    }
+    .transactionDetail($opened, categories: categories)
     .task(id: model.loaded) {
       if let list = try? await model.client?.categories() { categories = list.categories }
     }

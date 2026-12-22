@@ -50,7 +50,7 @@ import SwiftUI
         if scheme == .dark { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.hairline) }
       }
       .buttonStyle(SettingsButtonStyle())
-      .toggleStyle(.switch)
+      .toggleStyle(.zenSwitch)
       .textFieldStyle(.roundedBorder)
       .labeledContentStyle(SettingsRow())
     }

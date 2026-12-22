@@ -87,6 +87,7 @@ struct SearchField: View {
     HStack(spacing: 8) {
       Image(systemName: "magnifyingglass").accessibilityHidden(true)
       TextField(prompt, text: $text)
+        .textFieldStyle(.plain)
         .foregroundStyle(.textColor)
         .autocorrectionDisabled()
         .submitLabel(.search)

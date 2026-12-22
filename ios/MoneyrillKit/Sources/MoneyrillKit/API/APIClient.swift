@@ -43,6 +43,19 @@ public actor APIClient {
   /// Drop the stored session without asking the server (it is unreachable, or already forgot us).
   public func forgetSession() { store.delete(for: server.origin) }
 
+  /// The sign-in as a cookie, for a web view showing one of this server's own pages; nil when signed out.
+  public nonisolated func webCookie() -> HTTPCookie? {
+    guard let token = store.token(for: server.origin), let url = URL(string: server.origin), let host = url.host else {
+      return nil
+    }
+    var properties: [HTTPCookiePropertyKey: Any] = [
+      .name: Self.cookieName, .value: token, .domain: host, .path: "/", .discard: "TRUE",
+      HTTPCookiePropertyKey("HttpOnly"): "TRUE",
+    ]
+    if url.scheme == "https" { properties[.secure] = "TRUE" }
+    return HTTPCookie(properties: properties)
+  }
+
   public var hasSession: Bool { store.token(for: server.origin) != nil }
 
   // MARK: Requests

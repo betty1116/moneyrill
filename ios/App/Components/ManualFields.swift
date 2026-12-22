@@ -17,6 +17,16 @@ struct ManualFields: View {
     let change = ManualEntry.change(
       transaction, name: name, direction: direction, amount: amount, accountID: account)
     let valid = !name.trimmingCharacters(in: .whitespaces).isEmpty && ManualEntry.validAmount(amount)
+    return fields(change, valid)
+      .onAppear(perform: reset)
+      .onChange(of: transaction) { reset() }
+  }
+
+  @ViewBuilder private func fields(_ change: TransactionChange?, _ valid: Bool) -> some View {
+    #if os(macOS)
+      // The drawer is not a form: each field has its label above it, as in the web.
+      VStack(alignment: .leading, spacing: 14) { mac(change, valid) }
+    #else
     Section("Details you entered") {
       if money.isPrivate {
         Text("Turn off Private mode to change this transaction's amount.").font(.footnote)
@@ -35,19 +45,49 @@ struct ManualFields: View {
           Text("A description and a positive amount with at most two decimals are needed.")
             .font(.footnote).foregroundStyle(.negative)
         }
-        Button("Save changes") {
-          guard let change else { return }
-          busy = true
-          Task {
-            await save(change)
-            busy = false
-          }
-        }
+        Button("Save changes") { submit(change) }
         .disabled(change == nil || !valid || busy)
       }
     }
-    .onAppear(perform: reset)
-    .onChange(of: transaction) { reset() }
+    #endif
+  }
+
+  #if os(macOS)
+    @ViewBuilder private func mac(_ change: TransactionChange?, _ valid: Bool) -> some View {
+      if money.isPrivate {
+        Text("Turn off Private mode to change this transaction's amount.").font(.caption).foregroundStyle(.mutedText)
+      } else {
+        DialogField(label: "Description") { TextField("Description", text: $name) }
+        Picker("Money in or out", selection: $direction) {
+          Text("Money out").tag(Direction.moneyOut)
+          Text("Money in").tag(Direction.moneyIn)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        DialogField(label: "Amount") { TextField("Amount", text: $amount) }
+        DialogField(label: "Account") {
+          Picker("Account", selection: $account) {
+            ForEach(model.derived?.base ?? []) { Text(accountLabel($0)).tag($0.id) }
+          }
+          .pickerStyle(.menu).buttonStyle(.plain)
+        }
+        if change != nil && !valid {
+          Text("A description and a positive amount with at most two decimals are needed.")
+            .font(.caption2).foregroundStyle(.negative)
+        }
+        Button("Save changes") { submit(change) }
+          .buttonStyle(DialogButtonStyle(primary: true))
+          .disabled(change == nil || !valid || busy)
+      }
+    }
+  #endif
+
+  private func submit(_ change: TransactionChange?) {
+    guard let change else { return }
+    busy = true
+    Task {
+      await save(change)
+      busy = false
+    }
   }
 
   private func reset() {

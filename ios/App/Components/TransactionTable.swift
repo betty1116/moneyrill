@@ -24,7 +24,11 @@ struct TransactionTable: View {
         .background(Color.mutedSurface.opacity(0.6))
         ForEach(day.rows) { row in
           Button { open(row) } label: { line(row) }
-            .buttonStyle(.plain)
+            #if os(macOS)
+              .buttonStyle(HoverRowStyle(radius: 0, padding: EdgeInsets()))
+            #else
+              .buttonStyle(.plain)
+            #endif
             .accessibilityIdentifier("transaction")
         }
       }

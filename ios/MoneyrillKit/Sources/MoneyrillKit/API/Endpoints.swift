@@ -169,14 +169,6 @@ extension APIClient {
     try await value("DELETE", path("transactions", id, "splits"))
   }
 
-  public func importMonarch(csv: String, commit: Bool) async throws -> MonarchSummary {
-    struct Body: Encodable {
-      let csv: String
-      let commit: Bool
-    }
-    return try await value("POST", "transactions/import-monarch", body: Body(csv: csv, commit: commit))
-  }
-
   // MARK: Categories
 
   public func categories() async throws -> CategoryList { try await value("GET", "categories") }

@@ -71,7 +71,7 @@ struct NativeRoot: View {
     .background(.page)
     .environment(\.connectBank, ConnectBankAction { linking = LinkRequest(connection: $0) })
     .sheet(item: $linking) { request in
-      LinkSheet(origin: url, connection: request.connection) { result in
+      LinkSheet(origin: url, connection: request.connection, cookie: model.client?.webCookie()) { result in
         linking = nil
         guard result["ok"] as? Bool == true else {
           if let error = result["error"] as? String { model.error = error }
@@ -86,6 +86,19 @@ struct NativeRoot: View {
       isPresented: Binding(
         get: { model.input.openSecurity != nil }, set: { if !$0 { model.input.openSecurity = nil } })
     ) { SecurityPanel() }
+    .sidePanel(
+      isPresented: Binding(
+        get: { model.drawer != nil }, set: { if !$0 { model.drawer?.onClose(); model.drawer = nil } })
+    ) {
+      if let drawer = model.drawer {
+        TransactionDetailSheet(
+          transaction: drawer.transaction, categories: drawer.categories, onSaved: drawer.onSaved,
+          onDeleted: drawer.onDeleted
+        )
+        .id(drawer.transaction.id)
+        .environment(\.dismissPanel) { model.drawer?.onClose(); model.drawer = nil }
+      }
+    }
     .environment(model)
     .environment(\.money, model.money)
     .preferredColorScheme(model.appearance.colorScheme)
@@ -118,9 +131,11 @@ struct NativeRoot: View {
             try? await Task.sleep(for: .seconds(6))
             section = s
             model.tab = s.tab
+            // MONEYRILL_OPEN_SHEET=connectBank opens the bank window (without Plaid keys it says they are missing);
             // MONEYRILL_HISTORY=<category name> opens that category's history (on Reports);
             // MONEYRILL_MERCHANT=<name> opens that merchant's spending history (on Reports);
             // MONEYRILL_OPEN_HOLDING=<symbol> opens that holding (on Investments).
+            if env["MONEYRILL_OPEN_SHEET"] == "connectBank" { linking = LinkRequest(connection: nil) }
             if let name = env["MONEYRILL_HISTORY"],
               let category = try? await model.client?.categories().categories.first(where: { $0.name == name })
             {

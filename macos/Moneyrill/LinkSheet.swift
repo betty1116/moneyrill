@@ -8,6 +8,8 @@ struct LinkSheet: View {
   let origin: URL
   /// The connection to reconnect; nil connects a new one.
   let connection: String?
+  /// This app's sign-in: a web view has its own cookies, so the page would otherwise be refused ("Sign in required").
+  let cookie: HTTPCookie?
   /// Called with the page's result, and closes the sheet.
   let finished: ([String: Any]) -> Void
   @StateObject private var web = WebModel()
@@ -27,7 +29,7 @@ struct LinkSheet: View {
       }
       .padding(12)
       Divider()
-      AppWebView(onLinkMessage: finished, url: page, model: web)
+      AppWebView(onLinkMessage: finished, url: page, cookie: cookie, model: web)
         .sheet(item: $web.popup) { popup in
           VStack(spacing: 0) {
             HStack { Spacer(); Button("Close") { web.popup = nil }.keyboardShortcut(.cancelAction) }.padding(8)

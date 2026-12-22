@@ -32,19 +32,6 @@ import Testing
     }
   }
 
-  @Test func monarchSummaryLines() throws {
-    let summary: MonarchSummary = try decode(
-      """
-      {"committed":false,"accounts":[],"newCategories":[],"futureRows":0,"unreadableRows":3,"unreadableLines":[4,5],
-       "totals":{"rows":9,"notBankOrCard":0,"toImport":2,"toMerge":1,"keptYours":0,"leftOut":0,"alreadyImported":0}}
-      """)
-    #expect(
-      SettingsText.monarchLines(summary) == [
-        "2 older transactions would be added", "1 Plaid transactions would get Monarch's category or notes",
-        "3 could not be read (lines 4, 5, …)",
-      ])
-  }
-
   @Test func agoInWords() {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let style = Date.ISO8601FormatStyle(includingFractionalSeconds: true)

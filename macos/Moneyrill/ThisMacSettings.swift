@@ -122,10 +122,10 @@ struct GeneralPage: View {
       }
       SettingsCard(title: "On this Mac") {
         ThisMacRow(title: "Keep this Mac awake", note: "A sleeping Mac cannot answer your iPhone.", first: true) {
-          Toggle("Keep this Mac awake", isOn: $thisMac.keepAwake).labelsHidden()
+          Toggle("Keep this Mac awake", isOn: $thisMac.keepAwake).toggleStyle(.zenSwitch(.hidden))
         }
         ThisMacRow(title: "Open at login", note: "Moneyrill starts when you log in to this Mac.") {
-          Toggle("Open at login", isOn: $launchAtLogin).labelsHidden()
+          Toggle("Open at login", isOn: $launchAtLogin).toggleStyle(.zenSwitch(.hidden))
             .onChange(of: launchAtLogin) { _, on in Power.launchAtLogin = on }
         }
         ThisMacRow(title: "Data folder", note: "The database, backups and logs.") {

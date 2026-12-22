@@ -142,47 +142,6 @@ public struct SyncSchedule: Codable, Sendable {
   }
 }
 
-public struct MonarchSummary: Codable, Sendable {
-  public struct Account: Codable, Sendable, Hashable {
-    public let label: String
-    public let rows: Int
-    public let matched: String?
-    public let skipped: String?
-    public let toImport: Int
-    public let toMerge: Int
-    public let keptYours: Int
-    public let leftOut: Int
-    public let alreadyImported: Int
-  }
-  public struct NewCategory: Codable, Sendable, Hashable {
-    public let name: String
-    public let rows: Int
-    public let income: Bool
-  }
-  public struct Totals: Codable, Sendable, Hashable {
-    public let rows: Int
-    public let notBankOrCard: Int
-    public let toImport: Int
-    public let toMerge: Int
-    public let keptYours: Int
-    public let leftOut: Int
-    public let alreadyImported: Int
-  }
-  public struct Applied: Codable, Sendable, Hashable {
-    public let imported: Int
-    public let merged: Int
-    public let categoriesCreated: Int
-  }
-  public let committed: Bool
-  public let applied: Applied?
-  public let accounts: [Account]
-  public let newCategories: [NewCategory]
-  public let futureRows: Int
-  public let totals: Totals
-  public let unreadableRows: Int
-  public let unreadableLines: [Int]
-}
-
 public struct OKResult: Codable, Sendable { public let ok: Bool }
 public struct MessageResult: Codable, Sendable { public let message: String }
 public struct SyncResult: Codable, Sendable {

@@ -1,6 +1,11 @@
 import SwiftUI
 
 #if os(macOS)
+  extension EnvironmentValues {
+    /// Closes the panel this view is in (`dismiss` only knows sheets and pushed pages).
+    @Entry var dismissPanel: () -> Void = {}
+  }
+
   extension View {
     /// The web's drawer: a panel over the right of the page with the page dimmed behind it. A click on the dimmed
     /// page, the close button or Escape closes it.
@@ -14,7 +19,7 @@ import SwiftUI
     let panel: () -> Panel
 
     func body(content: Content) -> some View {
-      content.overlay {
+      content.blur(radius: isPresented ? 8 : 0).overlay {
         GeometryReader { geo in
           ZStack(alignment: .trailing) {
             if isPresented {
@@ -39,7 +44,7 @@ import SwiftUI
               .frame(width: min(560, max(420, geo.size.width * 0.34)))
               .frame(maxHeight: .infinity, alignment: .top)
               .background(Color.surface)
-              .overlay(alignment: .leading) { Rectangle().fill(.hairline).frame(width: 1) }
+              .clipShape(UnevenRoundedRectangle(topLeadingRadius: 26, bottomLeadingRadius: 26, style: .continuous))
               .ignoresSafeArea()
               .transition(.move(edge: .trailing))
             }

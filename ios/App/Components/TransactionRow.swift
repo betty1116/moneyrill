@@ -6,6 +6,8 @@ struct TransactionRow: View {
   @Environment(\.money) private var money
   let transaction: MoneyrillKit.Transaction
   var showsAccount = true
+  /// "auto" or "rule" after the category, as in the web's list.
+  var showsSource = false
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
@@ -19,7 +21,7 @@ struct TransactionRow: View {
             if t.pending { Badge(text: "Pending", kind: .warning) }
             if t.source == .manual { Badge(text: "Manual") }
           }
-          Text(detail)
+          detail
             .font(.caption).foregroundStyle(.mutedText).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
           if !t.splits.isEmpty && !t.splitBalanced { Badge(text: "Amount changed", kind: .warning) }
         }
@@ -50,15 +52,17 @@ struct TransactionRow: View {
     .accessibilityElement(children: .combine)
   }
 
-  private var detail: String {
+  private var detail: Text {
     let t = transaction
     #if os(macOS)
       // The web's rows name the account with its last digits.
-      if showsAccount, let mask = t.accountMask {
-        return "\(TransactionText.detail(t, showsAccount: false)) · \(t.accountName) (…\(mask))"
+      if showsAccount {
+        let source = !showsSource || !t.splits.isEmpty ? "" : t.categorySource == .auto ? " auto" : t.categorySource == .rule ? " rule" : ""
+        let account = " · \(t.accountName)" + (t.accountMask.map { " (…\($0))" } ?? "")
+        return Text("\(TransactionText.detail(t, showsAccount: false))\(Text(source).font(.system(size: 10)))\(account)")
       }
     #endif
-    return TransactionText.detail(t, showsAccount: showsAccount)
+    return Text(TransactionText.detail(t, showsAccount: showsAccount))
   }
 }
 
@@ -87,3 +91,33 @@ struct SideBySide<Content: View>: View {
     layout { content }.frame(maxWidth: .infinity, alignment: .leading)
   }
 }
+
+#if os(macOS)
+  /// A row that lights up under the pointer, and stays lit while its detail is open beside the list.
+  struct HoverRowStyle: ButtonStyle {
+    var active = false
+    var radius: CGFloat = 16
+    var padding = EdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 12)
+
+    func makeBody(configuration: Configuration) -> some View {
+      Row(configuration: configuration, style: self)
+    }
+
+    private struct Row: View {
+      let configuration: Configuration
+      let style: HoverRowStyle
+      @State private var hovering = false
+
+      var body: some View {
+        configuration.label
+          .padding(style.padding)
+          .background(
+            hovering || style.active ? Color.soft : Color.clear,
+            in: RoundedRectangle(cornerRadius: style.radius, style: .continuous)
+          )
+          .contentShape(Rectangle())
+          .onHover { hovering = $0 }
+      }
+    }
+  }
+#endif

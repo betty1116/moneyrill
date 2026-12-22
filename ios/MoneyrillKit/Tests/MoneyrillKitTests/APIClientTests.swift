@@ -168,4 +168,18 @@ private func cookie(_ value: String) -> [String: String] {
       try json(SplitPart(amount: "1.00", categoryID: nil, notes: "", date: nil))
         == #"{"amount":"1.00","category_id":null,"date":null,"notes":""}"#)
   }
+
+  @Test func aWebViewGetsTheSignInOfItsOwnServer() throws {
+    let store = MemorySessionStore()
+    let api = APIClient(server: try ServerAddress("http://localhost:3041"), store: store)
+    #expect(api.webCookie() == nil)
+    store.save("abc", for: api.server.origin)
+    let cookie = try #require(api.webCookie())
+    #expect(cookie.name == "sw_session" && cookie.value == "abc" && cookie.domain == "localhost" && cookie.path == "/")
+    #expect(cookie.isSessionOnly && cookie.isHTTPOnly && !cookie.isSecure)
+    let remote = APIClient(server: try ServerAddress("https://money.example.test"), store: store)
+    #expect(remote.webCookie() == nil)
+    store.save("def", for: remote.server.origin)
+    #expect(remote.webCookie()?.isSecure == true)
+  }
 }

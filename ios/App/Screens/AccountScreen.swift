@@ -85,12 +85,10 @@ struct AccountScreen: View {
         categories = (try? await model.client?.categories().categories) ?? []
       }
     }
-    .sheet(item: $open) { transaction in
-      TransactionDetailSheet(
-        transaction: transaction, categories: categories,
-        onSaved: { saved in transactions = transactions.map { list in list.map { $0.id == saved.id ? saved : $0 } } },
-        onDeleted: { gone in transactions?.removeAll { $0.id == gone } })
-    }
+    .transactionDetail(
+      $open, categories: categories,
+      onSaved: { saved in transactions = transactions.map { list in list.map { $0.id == saved.id ? saved : $0 } } },
+      onDeleted: { gone in transactions?.removeAll { $0.id == gone } })
   }
 
   #if os(macOS)
@@ -134,7 +132,7 @@ struct AccountScreen: View {
           PageFooter()
         }
         .labeledContentStyle(SettingsRow())
-        .toggleStyle(.switch)
+        .toggleStyle(.zenSwitch(.row))
         .padding(.top, 8)
         .pagePadding(windowWidth)
         .pageWidth()
@@ -273,15 +271,9 @@ struct AccountScreen: View {
     if account.kind == .investment {
       LabeledContent("Total holdings", value: "\(rows.filter { $0.assetClass != "Unreported" }.count)")
     }
-    Toggle(
-      "Include in net worth",
-      isOn: Binding(
-        get: { account.included },
-        set: { included in
-          Task {
-            await model.perform("Net worth recalculated") { try await $0.setIncluded(included, account: id) }
-          }
-        }))
+    SavedToggle(title: "Include in net worth", saved: account.included) { included in
+      await model.perform("Net worth recalculated") { try await $0.setIncluded(included, account: id) }
+    }
   }
 
   @ViewBuilder private func connectionRows(_ account: Account) -> some View {

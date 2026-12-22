@@ -82,11 +82,8 @@ struct TransactionsScreen: View {
       }
     }
     .sheet(isPresented: $filtering) { TransactionFiltersSheet(store: store) }
-    .sheet(item: sheeted) { transaction in
-      TransactionDetailSheet(
-        transaction: transaction, categories: store.categories, onSaved: { store.replace($0) },
-        onDeleted: { store.remove($0) })
-    }
+    .transactionDetail(
+      sheeted, categories: store.categories, onSaved: { store.replace($0) }, onDeleted: { store.remove($0) })
     .sheet(item: $picking) { transaction in
       CategorySheet(categories: store.categories, transaction: transaction) { id in
         Task { await setCategory(id, on: transaction) }
@@ -127,6 +124,11 @@ struct TransactionsScreen: View {
             onDeleted: { store.remove($0); open = nil }, docked: true
           )
           .id(transaction.id)
+          #if os(macOS)
+            .padding(.top, 34) // the close button's row
+            .background(.surface)
+            .environment(\.dismissPanel) { open = nil }
+          #endif
           .frame(width: 380)
           .clipShape(RoundedRectangle(cornerRadius: 26))
           .overlay(alignment: .topTrailing) {
@@ -146,6 +148,79 @@ struct TransactionsScreen: View {
   }
 
   private func list(_ groups: [DayGroup]) -> some View {
+    #if os(macOS)
+      cards(groups)
+    #else
+      phoneList(groups)
+    #endif
+  }
+
+  #if os(macOS)
+    /// The web's list: a day and its total, then the day's transactions in one card.
+    private func cards(_ groups: [DayGroup]) -> some View {
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 20) {
+          if size == .compact {
+            PageHeading(title: "Transactions", sentence: sentence)
+            HStack(alignment: .top, spacing: 10) {
+              SearchField(prompt: "Search transactions", text: $store.filters.q)
+              Button { filtering = true } label: { FilterIcon(on: store.filters.picked > 0) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.filters.picked > 0 ? "Filters (\(store.filters.picked))" : "Filters")
+              Button { adding = true } label: { Image(systemName: "plus").frame(width: 42, height: 42) }
+                .buttonStyle(.plain).accessibilityLabel("Add transaction")
+            }
+          }
+          if let error = store.error {
+            ErrorBanner(message: error) { Task { await store.load(model, debounce: false) } }
+          } else if groups.isEmpty {
+            if store.loading {
+              ProgressView().frame(maxWidth: .infinity)
+            } else {
+              Text(emptyText).font(.caption).foregroundStyle(.mutedText).padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            }
+          }
+          ForEach(groups) { day in
+            VStack(alignment: .leading, spacing: 8) {
+              HStack {
+                Text(Transactions.longDate(day.date))
+                Spacer()
+                Text(TransactionText.dayTotal(day.net, format: money)).wholeAmount()
+                  .foregroundStyle(day.net > 0 && !money.isPrivate ? Color.positive : Color.mutedText)
+              }
+              .font(.system(size: 12)).foregroundStyle(.mutedText)
+              .padding(.horizontal, 12)
+              .accessibilityElement(children: .combine)
+              VStack(spacing: 0) {
+                ForEach(day.rows) { t in
+                  Button { open = t } label: { TransactionRow(transaction: t, showsSource: true) }
+                    .buttonStyle(HoverRowStyle(active: docked && open?.id == t.id))
+                    .contextMenu {
+                      if TransactionText.canEditCategory(t) { Button("Change category…") { picking = t } }
+                    }
+                    .accessibilityIdentifier("transaction")
+                }
+              }
+              .padding(6)
+              .background(.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+              .shadow(color: .black.opacity(0.08), radius: 10, y: 6)
+            }
+          }
+          if store.paging.cursor != nil {
+            Button("Load more") { Task { await store.more(model) } }
+              .buttonStyle(DialogButtonStyle()).frame(maxWidth: .infinity)
+          }
+        }
+        .padding(.bottom, 24)
+        .padding(.horizontal, size == .compact ? 16 : 0)
+      }
+      .background(.page)
+    }
+  #endif
+
+  private func phoneList(_ groups: [DayGroup]) -> some View {
     List {
       if size == .compact {
       Section {
@@ -180,12 +255,7 @@ struct TransactionsScreen: View {
           ForEach(day.rows) { row($0) }
         } header: {
           HStack {
-            #if os(macOS)
-              // The web writes the whole date.
-              Text(Transactions.longDate(day.date))
-            #else
-              Text(Transactions.dayHeading(day.date))
-            #endif
+            Text(Transactions.dayHeading(day.date))
             Spacer()
             Text(TransactionText.dayTotal(day.net, format: money)).wholeAmount()
               .foregroundStyle(day.net > 0 && !money.isPrivate ? Color.positive : Color.mutedText)

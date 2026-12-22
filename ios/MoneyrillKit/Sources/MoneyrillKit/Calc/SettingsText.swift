@@ -52,37 +52,6 @@ public enum SettingsText {
   public static func deleteCategory(_ category: Category) -> String {
     "Delete \"\(category.name)\"? \(category.transactionCount) transactions will go back to their automatic category."
   }
-
-  public static func monarchDone(_ applied: MonarchSummary.Applied) -> String {
-    "Added \(applied.imported) transactions, filled in \(applied.merged) from Monarch"
-      + (applied.categoriesCreated > 0 ? ", created \(applied.categoriesCreated) categories" : "") + "."
-  }
-
-  /// What a Monarch dry run found, a line each.
-  public static func monarchLines(_ summary: MonarchSummary) -> [String] {
-    let t = summary.totals
-    var lines = [
-      "\(t.toImport) older transactions would be added",
-      "\(t.toMerge) Plaid transactions would get Monarch's category or notes",
-    ]
-    if t.keptYours > 0 {
-      lines.append("\(t.keptYours) match Plaid transactions that already have your own category and notes (left alone)")
-    }
-    if t.alreadyImported > 0 { lines.append("\(t.alreadyImported) were imported before") }
-    if t.leftOut > 0 {
-      lines.append("\(t.leftOut) fall inside Plaid's history without a match and are left out, to avoid duplicates")
-    }
-    if t.notBankOrCard > 0 {
-      lines.append("\(t.notBankOrCard) are for accounts that are not bank or card accounts here (skipped)")
-    }
-    if summary.futureRows > 0 { lines.append("\(summary.futureRows) are dated in the future (skipped)") }
-    if summary.unreadableRows > 0 {
-      let numbers = summary.unreadableLines.map(String.init).joined(separator: ", ")
-      let more = summary.unreadableRows > summary.unreadableLines.count ? ", …" : ""
-      lines.append("\(summary.unreadableRows) could not be read (lines \(numbers)\(more))")
-    }
-    return lines
-  }
 }
 
 /// What a chosen JSON archive holds, checked before anything is sent. The server validates it again.

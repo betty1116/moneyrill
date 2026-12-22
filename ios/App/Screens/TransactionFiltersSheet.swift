@@ -271,7 +271,7 @@ struct TransactionFilterGroups: View {
           isOn: Binding(
             get: { store.filters.investments }, set: { store.filters.showInvestments($0, accounts: all) })
         )
-        .toggleStyle(.switch).controlSize(.small)
+        .toggleStyle(.zenSwitch)
         .font(.subheadline)
         .padding(.horizontal, 8).padding(.vertical, 6)
         ForEach(banks, id: \.self) { bank in

@@ -319,7 +319,7 @@ struct ReportsScreen: View {
     if scope.filterCount > 0 { return "No \(noun) matches these filters." }
     if scope.date != .all { return "No \(noun) in this date range. Choose another range (All time shows everything)." }
     return model.derived?.production == true
-      ? "No \(noun) yet. It appears after a bank or card account syncs, or after the Monarch import."
+      ? "No \(noun) yet. It appears after a bank or card account syncs."
       : "No transactions yet. Load the sandbox samples in Settings, then sync."
   }
 

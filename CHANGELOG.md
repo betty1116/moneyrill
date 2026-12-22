@@ -36,8 +36,15 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - **The iPhone app connects by scanning** the code in the Mac app's Settings; typing the address still works.
 
+### Removed
+
+- **Import from Monarch in the Mac and iPhone apps**. The web app still has it.
+
 ### Fixed
 
+- **Mac app: connecting a bank closed at once with "Sign in required"**: the bank window did not have the app's sign-in. It is now passed along, and nothing from that window is kept on disk.
+- **Mac app: Customize Home was empty**, and "Include in net worth" seemed to need two clicks (it waited for the server before moving). Switches are green when on, also in a window that is not in front.
+- **Mac app: a transaction opens in a panel from the right**, as on the web, and the transactions list has the web's cards, "auto"/"rule" tags and a highlight under the pointer.
 - **Investments showed a stale price for today after the US market closed**: Yahoo's daily bars lag the closing price, for hours some tickers had no bar for the day at all, so evening syncs kept the previous close, and the day's balance kept the prices of the last sync before the close. Prices and benchmarks now take the latest day from Yahoo's regular-market price (the official close once the market has closed), and each sync re-prices the balances of the last 3 days at their own day's close.
 - **Chart ranges that start in January were a month short**: 1M seen in February, 2M in March, 3M in April and 6M in July started in February instead of January, so 1M in February covered no days at all. Home, Accounts and Investments now start them in January.
 

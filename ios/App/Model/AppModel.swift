@@ -78,6 +78,10 @@ final class AppModel {
   var historyTarget: HistoryTarget?
   /// The server was just chosen: the sign-in screen says that it was found.
   private(set) var justConnected = false
+  #if os(macOS)
+    /// The transaction open in the window's drawer.
+    var drawer: TransactionDrawer?
+  #endif
   /// What the last change did, shown briefly.
   var notice: String?
 
@@ -228,6 +232,9 @@ final class AppModel {
   }
 
   private func clearData() {
+    #if os(macOS)
+      drawer = nil
+    #endif
     generation += 1
     overview = nil
     cashFlows = nil

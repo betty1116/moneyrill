@@ -25,6 +25,7 @@ struct AppWebView: NSViewRepresentable {
         return info?["CFBundleShortVersionString"] as? String ?? "26.0"
     }()
     let url: URL
+    let cookie: HTTPCookie?
     @ObservedObject var model: WebModel
 
     func makeCoordinator() -> Coordinator { Coordinator(origin: url, model: model) }
@@ -39,7 +40,9 @@ struct AppWebView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default() // sign-in cookie and the UI's saved choices survive a restart
+        // Nothing is kept on disk: the sign-in stays in the Keychain, and one server's cookie never reaches another
+        // (cookies ignore ports).
+        config.websiteDataStore = .nonPersistent()
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         // Identify as Safari (it is Safari's engine): banks such as Chase refuse a web view whose user agent lacks
         // "Version/x Safari/y" and show a "System Requirements" page. Pop-ups inherit this configuration. Checked with a
@@ -50,7 +53,12 @@ struct AppWebView: NSViewRepresentable {
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
         web.allowsBackForwardNavigationGestures = false
-        web.load(URLRequest(url: url))
+        let request = URLRequest(url: url)
+        if let cookie {
+            config.websiteDataStore.httpCookieStore.setCookie(cookie) { web.load(request) }
+        } else {
+            web.load(request)
+        }
         return web
     }
 
