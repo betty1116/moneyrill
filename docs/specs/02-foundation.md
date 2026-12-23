@@ -12,8 +12,8 @@ deployed and smoke-tested. Every later feature adds routes, tables and pages to 
    `lint` (eslint), `typecheck`, and `check` = format check + lint + typecheck + the TypeScript tests.
    Dependencies the rest of the spec assumes: `pgx`, `tailscale.com/tsnet`, and for the move to SQLite `modernc.org/sqlite` and `shopspring/decimal` (server; Plaid is called over plain HTTPS);
    `decimal.js`, `recharts`, `react-plaid-link`, `lucide-react`, `tailwind-merge`, `class-variance-authority`, `clsx` (UI).
-2. **Git hooks.** A pre-commit hook runs `npm run check`; no commits or pushes on `main` (see
-   [CONTRIBUTING.md](../../CONTRIBUTING.md)).
+2. **Git hooks and gate.** A pre-commit hook runs `npm run check`; no commits or pushes on `main`; `scripts/verify.sh` is the local
+   gate (see [CONTRIBUTING.md](../../CONTRIBUTING.md) and [10](10-operations-and-release.md#the-release-path)).
 3. **Configuration** (`server-go/internal/config`, one function `Load(getenv)`):
 
    | Variable                           | Default                             | Rule                                                                                |

@@ -28,10 +28,10 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Mac app: a setup guide that resumes where it was left; iPhone app: scan the Mac's code to connect.
 - [ ] Check the iPhone app's scanner on a real phone (the Simulator has no camera).
 - [ ] Signed app releases from GitHub: the workflow is ready (`.github/workflows/apps.yml`); it needs the owner's Apple secrets (`docs/development/APP-RELEASES.md`), then a first `app-v…` tag.
-- [ ] Moving production into the Mac app (owner's decision): stop Docker's syncing, back up, Settings → Move in.
+- [x] Moving production into the Mac app (2026-12-22). Docker production stays stopped as the way back.
 - [ ] Mac app: run `macos/scripts/release.sh` for real (Developer ID, notary profile, Sparkle keys and a feed host from the owner); the dry run passes. Plaid Link works in Sandbox; still check that an OAuth bank uses the pop-up sheet.
 - [ ] Mac app: check the iOS app's screens against the Go server, reconnecting after sleep, and that the first connection after a fresh Tailscale sign-in is fast now that the server fetches the certificate first (the iOS API client already passes against Go); try keep-awake and open-at-login; `tailscale serve` as a fallback; daily encrypted backups.
-- [x] Mac app: PostgreSQL 17.12 built from source for the app (`macos/scripts/build-postgres.sh`), no Homebrew.
+- [x] Mac app: PostgreSQL built from source for the app, no Homebrew (since replaced by SQLite, and removed).
 - [x] Go server: `tests/integration.ts` passes against it (`./scripts/integration.sh`), with the demo seed ported.
 - [x] Go server: a Docker image (`Dockerfile`) passing the smoke test; `api-snapshot.py` signs in; Yahoo checked live.
 - [x] Go server: production rehearsal on a restored copy (a script since replaced by `scripts/rehearse-sqlite.sh`): 0 differences in 43 checks.
@@ -42,6 +42,13 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Mac app: native SwiftUI screens sharing `ios/MoneyrillKit`: sidebar, Home, Accounts, Investments, Transactions, Reports, Settings, and Connect/Reconnect a bank in a Link sheet (`/plaid/link`).
 - [ ] Mac app: check every native screen on a Mac window (sheet sizes, keyboard shortcuts, toolbars), a real bank through the new Link sheet; then drop the web view code for the app's own pages. The iPhone app can use `/plaid/link` too (replacing its web-app alert).
 - [ ] SQLite instead of PostgreSQL everywhere (decided; plan and the no-loss cutover: `docs/plans/sqlite-storage.md`). The storage seam (`internal/db`) is in and the whole server runs on SQLite with the same answers and the same stored rows; encrypted backups and "Move in" work there too, and the converter with its rehearsal (`scripts/rehearse-sqlite.sh`) pass on made-up data; next: the rehearsal on a restored production backup (ask first), then moving staging and production. The Mac app is on SQLite, and so is Docker (tried on a throwaway installation, moved from the production image). Before touching real data: a checked production backup and the daily backup job.
+
+## One server, two packages (planned)
+
+The Mac app holds the real data; Docker becomes only a test server with made-up data, reached from the iPhone on the same Wi-Fi.
+
+- [ ] Retire Docker production and PostgreSQL once nobody needs the way back: `ship.sh --promote-only`, `rollback.sh`, `compose.production*.yaml`, the PostgreSQL files listed above, and the second set of migrations. `integration.sh` then needs no Docker.
+- [ ] Remove the web UI, last. Before that: bank connections on the iPhone through `/plaid/link`; the colours (`src/theme.css`) and golden values (`src/lib`) need a home of their own; `tests/integration.ts` and `tests/smoke.ts` still need Node; and say so to people who run the Docker image. Until then it gets fixes, not features.
 
 ## Transactions
 
@@ -73,7 +80,8 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 
 ## Engineering
 
-- [x] Branch + pull request workflow with local hooks, helper scripts and CONTRIBUTING.md. GitHub refuses branch protection for a private repository on the free plan (HTTP 403), so enforcement is local: hooks refuse commits and pushes on `main`, `merge-pr.sh` only merges green pull requests and `ship.sh` only releases from an unmodified `main`. To enforce it on GitHub too: upgrade to GitHub Pro, then run `python3 scripts/gh.py protect` (never make this repository public).
+- [x] Branch workflow with local hooks, one local gate (`scripts/verify.sh`), CI on every branch, helper scripts and CONTRIBUTING.md. Hooks refuse commits and pushes on `main`, and `ship.sh` only releases from an unmodified `main`.
+- [ ] Turn on GitHub branch protection for `main`, now that the repository is public: `python3 scripts/gh.py protect` (it requires pull requests, so decide first whether to use them).
 
 - [ ] Silence JSON request/exchange logs during `npm test` (set a quiet flag in tests).
 - [ ] Replace the shared React context with narrower hooks if `useAppModel` keeps growing.

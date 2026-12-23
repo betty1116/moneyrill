@@ -13,7 +13,8 @@ cd ios && xcodegen generate && open Moneyrill.xcodeproj
 
 ```sh
 ./ios/scripts/demo-server.sh start   # a throwaway server with fake data on :3012
-./ios/scripts/test.sh --ui           # package tests, build and UI tests
+./ios/scripts/test.sh --smoke        # package tests, build, and the launch and sign-in UI tests (what verify.sh runs)
+./ios/scripts/test.sh --ui           # the same with every UI test (over 10 minutes)
 ```
 
 With the demo server running, `--ui` ends with a second run on amounts 40 times bigger: it reads each page's pixels and

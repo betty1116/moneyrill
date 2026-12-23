@@ -59,7 +59,7 @@ After a connection's balances are committed, for connections with bank or card a
    unofficial code, else `USD`; the automatic category below); rows for other accounts are **skipped, never an
    error**. A row with `pending_transaction_id` is a posted replacement: its edits **carry over** from that pending
    row, which is hidden. Removed ids are hidden, unless the same pass re-adds them.
-3. **Re-sent after a reconnect.** When accounts were re-matched in this sync ([03](03-connections-and-sync.md#account-re-matching-serverlibaccount-matchts)),
+3. **Re-sent after a reconnect.** When accounts were re-matched in this sync ([03](03-connections-and-sync.md#account-re-matching-server-gointernalsyncer)),
    Plaid may send their recent transactions again under new ids. Pair each new row one-to-one with a saved row of the
    same account, date, amount (two decimals) and name; the saved row's edits and splits carry over and it is hidden.
    Strict on purpose: never pending rows, never rows already saved, never rows dated on or after the account's previous

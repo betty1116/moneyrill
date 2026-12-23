@@ -52,7 +52,7 @@ Reference: https://plaid.com/docs/link/initializing-products/#transactions-with-
 
 ## Findings from the production check, 2026-10-03
 
-Read-only, 5 rows per account shown, nothing stored. The brokerage-activity notes are in [06 · Transactions and categories](06-transactions-and-categories.md#not-built-yet-brokerage-activity).
+Read-only, 5 rows per account shown, nothing stored. The brokerage-activity notes are in [06 · Transactions and categories](06-transactions-and-categories.md#brokerage-activity).
 
 - `/transactions/get` and `/transactions/sync` return bank and card transactions only: posted `date`, `amount` (positive = money out), `name`, nullable `merchant_name`, `pending`, `personal_finance_category` with `confidence_level`. `authorized_date` is present for some institutions only. History for existing Items is about 90 days.
 - Plaid's category suggestions are noisy (card autopay lines can arrive as income or transfer), so the app maps them to editable categories and lets the user's choice win.

@@ -80,6 +80,7 @@ writes a new file and compares every value (`internal/convert`; the Node server'
 - `*_test.go` next to the code. The ones that need a database open it with `dbtest.Open`, and skip without
   `TEST_DATABASE_URL`. The PostgreSQL half of the backup and import tests also needs `PG_BIN` (its tools) and a URL ending in
   `/postgres?sslmode=disable`; `integration.sh` does not run those.
+- `./scripts/verify.sh` runs the ones a change needs, with the rest of the local gate.
 - `./scripts/integration.sh` runs all of them and then `tests/integration.ts` against a running server, on a disposable
   PostgreSQL and on SQLite. The steps a request cannot reach without Plaid or Yahoo go through `cmd/itest-helper`, built only with
   `-tags itest`: it is never part of the server, and refuses a production database.

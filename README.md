@@ -45,11 +45,21 @@ _Screenshots of the staging app with its made-up demo data (the STAGING badge an
 - **Private mode** hides every amount; the calm Zen look in light and dark; a phone layout.
 - **Local first**: one SQLite file on your machine, bank tokens encrypted at rest, encrypted verified backups.
 
-There is also an [iPhone app](ios/README.md) you build with Xcode, which shows the same pages from your own server.
+## Ways to run it
 
-## Quick start
+One server (Go, one SQLite file), packaged two ways, and an app for the phone:
 
-Needs Docker (macOS or Linux).
+- **[Mac app](macos/README.md)** (macOS 26, Apple silicon): native screens with the server inside, a setup guide, daily encrypted backups and
+  access from your iPhone. There is no signed download yet: you build it with Xcode.
+- **Docker** (macOS or Linux): the same server with the web app, below. Also how changes are tried with made-up data.
+- **[iPhone app](ios/README.md)**: the same pages from your own server, over Tailscale. You build it with Xcode.
+
+Keep your real data in one of them: two installations must never sync the same bank connections. Moving from Docker to the Mac app is
+[described here](docs/development/OPERATIONS.md#from-docker-to-the-mac-app).
+
+## Quick start (Docker)
+
+Needs Docker (macOS or Linux). For the Mac app see [`macos/README.md`](macos/README.md#build-and-run-development).
 
 ```sh
 git clone <this repository> moneyrill && cd moneyrill
@@ -66,12 +76,12 @@ Prefer not to build? Run the published image with [`examples/compose.image.yaml`
 
 - Moneyrill runs no service for you, so you need your own [Plaid](https://plaid.com) keys. Sandbox keys (fake banks) are free; real banks need Plaid Production access, and its free trial allows only a limited number of connections.
 - Try Sandbox: put `PLAID_CLIENT_ID` and `PLAID_SECRET` in `.env`, redeploy, then **Settings → Add an account**.
-- Real banks use a separate production setup with its own database and key: see [Running Moneyrill](docs/development/OPERATIONS.md).
+- In the Mac app the keys go in **Settings → General**. In Docker, real banks use a separate production setup with its own database and key: see [Running Moneyrill](docs/development/OPERATIONS.md).
 - No Plaid? Add accounts and balances by hand and record transactions.
 
 ## Configuration
 
-Set these in `.env` (demo and Sandbox) or `.env.production`.
+For Docker, set these in `.env` (demo and Sandbox) or `.env.production`. The Mac app has its own settings.
 
 | Variable                          | Default               | Meaning                                                                                                                          |
 | --------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -86,11 +96,11 @@ Set these in `.env` (demo and Sandbox) or `.env.production`.
 
 ## Security
 
-Moneyrill is for one person on a trusted network: one passphrase, no user accounts, no HTTPS or remote access yet. **Do not expose it to the internet.** It listens on `localhost` (optionally one private Wi-Fi address), checks host and origin on every request, sends a Content-Security-Policy, encrypts tokens at rest and runs as an unprivileged container user. See [SECURITY.md](SECURITY.md) to report a problem privately.
+Moneyrill is for one person on a trusted network: one passphrase, no user accounts. Other devices reach it over HTTPS on your private [Tailscale](docs/development/OPERATIONS.md#reaching-the-app-from-your-phone-or-laptop-tailscale) network. **Do not expose it to the internet.** It listens on `localhost` (optionally one private Wi-Fi address), checks host and origin on every request, sends a Content-Security-Policy, encrypts tokens at rest and, in Docker, runs as an unprivileged container user. See [SECURITY.md](SECURITY.md) to report a problem privately.
 
 ## Data sources and limits
 
-- **Plaid** supplies balances, holdings and bank and card transactions (about 90 days for existing connections, up to two years for new ones). Brokerage transactions are not included yet.
+- **Plaid** supplies balances, holdings, bank and card transactions (about 90 days for existing connections, up to two years for new ones) and brokerage activity.
 - **Yahoo Finance's unofficial chart endpoint** supplies benchmark and ticker prices. It has no published terms and can change or block requests at any time; a failed download keeps what you have. `MARKET_DATA=off` disables it.
 - Not financial, tax or investment advice. Not affiliated with Plaid or Yahoo.
 
@@ -98,7 +108,8 @@ Moneyrill is for one person on a trusted network: one passphrase, no user accoun
 
 - [Specifications](docs/specs/README.md): what each feature does, how the numbers are calculated and the rules it keeps, in build order; enough to rebuild the app
 - [Running Moneyrill](docs/development/OPERATIONS.md): environments, sign-in, Wi-Fi access, backups, releases
-- [Developing Moneyrill](docs/development/DEVELOPMENT.md) and [CONTRIBUTING.md](CONTRIBUTING.md): code layout, checks, how to contribute
+- [Mac app](macos/README.md), [iPhone app](ios/README.md), [server](server-go/README.md), and [releasing the apps](docs/development/APP-RELEASES.md)
+- [Developing Moneyrill](docs/development/DEVELOPMENT.md) and [CONTRIBUTING.md](CONTRIBUTING.md): code layout, the local gate (`./scripts/verify.sh`), how to contribute
 - [TODO.md](TODO.md), [CHANGELOG.md](CHANGELOG.md)
 
 ## License

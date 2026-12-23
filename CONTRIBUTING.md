@@ -106,5 +106,5 @@ rehearsal on a restored copy of production, the deploy, and a smoke test of prod
   of the 10 free Plaid Items, so use **Reconnect**, not Add, to refresh a login.
 - Emergency overrides exist (`ALLOW_MAIN_COMMIT=1`, `ALLOW_MAIN_PUSH=1`, `SKIP_REHEARSAL=1`, `git commit --no-verify`);
   use them only when something is already broken and say so in the commit message.
-- GitHub branch protection on `main` is not available for private repositories on the free plan, so the rules are
-  enforced locally (hooks, `merge-pr.sh`, `ship.sh`). With GitHub Pro, run `python3 scripts/gh.py protect`.
+- The rules are enforced locally (hooks, `verify.sh`, `merge-pr.sh`, `ship.sh`). GitHub branch protection can enforce them too:
+  `python3 scripts/gh.py protection` shows whether it is on, `python3 scripts/gh.py protect` turns it on.

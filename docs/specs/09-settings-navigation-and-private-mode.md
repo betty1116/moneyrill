@@ -9,7 +9,7 @@ choices kept on a device.
 
 **The address bar is the source of truth for the page.** A plain click on an in-app link pushes a history entry without a
 reload (Back, Forward, reload and bookmarks work; a modified click opens a new tab). The server answers any address outside
-`/api` with the app ([02](02-foundation.md#the-http-shell-serverappts)). **Addresses hold page names, dates and ids only,
+`/api` with the app ([02](02-foundation.md#the-http-shell-server-gointernalhttpapi)). **Addresses hold page names, dates and ids only,
 never amounts** (they end up in browser history). The same names are meant to be reused for deep links if an iOS app is built.
 
 | Address                                                                                                                                                       | Page                                                                       |

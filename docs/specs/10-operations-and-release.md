@@ -21,6 +21,9 @@ Two Compose projects on one computer, **never sharing a database, key, volume or
 | Data          | fake data plus Sandbox only; seeded on first start | real data only; never seeded; empty at first       |
 | Sign-in       | always required; its own passphrase                | always required; its own passphrase                |
 
+- The table is for Docker. The **Mac app** ([`macos/`](../../macos/README.md)) is the same server with the same two kinds of data, sandbox
+  (`:3041`) and production (`:3043`), each with its own database and keys (in the Keychain). Real data lives in one installation only:
+  two must never sync the same bank connections.
 - Both may run at once. Staging shows an amber strip, `STAGING` badge and tab title; production shows none
   ([02](02-foundation.md#the-page-shell)).
 - A database stores its environment identity; pointing an app at the other environment's database fails before start-up, and

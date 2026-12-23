@@ -279,23 +279,26 @@ new up -d && old stop db
 
 `export-sqlite` only reads PostgreSQL, compares every value and writes no file unless all of it is right. If it fails, `old up -d` starts the old version again.
 
-## Workflow: branch → pull request → release
+## Workflow: branch → verify → merge → release
 
-All changes go through a branch and a pull request; `main` only receives merged pull requests that passed the local gate (and CI), and production only runs what was merged. The full steps are in [CONTRIBUTING.md](../../CONTRIBUTING.md):
+`main` only receives commits that passed the local gate, and production only runs what is on `main`. The full steps are in [CONTRIBUTING.md](../../CONTRIBUTING.md):
 
 ```sh
 ./scripts/branch.sh name              # start from the latest main
-./scripts/verify.sh                   # local gate: the checks this change needs
-./scripts/ship.sh --stage-only        # try it on staging (works on a pushed branch)
+./scripts/verify.sh                   # local gate: the checks this change needs, side by side
+./scripts/ship.sh --stage-only        # when there is something to see: try it on staging (works on a pushed branch)
 ./scripts/pr.sh "Title"               # push + open the pull request
 ./scripts/merge-pr.sh 12              # squash-merge a commit that passed verify.sh (--wait: wait for CI), back to updated main
-./scripts/ship.sh --stage-only        # on main: stage what was merged
-./scripts/ship.sh --promote-only      # release to production (you type "promote")
 ```
 
-Hooks enforce it locally (no commits or pushes on `main`); GitHub branch protection enforces it remotely when the plan allows (`python3 scripts/gh.py protection`).
+Then release, when its owner asks, by where the installation runs:
 
-## Releasing: `./scripts/ship.sh`
+- **Mac app:** `macos/scripts/install-local.sh` builds it and replaces the one in /Applications. See [`macos/README.md`](../../macos/README.md).
+- **Docker:** `./scripts/ship.sh`, below. Not while the Mac app holds the data ([From Docker to the Mac app](#from-docker-to-the-mac-app)).
+
+Hooks enforce it locally (no commits or pushes on `main`); GitHub branch protection can enforce it remotely (`python3 scripts/gh.py protection` says whether it is on).
+
+## Releasing a Docker installation: `./scripts/ship.sh`
 
 ```sh
 ./scripts/ship.sh                 # checks -> staging -> smoke test -> asks -> production -> smoke test
@@ -307,7 +310,7 @@ Hooks enforce it locally (no commits or pushes on `main`); GitHub branch protect
 It stops at the first failure and never touches production before staging passed:
 
 1. The working tree must be clean. Production releases come from `main` with nothing that skipped a pull request; on a pushed feature branch only `--stage-only` is allowed.
-2. `npm run check` (format, lint, types, unit and UI tests).
+2. `npm run check` and `./scripts/integration.sh`, unless `verify.sh` already passed this exact commit.
 3. Deploys that commit to staging as a tagged image, then smoke-tests it (`tests/smoke.ts`: health and mode, sign-in status, data blocked without a session, web page and bundle served, foreign Host and Origin refused).
 4. Shows what will change in production (commits since the running version, new database migrations) and asks you to type `promote`; anything else cancels without touching production.
 5. `deploy.sh production`: backup, migration rehearsal on a copy of real data, then the same image.

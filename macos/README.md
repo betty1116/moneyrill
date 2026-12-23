@@ -1,11 +1,12 @@
-# Moneyrill for Mac (first shell)
+# Moneyrill for Mac
 
-A SwiftUI app that carries its own server, which keeps the data in one SQLite file. It shows the existing web UI in a `WKWebView`; the UI, the API and
-the data formats are the ones of the Docker version. Nothing here is distributed or notarized yet.
+A SwiftUI app that carries its own server, which keeps the data in one SQLite file. Its screens are native and shared with the iPhone
+app; the server, the API and the data formats are the ones of the Docker version. It can be the installation that holds your real
+data. There is no signed, notarized release yet: you build it yourself.
 
 ```
 Moneyrill.app
- ├─ SwiftUI window ── WKWebView ── http://localhost:3041 (sandbox) / 3043 (production)
+ ├─ SwiftUI window ── API ── http://localhost:3041 (sandbox) / 3043 (production)
  └─ Resources/moneyrill-server     the Go server (server-go/), with the web UI inside, listens on 127.0.0.1 only
       └─ SQLite                    ~/Library/Application Support/Moneyrill/<mode>/db/moneyrill.db
 ```
@@ -90,7 +91,7 @@ opens in a second sheet, and the web view identifies as Safari). The browser UI 
 
 ```sh
 brew install xcodegen                 # only to generate the Xcode project
-npm run build                         # the web UI the server embeds
+npm ci && npm run build               # the web UI the server still embeds, for a browser
 cd macos && xcodegen generate
 xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Debug build
 ```
@@ -110,7 +111,7 @@ see [From Docker to the Mac app](../docs/development/OPERATIONS.md#from-docker-t
 
 ## Releasing
 
-GitHub builds the app on each push, and signs and notarizes it for a tag: see
+GitHub builds the app on each push that touches it, on any branch, and signs and notarizes it for a tag: see
 [APP-RELEASES.md](../docs/development/APP-RELEASES.md). By hand:
 
 `macos/scripts/release.sh --dry-run` builds Release ad hoc signed, checks that every executable and library inside is
@@ -136,6 +137,4 @@ the server and the database.
   place to host the DMG and the appcast. `release.sh --dry-run` passes. The app is built for arm64
   only; an Intel build needs `ARCH=x86_64` and a universal app.
   A development build is signed ad hoc, so macOS asks again for Keychain access after each rebuild.
-- Plaid Link was not tried in this shell (only in the spike); production Plaid.
 - Tailscale after a real sign-in (the running state, the QR code and the iPhone), keep-awake and open-at-login.
-- Moving your own production data in is your decision (the tool is there: Settings → Move in).
