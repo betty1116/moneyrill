@@ -1,5 +1,6 @@
 import { pool } from '../db/pool.ts';
 import { log } from '../lib/log.ts';
+import { yahooDailySeries } from '../lib/prices.ts';
 
 /** Real benchmarks: ETF prices adjusted for dividends, so the comparison includes reinvested income. */
 export const BENCHMARK_SYMBOLS = ['SPY', 'QQQ'];
@@ -9,26 +10,13 @@ type Fetch = typeof fetch;
 export type Observation = { date: string; level: number };
 
 /**
- * Parse a Yahoo Finance chart response into daily adjusted closes.
- * Dates are the exchange's local trading day; days without a close are skipped.
+ * Parse a Yahoo Finance chart response into daily adjusted closes, on the exchange's local trading day; days
+ * without a close are skipped and the latest day is the regular session's price (see yahooDailySeries).
  */
 export function parseYahooChart(body: any, symbol: string): Observation[] {
-  const result = body?.chart?.result?.[0];
-  if (!result) throw new Error(`No chart data for ${symbol}`);
-  const timestamps: unknown = result.timestamp;
-  const adjclose: unknown = result.indicators?.adjclose?.[0]?.adjclose;
-  const offset = Number(result.meta?.gmtoffset ?? 0);
-  if (!Array.isArray(timestamps) || !Array.isArray(adjclose))
-    throw new Error(`Unexpected chart format for ${symbol}`);
-  const byDate = new Map<string, number>();
-  timestamps.forEach((t, i) => {
-    const level = adjclose[i];
-    if (typeof t !== 'number' || typeof level !== 'number' || !(level > 0)) return;
-    byDate.set(new Date((t + offset) * 1000).toISOString().slice(0, 10), level);
-  });
-  return [...byDate]
-    .map(([date, level]) => ({ date, level }))
-    .sort((a, b) => (a.date < b.date ? -1 : 1));
+  return yahooDailySeries(body, symbol, (r) => r.indicators?.adjclose?.[0]?.adjclose).map(
+    ({ date, value }) => ({ date, level: value }),
+  );
 }
 
 export async function fetchYahooHistory(symbol: string, fetchImpl: Fetch = fetch) {

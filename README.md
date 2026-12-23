@@ -45,6 +45,8 @@ _Screenshots of the staging app with its made-up demo data (the STAGING badge an
 - **Private mode** hides every amount; the calm Zen look in light and dark; a phone layout.
 - **Local first**: PostgreSQL on your machine, bank tokens encrypted at rest, encrypted verified backups.
 
+There is also an [iPhone app](ios/README.md) you build with Xcode, which shows the same pages from your own server.
+
 ## Quick start
 
 Needs Docker (macOS or Linux).
@@ -52,7 +54,7 @@ Needs Docker (macOS or Linux).
 ```sh
 git clone <this repository> moneyrill && cd moneyrill
 ./scripts/setup.sh staging       # creates .env and a random key; nothing leaves your computer
-./scripts/deploy.sh staging      # builds the image, starts the app, worker and PostgreSQL
+./scripts/deploy.sh staging      # builds the (Go server) image, starts the app, worker and PostgreSQL
 open http://localhost:3002       # Linux: xdg-open
 ```
 

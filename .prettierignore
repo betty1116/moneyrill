@@ -4,6 +4,7 @@ backups
 secrets
 fixtures
 package-lock.json
+ios/MoneyrillKit/Tests
 
 # Assistant worktrees live inside the checkout; the Mac app build output and generated project
 .claude

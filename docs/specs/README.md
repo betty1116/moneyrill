@@ -39,6 +39,7 @@ The order follows the dependencies; each spec lists what it covers and ends with
 | 08  | [Home, headings and summary sentences](08-home-and-headings.md)                     | Net worth hero, cards, Customize Home, page titles and sentences                                 |
 | 09  | [Settings, navigation and Private mode](09-settings-navigation-and-private-mode.md) | Settings pages, top bar and phone tab bar, Display options, import and export                    |
 | 10  | [Operations and release](10-operations-and-release.md)                              | Environments, backups, rollback, the ship flow                                                   |
+| 11  | [iPhone app](11-ios-app.md)                                                         | SwiftUI client over the same API                                                                 |
 
 The list may be adjusted when a feature is added (add its spec here and keep the order consistent with the dependencies).
 

@@ -9,3 +9,7 @@ backups
 fixtures
 .env.*
 .releases
+ios
+
+# The Mac app and its build output
+macos

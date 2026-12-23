@@ -14,6 +14,8 @@ npm run format     # fix formatting
 npm run test:ui    # UI tests only (Vitest + React Testing Library)
 ```
 
+The Go server (`server-go/`, in progress, see its README) has its own check: `npm run test:go` (needs Go). CI runs it.
+
 `npm install` enables a pre-commit hook (`.githooks/pre-commit`) that runs `npm run check`; skip it only in an emergency with `git commit --no-verify`. GitHub Actions (`.github/workflows/ci.yml`) runs the same checks on every push, plus the migrations and API integration tests against a throwaway PostgreSQL service, and builds the Docker image. It never receives Plaid credentials.
 
 ## Database migrations
@@ -35,3 +37,9 @@ Schema changes are numbered SQL files in `server/db/migrations/` (`001_baseline.
 All saved views/manual updates work offline after installation. New syncs and Link need internet. Remote hosting, HTTPS and multi-user authentication are separate future features.
 
 Plaid references: [update mode](https://plaid.com/docs/link/update-mode/), [Item removal](https://plaid.com/docs/api/items/#itemremove), [OAuth redirects](https://plaid.com/docs/link/oauth/).
+
+## iPhone app
+
+The app is in [`ios/`](../../ios/README.md), with its own build and test commands there. `npm run check` does not build it:
+after changing an API shape or a calculation in `src/lib`, also run `./ios/scripts/test.sh --ui`. Golden values come from
+`npx tsx ios/scripts/golden.ts` and its siblings.

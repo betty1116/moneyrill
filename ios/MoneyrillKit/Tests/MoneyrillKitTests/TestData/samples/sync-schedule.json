@@ -1,0 +1,20 @@
+{
+ "enabled": true,
+ "weekday": 1,
+ "day": 1,
+ "every": 1,
+ "frequency": "days",
+ "time": "13:00",
+ "timezone": "America/Los_Angeles",
+ "cron": "0 13 * * *",
+ "source": "default",
+ "default": {
+  "enabled": true,
+  "weekday": 1,
+  "day": 1,
+  "every": 1,
+  "frequency": "days",
+  "time": "13:00",
+  "timezone": "America/Los_Angeles"
+ }
+}

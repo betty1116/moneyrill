@@ -1,0 +1,65 @@
+{
+ "transactions": [
+  {
+   "id": "manual:80b22080-e597-4504-974a-cde1d5e3c5a6",
+   "account_id": "demo-checking",
+   "account_name": "Everyday checking",
+   "account_mask": "1038",
+   "institution": "Sandbox Bank",
+   "account_included": true,
+   "account_kind": "cash",
+   "date": "2026-12-12",
+   "provider_date": "2026-12-12",
+   "user_date": null,
+   "amount": "12.34000000",
+   "currency": "USD",
+   "name": "Sample entry",
+   "merchant_name": "Sample entry",
+   "pending": false,
+   "notes": "made up",
+   "source": "manual",
+   "rule_id": null,
+   "category_source": "none",
+   "activity": "bank",
+   "splits": [],
+   "split_balanced": true,
+   "category": {
+    "id": 21,
+    "name": "Uncategorized",
+    "emoji": "❓",
+    "group": "Other"
+   }
+  },
+  {
+   "id": "demo-txn-107",
+   "account_id": "demo-card2",
+   "account_name": "Everyday card",
+   "account_mask": "7204",
+   "institution": "Sandbox Card",
+   "account_included": true,
+   "account_kind": "credit",
+   "date": "2026-12-12",
+   "provider_date": "2026-12-12",
+   "user_date": null,
+   "amount": "21.75000000",
+   "currency": "USD",
+   "name": "THE CORNER BISTRO",
+   "merchant_name": "The Corner Bistro",
+   "pending": true,
+   "notes": "",
+   "source": "plaid",
+   "rule_id": null,
+   "category_source": "auto",
+   "activity": "bank",
+   "splits": [],
+   "split_balanced": true,
+   "category": {
+    "id": 7,
+    "name": "Restaurants & Bars",
+    "emoji": "🍽️",
+    "group": "Food & Dining"
+   }
+  }
+ ],
+ "nextCursor": "MjAyNi0xMi0xMnxkZW1vLXR4bi0xMDc"
+}

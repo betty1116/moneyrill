@@ -1,0 +1,24 @@
+{
+ "rules": [
+  {
+   "id": 1,
+   "sort_order": 1,
+   "conditions": {
+    "merchant": {
+     "op": "contains",
+     "values": [
+      "Morning"
+     ]
+    }
+   },
+   "category_id": 32,
+   "category": {
+    "id": 32,
+    "name": "Coffee Shops",
+    "emoji": "☕"
+   },
+   "last_applied_at": null,
+   "last_applied_count": null
+  }
+ ]
+}

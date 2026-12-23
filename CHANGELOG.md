@@ -4,8 +4,53 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+
+- **Mac app: one recovery key** (the former backup key) brings back the backups and the bank connections. The app keeps a copy of its bank key locked with it, in the database and so in every backup, and asks for the recovery key when the Keychain items are gone instead of silently making new ones. Moving in from another Mac needs only that key.
+
+- **An iPhone app** (`ios/`), built in SwiftUI with system controls: the web app's pages over your own server's API. Connecting and reconnecting banks stays in the web app. You build and install it with Xcode; see `ios/README.md`.
+
+- **A first slice of a Go server** (`server-go/`, not used yet): serves the web UI and the read routes overview, categories, rules, sync schedule, investment cash flows, the transactions list, the reports and the export (byte-identical to the Node server), sign-in (sessions, lockout, first-run setup, change, sign-out) that shares sessions and passphrase with the Node server, and the same configuration checks, Host/Origin rules, migrations, token encryption and passphrase format as the Node server, `GET /api/health`, and a ~22 MB Docker image. It reads and writes the same database and secrets formats as the Node server (tested in both directions). It refuses to listen on every network interface outside a container; the writes (accounts, transactions and splits, categories, rules, settings, archive and Monarch imports); and the Plaid link, exchange and disconnect calls, the sync of balances, holdings, transactions and brokerage activity, Yahoo market data and the schedule (`moneyrill-server worker`). Checked against the Node server on copies of one database and against Plaid Sandbox: same answers, same data.
+
+- **A first Mac app shell** (`macos/`, not distributed): a SwiftUI window around the web UI that starts its own PostgreSQL (Unix socket only) and the Go server, keeps the token key in the Keychain and opens Plaid Link in a sheet.
+
+- **The Mac app can sign in to Tailscale itself** (built-in `tsnet` in the Go server, token-gated control routes, a Settings panel with a QR code), keeps the server running from a menu-bar item, and has keep-awake and open-at-login settings. The Go sync schedule catches up a sync it missed while the Mac slept or the app was closed. PostgreSQL is bundled into the app.
+
+- **The Go server seeds the same demo data as the Node server** (staging only, `SEED_DEMO=false` turns it off) and `./scripts/integration-go.sh` runs the API integration test against it on a disposable database.
+
+- **Daily encrypted backups in the Mac app**: made by the Go server (`internal/backup`) in the `scripts/backup.sh` format, verified by reading them back, 14 kept, with Back up now and the key in Settings; `moneyrill-server decrypt-backup` restores one. The app also restarts its server and database if they stop.
+
+- **The Mac app carries a PostgreSQL built from source** (`macos/scripts/build-postgres.sh`: 17.12, pinned checksum, system libraries only, 19 MB), so building it no longer needs Homebrew.
+
+- **A release pipeline for the Mac app** (`macos/scripts/release.sh`): Release build, every signature checked, the app started once, DMG, notarization and stapling, and Sparkle 2 updates (off unless a feed and key are configured; a backup is made before an update installs). The dry run passes; a real release needs a Developer ID.
+
+- **Move another installation into the Mac app** (Settings → Move in, `moneyrill-server import-backup`): from an encrypted backup of the Docker version, into an empty installation only, after checking the environment and that the token key opens every bank connection. Settings is now in tabs.
+
+- **A Docker image of the Go server** (`Dockerfile.goserver`, 44.6 MB, run with `compose.yaml` + `compose.go.yaml`): passes the smoke test with the demo seed and live Yahoo downloads. `scripts/api-snapshot.py --passphrase-stdin` now signs in and prints only hashes.
+
+- **`scripts/rehearse-go.sh`**: the Go server rehearsed against the Node server on a restored copy of production (throwaway database, no Plaid keys, hashes and names only). `api-snapshot.py` now also covers every page of transactions and the reports, reads header names in any case (Node sends them in lower case) and leaves the build's commit out.
+
+- **The Go server is the backend**: `deploy.sh staging` and `ship.sh` build and test the Go image (`Dockerfile.goserver`) by default (`SERVER=node` for the Node image); the image's `org.moneyrill.server=go` label makes production, rollback and the migrations rehearsal run it the Go way (`compose.production.go.yaml`, `moneyrill-server rehearsal-check`).
+
+- **A native Mac window**: a SwiftUI sidebar whose sections are the iPhone app's screens (shared code, `MoneyrillKit`), with Connect/Reconnect a bank in an in-app Plaid Link sheet served by a new `/plaid/link` page of the Go server.
+
+- **A setup guide for the Mac app**: a new installation asks how to start (own accounts, demo data, or a backup from another Moneyrill), then goes one step at a time and comes back to the same step after a quit. Home lists what was skipped.
+
+- **The iPhone app connects by scanning** the code in the Mac app's Settings; typing the address still works.
+
+### Removed
+
+- **Import from Monarch in the Mac and iPhone apps**. The web app still has it.
+
 ### Fixed
 
+- **Mac app: connecting a bank closed at once with "Sign in required"**: the bank window did not have the app's sign-in. It is now passed along, and nothing from that window is kept on disk.
+- **A bank connection whose saved key is gone** (for example after deleting the Keychain items) only said "Request failed" and could not be disconnected. The Go server now says what to do, and Disconnect works.
+- **A bank that lists an investment account but does not support investments** failed to sync at all (`PRODUCTS_NOT_SUPPORTED`). The Go server now saves its balances, without holdings.
+- **Mac app: choosing Deny when macOS asked about the Keychain replaced the bank key**, which cut off every bank connection. The app now stops and changes nothing.
+- **Mac app: Customize Home was empty**, and "Include in net worth" seemed to need two clicks (it waited for the server before moving). Switches are green when on, also in a window that is not in front.
+- **Mac app: a transaction opens in a panel from the right**, as on the web, and the transactions list has the web's cards, "auto"/"rule" tags and a highlight under the pointer.
+- **Investments showed a stale price for today after the US market closed**: Yahoo's daily bars lag the closing price, for hours some tickers had no bar for the day at all, so evening syncs kept the previous close, and the day's balance kept the prices of the last sync before the close. Prices and benchmarks now take the latest day from Yahoo's regular-market price (the official close once the market has closed), and each sync re-prices the balances of the last 3 days at their own day's close.
 - **Chart ranges that start in January were a month short**: 1M seen in February, 2M in March, 3M in April and 6M in July started in February instead of January, so 1M in February covered no days at all. Home, Accounts and Investments now start them in January.
 
 ## [0.0.2] - 2026-11-01

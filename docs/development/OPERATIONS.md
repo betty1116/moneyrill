@@ -28,6 +28,12 @@ A database stores its environment identity. Pointing a production app at a stagi
 ./scripts/deploy.sh staging
 ```
 
+The backend is the Go server (`server-go/`): `deploy.sh staging` builds `Dockerfile.goserver` and runs it with
+`compose.go.yaml` (production with `compose.production.go.yaml`), chosen by the image's `org.moneyrill.server=go`
+label, so a promote or a rollback runs each image the right way. `SERVER=node ./scripts/ship.sh --stage-only` still
+builds and tests the Node image while it is kept. For a Go image, `rehearse-migrations.sh` runs the image's own
+`rehearsal-check` (the port of `tests/rehearsal-check.ts`).
+
 For production:
 
 ```sh

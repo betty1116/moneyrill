@@ -1,0 +1,490 @@
+{
+ "groups": [
+  {
+   "id": 1,
+   "type": "income",
+   "name": "Income",
+   "sort_order": 10
+  },
+  {
+   "id": 3,
+   "type": "expense",
+   "name": "Gifts & Donations",
+   "sort_order": 10
+  },
+  {
+   "id": 4,
+   "type": "expense",
+   "name": "Auto & Transport",
+   "sort_order": 20
+  },
+  {
+   "id": 5,
+   "type": "expense",
+   "name": "Housing",
+   "sort_order": 30
+  },
+  {
+   "id": 6,
+   "type": "expense",
+   "name": "Food & Dining",
+   "sort_order": 40
+  },
+  {
+   "id": 7,
+   "type": "expense",
+   "name": "Shopping",
+   "sort_order": 50
+  },
+  {
+   "id": 8,
+   "type": "expense",
+   "name": "Bills & Utilities",
+   "sort_order": 60
+  },
+  {
+   "id": 9,
+   "type": "expense",
+   "name": "Travel & Lifestyle",
+   "sort_order": 70
+  },
+  {
+   "id": 10,
+   "type": "expense",
+   "name": "Health",
+   "sort_order": 80
+  },
+  {
+   "id": 11,
+   "type": "expense",
+   "name": "Other",
+   "sort_order": 90
+  },
+  {
+   "id": 2,
+   "type": "transfer",
+   "name": "Transfers",
+   "sort_order": 10
+  }
+ ],
+ "categories": [
+  {
+   "id": 1,
+   "name": "Paychecks",
+   "emoji": "💵",
+   "group_id": 1,
+   "group_name": "Income",
+   "type": "income",
+   "key": "paychecks",
+   "sort_order": 10,
+   "transaction_count": 50
+  },
+  {
+   "id": 2,
+   "name": "Interest",
+   "emoji": "🪙",
+   "group_id": 1,
+   "group_name": "Income",
+   "type": "income",
+   "key": "interest",
+   "sort_order": 11,
+   "transaction_count": 25
+  },
+  {
+   "id": 3,
+   "name": "Other Income",
+   "emoji": "💰",
+   "group_id": 1,
+   "group_name": "Income",
+   "type": "income",
+   "key": "other_income",
+   "sort_order": 12,
+   "transaction_count": 7
+  },
+  {
+   "id": 22,
+   "name": "Business Income",
+   "emoji": "💰",
+   "group_id": 1,
+   "group_name": "Income",
+   "type": "income",
+   "key": "business_income",
+   "sort_order": 13,
+   "transaction_count": 0
+  },
+  {
+   "id": 34,
+   "name": "RSU",
+   "emoji": "💹",
+   "group_id": 1,
+   "group_name": "Income",
+   "type": "income",
+   "key": "rsu",
+   "sort_order": 14,
+   "transaction_count": 0
+  },
+  {
+   "id": 35,
+   "name": "ESPP",
+   "emoji": "🤑",
+   "group_id": 1,
+   "group_name": "Income",
+   "type": "income",
+   "key": "espp",
+   "sort_order": 15,
+   "transaction_count": 0
+  },
+  {
+   "id": 36,
+   "name": "401k contribution",
+   "emoji": "🌲",
+   "group_id": 1,
+   "group_name": "Income",
+   "type": "income",
+   "key": "401k_contribution",
+   "sort_order": 16,
+   "transaction_count": 0
+  },
+  {
+   "id": 37,
+   "name": "HSA",
+   "emoji": "🏋️",
+   "group_id": 1,
+   "group_name": "Income",
+   "type": "income",
+   "key": "hsa",
+   "sort_order": 17,
+   "transaction_count": 0
+  },
+  {
+   "id": 38,
+   "name": "Dividends & Capital Gains",
+   "emoji": "📈",
+   "group_id": 1,
+   "group_name": "Income",
+   "type": "income",
+   "key": "dividends_gains",
+   "sort_order": 18,
+   "transaction_count": 0
+  },
+  {
+   "id": 24,
+   "name": "Charity",
+   "emoji": "🎗️",
+   "group_id": 3,
+   "group_name": "Gifts & Donations",
+   "type": "expense",
+   "key": "charity",
+   "sort_order": 10,
+   "transaction_count": 0
+  },
+  {
+   "id": 23,
+   "name": "Gifts",
+   "emoji": "🎁",
+   "group_id": 3,
+   "group_name": "Gifts & Donations",
+   "type": "expense",
+   "key": "gifts",
+   "sort_order": 11,
+   "transaction_count": 0
+  },
+  {
+   "id": 13,
+   "name": "Transportation",
+   "emoji": "🚗",
+   "group_id": 4,
+   "group_name": "Auto & Transport",
+   "type": "expense",
+   "key": "transportation",
+   "sort_order": 70,
+   "transaction_count": 0
+  },
+  {
+   "id": 30,
+   "name": "Auto Payment",
+   "emoji": "🚘",
+   "group_id": 4,
+   "group_name": "Auto & Transport",
+   "type": "expense",
+   "key": "auto_payment",
+   "sort_order": 71,
+   "transaction_count": 0
+  },
+  {
+   "id": 29,
+   "name": "Public Transit",
+   "emoji": "🚌",
+   "group_id": 4,
+   "group_name": "Auto & Transport",
+   "type": "expense",
+   "key": "public_transit",
+   "sort_order": 72,
+   "transaction_count": 0
+  },
+  {
+   "id": 28,
+   "name": "Gas & EV Charging",
+   "emoji": "⛽",
+   "group_id": 4,
+   "group_name": "Auto & Transport",
+   "type": "expense",
+   "key": "gas_ev",
+   "sort_order": 73,
+   "transaction_count": 3
+  },
+  {
+   "id": 27,
+   "name": "Auto Maintenance",
+   "emoji": "🔧",
+   "group_id": 4,
+   "group_name": "Auto & Transport",
+   "type": "expense",
+   "key": "auto_maintenance",
+   "sort_order": 74,
+   "transaction_count": 0
+  },
+  {
+   "id": 26,
+   "name": "Parking & Tolls",
+   "emoji": "🅿️",
+   "group_id": 4,
+   "group_name": "Auto & Transport",
+   "type": "expense",
+   "key": "parking_tolls",
+   "sort_order": 75,
+   "transaction_count": 0
+  },
+  {
+   "id": 25,
+   "name": "Taxi & Ride Shares",
+   "emoji": "🚕",
+   "group_id": 4,
+   "group_name": "Auto & Transport",
+   "type": "expense",
+   "key": "taxi",
+   "sort_order": 76,
+   "transaction_count": 0
+  },
+  {
+   "id": 31,
+   "name": "Mortgage",
+   "emoji": "🏡",
+   "group_id": 5,
+   "group_name": "Housing",
+   "type": "expense",
+   "key": "mortgage",
+   "sort_order": 49,
+   "transaction_count": 0
+  },
+  {
+   "id": 9,
+   "name": "Rent",
+   "emoji": "🏠",
+   "group_id": 5,
+   "group_name": "Housing",
+   "type": "expense",
+   "key": "rent",
+   "sort_order": 50,
+   "transaction_count": 25
+  },
+  {
+   "id": 10,
+   "name": "Home Improvement",
+   "emoji": "🔨",
+   "group_id": 5,
+   "group_name": "Housing",
+   "type": "expense",
+   "key": "home_improvement",
+   "sort_order": 51,
+   "transaction_count": 0
+  },
+  {
+   "id": 6,
+   "name": "Groceries",
+   "emoji": "🥑",
+   "group_id": 6,
+   "group_name": "Food & Dining",
+   "type": "expense",
+   "key": "groceries",
+   "sort_order": 30,
+   "transaction_count": 102
+  },
+  {
+   "id": 7,
+   "name": "Restaurants & Bars",
+   "emoji": "🍽️",
+   "group_id": 6,
+   "group_name": "Food & Dining",
+   "type": "expense",
+   "key": "restaurants",
+   "sort_order": 31,
+   "transaction_count": 101
+  },
+  {
+   "id": 32,
+   "name": "Coffee Shops",
+   "emoji": "☕",
+   "group_id": 6,
+   "group_name": "Food & Dining",
+   "type": "expense",
+   "key": "coffee_shops",
+   "sort_order": 32,
+   "transaction_count": 168
+  },
+  {
+   "id": 8,
+   "name": "Shopping",
+   "emoji": "🛍️",
+   "group_id": 7,
+   "group_name": "Shopping",
+   "type": "expense",
+   "key": "shopping",
+   "sort_order": 40,
+   "transaction_count": 62
+  },
+  {
+   "id": 11,
+   "name": "Utilities",
+   "emoji": "💡",
+   "group_id": 8,
+   "group_name": "Bills & Utilities",
+   "type": "expense",
+   "key": "utilities",
+   "sort_order": 60,
+   "transaction_count": 25
+  },
+  {
+   "id": 12,
+   "name": "Insurance",
+   "emoji": "☂️",
+   "group_id": 8,
+   "group_name": "Bills & Utilities",
+   "type": "expense",
+   "key": "insurance",
+   "sort_order": 61,
+   "transaction_count": 25
+  },
+  {
+   "id": 33,
+   "name": "Phone",
+   "emoji": "📱",
+   "group_id": 8,
+   "group_name": "Bills & Utilities",
+   "type": "expense",
+   "key": "phone",
+   "sort_order": 62,
+   "transaction_count": 0
+  },
+  {
+   "id": 14,
+   "name": "Travel",
+   "emoji": "✈️",
+   "group_id": 9,
+   "group_name": "Travel & Lifestyle",
+   "type": "expense",
+   "key": "travel",
+   "sort_order": 80,
+   "transaction_count": 4
+  },
+  {
+   "id": 15,
+   "name": "Entertainment",
+   "emoji": "🎬",
+   "group_id": 9,
+   "group_name": "Travel & Lifestyle",
+   "type": "expense",
+   "key": "entertainment",
+   "sort_order": 81,
+   "transaction_count": 25
+  },
+  {
+   "id": 16,
+   "name": "Personal Care",
+   "emoji": "💇",
+   "group_id": 9,
+   "group_name": "Travel & Lifestyle",
+   "type": "expense",
+   "key": "personal_care",
+   "sort_order": 82,
+   "transaction_count": 0
+  },
+  {
+   "id": 17,
+   "name": "Medical",
+   "emoji": "🩺",
+   "group_id": 10,
+   "group_name": "Health",
+   "type": "expense",
+   "key": "medical",
+   "sort_order": 90,
+   "transaction_count": 6
+  },
+  {
+   "id": 18,
+   "name": "Taxes & Government",
+   "emoji": "🏛️",
+   "group_id": 11,
+   "group_name": "Other",
+   "type": "expense",
+   "key": "government",
+   "sort_order": 100,
+   "transaction_count": 0
+  },
+  {
+   "id": 19,
+   "name": "Services",
+   "emoji": "🧾",
+   "group_id": 11,
+   "group_name": "Other",
+   "type": "expense",
+   "key": "services",
+   "sort_order": 101,
+   "transaction_count": 0
+  },
+  {
+   "id": 20,
+   "name": "Fees",
+   "emoji": "🏦",
+   "group_id": 11,
+   "group_name": "Other",
+   "type": "expense",
+   "key": "fees",
+   "sort_order": 102,
+   "transaction_count": 0
+  },
+  {
+   "id": 21,
+   "name": "Uncategorized",
+   "emoji": "❓",
+   "group_id": 11,
+   "group_name": "Other",
+   "type": "expense",
+   "key": "uncategorized",
+   "sort_order": 110,
+   "transaction_count": 2
+  },
+  {
+   "id": 4,
+   "name": "Transfer",
+   "emoji": "🔁",
+   "group_id": 2,
+   "group_name": "Transfers",
+   "type": "transfer",
+   "key": "transfer",
+   "sort_order": 20,
+   "transaction_count": 50
+  },
+  {
+   "id": 5,
+   "name": "Credit Card Payment",
+   "emoji": "💳",
+   "group_id": 2,
+   "group_name": "Transfers",
+   "type": "transfer",
+   "key": "credit_card_payment",
+   "sort_order": 21,
+   "transaction_count": 50
+  }
+ ]
+}

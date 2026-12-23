@@ -1,0 +1,32 @@
+#!/bin/sh
+# Test the iOS app: the package's tests on this Mac, then a Simulator build.
+#   ./ios/scripts/test.sh        package tests and build
+#   ./ios/scripts/test.sh --ui   also the UI tests (some need the demo server: ./ios/scripts/demo-server.sh start)
+# SIMULATOR="iPhone 17" picks the device.
+set -eu
+cd "$(dirname "$0")/.."
+PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
+device="${SIMULATOR:-iPhone 17}"
+
+(cd MoneyrillKit && swift test)
+xcodegen generate --quiet
+action=build
+if [ "${1:-}" = "--ui" ]; then
+  action=test
+  if [ -r .demo/passphrase ]; then
+    TEST_RUNNER_DEMO_PASSPHRASE="$(cat .demo/passphrase)"
+    export TEST_RUNNER_DEMO_PASSPHRASE
+  fi
+fi
+run() {
+  xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -destination "platform=iOS Simulator,name=$device" \
+    -derivedDataPath build -collect-test-diagnostics never -quiet "$@"
+}
+run "$action"
+if [ "$action" = test ] && [ -r .demo/passphrase ]; then
+  # Again with balances in the millions, which must fit on every page.
+  trap './scripts/demo-server.sh small' EXIT
+  ./scripts/demo-server.sh large
+  TEST_RUNNER_DEMO_LARGE=1 run -only-testing:MoneyrillUITests/LargeAmountsTests test
+fi
+echo "iOS: passed."

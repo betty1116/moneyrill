@@ -8,6 +8,39 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 
 - [x] **Tailscale** for private phone/laptop access: `TAILSCALE_HOST` + `tailscale serve` (HTTPS on the tailnet, the app stays on localhost; see `docs/development/OPERATIONS.md`). Still open: check Plaid Link/Reconnect from a phone through it (OAuth banks may need `PLAID_REDIRECT_URI` on the ts.net name).
 
+## iPhone app (`ios/`)
+
+- [ ] Owner check on staging: app and web side by side (acceptance checks in `docs/specs/11-ios-app.md`), then on a real iPhone over Tailscale.
+- [ ] Later: Plaid Link and Reconnect in the app (Plaid's iOS SDK), a demo/connected data switch, iPad and Mac, scroll performance with a few thousand transactions (not measured).
+
+## Go server and Mac app
+
+- [x] Go server, first slice (`server-go/`): config, bind rule, migrations, token and passphrase formats, `/api/health`, small Docker image. See `server-go/README.md`.
+- [x] Go sign-in: sessions, lockout, setup, change, logout, the API gate (same sessions table as Node).
+- [x] Go serves the web UI (embedded or from `dist/`) and `GET /api/overview`, identical to Node.
+- [x] Go read routes: categories, rules, sync schedule, investment cash flows.
+- [x] Go transactions list (filters, splits, brokerage activity, paging).
+- [x] Go reports (cash flow, categories).
+- [x] Go export (JSON, CSV). Every read route is ported.
+- [x] Go writes: accounts, manual holdings, transactions, splits, categories, groups, rules, settings, archive and Monarch imports.
+- [x] Go sync, worker, market data and Plaid calls (checked against Plaid Sandbox next to the Node server).
+- [x] Mac shell (`macos/`): SwiftUI + WKWebView, Postgres on a socket, Go server, Keychain, Plaid Link sheet; builds and starts.
+- [x] Mac app: a setup guide that resumes where it was left; iPhone app: scan the Mac's code to connect.
+- [ ] Check the iPhone app's scanner on a real phone (the Simulator has no camera).
+- [ ] Signed app releases from GitHub: the workflow is ready (`.github/workflows/apps.yml`); it needs the owner's Apple secrets (`docs/development/APP-RELEASES.md`), then a first `app-v…` tag.
+- [ ] Moving production into the Mac app (owner's decision): stop Docker's syncing, back up, Settings → Move in.
+- [ ] Mac app: run `macos/scripts/release.sh` for real (Developer ID, notary profile, Sparkle keys and a feed host from the owner); the dry run passes. Plaid Link works in Sandbox; still check that an OAuth bank uses the pop-up sheet.
+- [ ] Mac app: check the iOS app's screens against the Go server, reconnecting after sleep, and that the first connection after a fresh Tailscale sign-in is fast now that the server fetches the certificate first (the iOS API client already passes against Go); try keep-awake and open-at-login; `tailscale serve` as a fallback; daily encrypted backups.
+- [x] Mac app: PostgreSQL 17.12 built from source for the app (`macos/scripts/build-postgres.sh`), no Homebrew.
+- [x] Go server: `tests/integration.ts` passes against it (`./scripts/integration-go.sh`), with the demo seed ported.
+- [x] Go server: a Docker image (`Dockerfile.goserver`, `compose.go.yaml`) passing the smoke test; `api-snapshot.py` signs in; Yahoo checked live.
+- [x] Go server: production rehearsal on a restored copy (`scripts/rehearse-go.sh`): 0 differences in 43 checks.
+- [x] Go server is the backend: `deploy.sh`/`ship.sh` build and test the Go image by default (`SERVER=node` for the Node one); production picks its compose file from the image label; `rehearsal-check` for Go images.
+- [x] Go image promoted to production (2026-12-19, `c805b4e`).
+- [ ] Retire the Node server (`server/`, `Dockerfile`, `SERVER=node`) once the Go one has run in production for a while.
+- [x] Mac app: native SwiftUI screens sharing `ios/MoneyrillKit`: sidebar, Home, Accounts, Investments, Transactions, Reports, Settings, and Connect/Reconnect a bank in a Link sheet (`/plaid/link`).
+- [ ] Mac app: check every native screen on a Mac window (sheet sizes, keyboard shortcuts, toolbars), a real bank through the new Link sheet; then drop the web view code for the app's own pages. The iPhone app can use `/plaid/link` too (replacing its web-app alert).
+
 ## Transactions
 
 - [ ] Manual transactions do not move account balances. If you want a 401(k) or equity-awards balance to follow what you record (contributions, vests), that needs a rule for how a transaction changes a manual account's balance; today you enter the balance yourself.
