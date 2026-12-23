@@ -77,7 +77,7 @@ func (a API) SetSyncSchedule(ctx context.Context, body any) (any, error) {
 		Time      string `json:"time"`
 		Timezone  string `json:"timezone"`
 	}{enabled, freq, every, weekday, day, tm, zone})
-	if _, err := a.DB.Exec(ctx, `INSERT INTO settings(key,value) VALUES($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=excluded.value`,
+	if _, err := a.DB.Exec(ctx, `INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT (key) DO UPDATE SET value=excluded.value`,
 		"sync_schedule", string(saved)); err != nil {
 		return nil, err
 	}
@@ -106,7 +106,7 @@ func (a API) SetCashFlowsFrom(ctx context.Context, body any) (any, error) {
 		return nil, bad(msg)
 	}
 	j, _ := json.Marshal(d)
-	if _, err := a.DB.Exec(ctx, `INSERT INTO settings(key,value) VALUES($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=excluded.value`,
+	if _, err := a.DB.Exec(ctx, `INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT (key) DO UPDATE SET value=excluded.value`,
 		"cash_flows_from", string(j)); err != nil {
 		return nil, err
 	}

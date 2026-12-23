@@ -1,4 +1,4 @@
-// Package config reads and checks the environment, with the same rules and messages as server/lib/config.ts, plus
+// Package config reads and checks the environment, including
 // the bind-address rule (HOST) that a native, non-Docker run needs.
 package config
 

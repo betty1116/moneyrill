@@ -1,5 +1,5 @@
 {
-  "note": "Made-up values written by the Node server code. Regenerate with: npx tsx tests/gen-go-fixtures.ts",
+  "note": "Made-up values written by the Node server this one replaced (removed in 2026-12). Do not edit: it cannot be made again.",
   "tokenKeyHex": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
   "token": "access-sandbox-0000-made-up-token",
   "encryptedToken": "NGJW3ZPXxj/OSb0q03b7azfOr20hLC5k198QuIL0cmwV0zA1z+sPU00CSNgOlMjeBHwZq2/raus4lJvF1Q==",

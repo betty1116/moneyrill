@@ -12,7 +12,7 @@ import (
 )
 
 func init() {
-	// Go's built-in table lacks these; the Node server sends them.
+	// Go's built-in table lacks these.
 	mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	mime.AddExtensionType(".ico", "image/vnd.microsoft.icon")
 	mime.AddExtensionType(".js", "application/javascript; charset=utf-8")
@@ -21,7 +21,7 @@ func init() {
 var inlineScript = regexp.MustCompile(`<script([^>]*)>([\s\S]*?)</script>`)
 var hasSrc = regexp.MustCompile(`\ssrc=`)
 
-// ContentSecurityPolicy is server/app.ts contentSecurityPolicy(): scripts only from the app itself, Plaid Link, and
+// ContentSecurityPolicy allows scripts only from the app itself, Plaid Link, and
 // the inline scripts of index.html by hash (the theme script that runs before the first paint).
 func ContentSecurityPolicy(indexHTML string) string {
 	var hashes []string

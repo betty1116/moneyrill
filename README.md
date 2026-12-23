@@ -41,9 +41,9 @@ _Screenshots of the staging app with its made-up demo data (the STAGING badge an
 - **Rules** that put transactions in the right category (for example, merchant contains "costco" → Groceries), with a preview and a bulk update of existing transactions. Your own choice always wins over a rule.
 - **Brokerage activity** (buys, sells, dividends, deposits) downloaded from your brokerages and shown on the Transactions page with **Show investment accounts**. It counts in Reports only once you give it a category, so nothing is counted twice.
 - **Reports**: cash flow, spending and income by category and merchant.
-- **Import and export**: a Monarch CSV import, a JSON archive, CSV downloads.
+- **Import and export**: a JSON archive, CSV downloads.
 - **Private mode** hides every amount; the calm Zen look in light and dark; a phone layout.
-- **Local first**: PostgreSQL on your machine, bank tokens encrypted at rest, encrypted verified backups.
+- **Local first**: one SQLite file on your machine, bank tokens encrypted at rest, encrypted verified backups.
 
 There is also an [iPhone app](ios/README.md) you build with Xcode, which shows the same pages from your own server.
 
@@ -54,7 +54,7 @@ Needs Docker (macOS or Linux).
 ```sh
 git clone <this repository> moneyrill && cd moneyrill
 ./scripts/setup.sh staging       # creates .env and a random key; nothing leaves your computer
-./scripts/deploy.sh staging      # builds the (Go server) image, starts the app, worker and PostgreSQL
+./scripts/deploy.sh staging      # builds the (Go server) image, starts it
 open http://localhost:3002       # Linux: xdg-open
 ```
 
@@ -67,7 +67,7 @@ Prefer not to build? Run the published image with [`examples/compose.image.yaml`
 - Moneyrill runs no service for you, so you need your own [Plaid](https://plaid.com) keys. Sandbox keys (fake banks) are free; real banks need Plaid Production access, and its free trial allows only a limited number of connections.
 - Try Sandbox: put `PLAID_CLIENT_ID` and `PLAID_SECRET` in `.env`, redeploy, then **Settings → Add an account**.
 - Real banks use a separate production setup with its own database and key: see [Running Moneyrill](docs/development/OPERATIONS.md).
-- No Plaid? Add accounts and balances by hand, record transactions, or import a [Monarch](https://www.monarchmoney.com) CSV.
+- No Plaid? Add accounts and balances by hand and record transactions.
 
 ## Configuration
 
@@ -92,7 +92,7 @@ Moneyrill is for one person on a trusted network: one passphrase, no user accoun
 
 - **Plaid** supplies balances, holdings and bank and card transactions (about 90 days for existing connections, up to two years for new ones). Brokerage transactions are not included yet.
 - **Yahoo Finance's unofficial chart endpoint** supplies benchmark and ticker prices. It has no published terms and can change or block requests at any time; a failed download keeps what you have. `MARKET_DATA=off` disables it.
-- Not financial, tax or investment advice. Not affiliated with Plaid, Monarch or Yahoo.
+- Not financial, tax or investment advice. Not affiliated with Plaid or Yahoo.
 
 ## Documentation
 

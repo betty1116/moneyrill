@@ -8,28 +8,40 @@ import (
 	"strings"
 	"time"
 
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/overview"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 )
 
-var archiveTables = []string{
-	"accounts", "balance_snapshots", "securities", "holding_snapshots", "benchmark_observations",
-	"categories", "transactions", "transaction_splits", "investment_transactions",
+// archiveTables is every table of the archive with its columns (all but the provider's own ids) and its order.
+var archiveTables = []struct{ name, columns, order string }{
+	{"accounts", `id,name,institution,kind,currency,mask,included AS "included:bool",source,last_synced AS "last_synced:time",last_error,
+	  provider_as_of AS "provider_as_of:time",holdings_as_of AS "holdings_as_of:date"`, "id"},
+	{"balance_snapshots", `id AS "id:id",account_id,date AS "date:date",observed_at AS "observed_at:time",current_balance,provenance,holdings_adjustment`, "id"},
+	{"securities", `id,symbol,name,asset_class`, "id"},
+	{"holding_snapshots", `account_id,security_id,date AS "date:date",quantity,price,value,cost_basis,provenance`, "date,account_id,security_id"},
+	{"benchmark_observations", `symbol,date AS "date:date",level,provenance`, "date,symbol"},
+	{"categories", `id AS "id:id",name,group_name,emoji,key,sort_order AS "sort_order:int",created_at AS "created_at:time",group_id AS "group_id:id"`, "id"},
+	{"transactions", `id,account_id,source,external_id,date AS "date:date",authorized_date AS "authorized_date:date",amount,currency,name,merchant_name,
+	  pending AS "pending:bool",pending_transaction_id,provider_category,provider_category_detailed,auto_category_key,provenance,removed_at AS "removed_at:time",
+	  user_date AS "user_date:date",category_id AS "category_id:id",notes,created_at AS "created_at:time",updated_at AS "updated_at:time",
+	  rule_id AS "rule_id:id",rule_category_id AS "rule_category_id:id"`, "id"},
+	{"transaction_splits", `id AS "id:id",transaction_id,amount,category_id AS "category_id:id",notes,sort_order AS "sort_order:int",
+	  created_at AS "created_at:time",updated_at AS "updated_at:time",date AS "date:date"`, "id"},
+	{"investment_transactions", `id,account_id,security_id,date AS "date:date",name,type,subtype,amount,quantity,price,fees,currency,cancel_transaction_id,
+	  category_id AS "category_id:id",notes,provenance,removed_at AS "removed_at:time",created_at AS "created_at:time",updated_at AS "updated_at:time",
+	  rule_id AS "rule_id:id",rule_category_id AS "rule_category_id:id"`, "id"},
 }
 
 // Export is GET /api/export: every table of the archive, without the provider's own ids.
 func (a API) Export(ctx context.Context) (any, error) {
 	var tables pgjson.Row
 	for _, t := range archiveTables {
-		rows, err := pgjson.Query(ctx, a.DB, "SELECT * FROM "+t)
+		rows, err := db.QueryJSON(ctx, a.DB, "SELECT "+t.columns+" FROM "+t.name+" ORDER BY "+t.order)
 		if err != nil {
 			return nil, err
 		}
-		for i := range rows {
-			rows[i].Delete("connection_id")
-			rows[i].Delete("provider_id")
-		}
-		tables.Set(t, rows)
+		tables.Set(t.name, rows)
 	}
 	return obj("version", 1, "exportedAt", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 		"environment", a.Cfg.PlaidEnv, "tables", tables), nil
@@ -64,7 +76,7 @@ func csvCell(v any) string {
 
 // AccountsCSV is GET /api/export.csv: one line per account, formulas defused for spreadsheets.
 func (a API) AccountsCSV(ctx context.Context) (string, error) {
-	rows, err := pgjson.Query(ctx, a.DB, overview.AccountsSQL)
+	rows, err := db.QueryJSON(ctx, a.DB, overview.AccountsSQL)
 	if err != nil {
 		return "", err
 	}

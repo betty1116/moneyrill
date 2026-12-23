@@ -32,14 +32,16 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [ ] Mac app: run `macos/scripts/release.sh` for real (Developer ID, notary profile, Sparkle keys and a feed host from the owner); the dry run passes. Plaid Link works in Sandbox; still check that an OAuth bank uses the pop-up sheet.
 - [ ] Mac app: check the iOS app's screens against the Go server, reconnecting after sleep, and that the first connection after a fresh Tailscale sign-in is fast now that the server fetches the certificate first (the iOS API client already passes against Go); try keep-awake and open-at-login; `tailscale serve` as a fallback; daily encrypted backups.
 - [x] Mac app: PostgreSQL 17.12 built from source for the app (`macos/scripts/build-postgres.sh`), no Homebrew.
-- [x] Go server: `tests/integration.ts` passes against it (`./scripts/integration-go.sh`), with the demo seed ported.
-- [x] Go server: a Docker image (`Dockerfile.goserver`, `compose.go.yaml`) passing the smoke test; `api-snapshot.py` signs in; Yahoo checked live.
-- [x] Go server: production rehearsal on a restored copy (`scripts/rehearse-go.sh`): 0 differences in 43 checks.
-- [x] Go server is the backend: `deploy.sh`/`ship.sh` build and test the Go image by default (`SERVER=node` for the Node one); production picks its compose file from the image label; `rehearsal-check` for Go images.
+- [x] Go server: `tests/integration.ts` passes against it (`./scripts/integration.sh`), with the demo seed ported.
+- [x] Go server: a Docker image (`Dockerfile`) passing the smoke test; `api-snapshot.py` signs in; Yahoo checked live.
+- [x] Go server: production rehearsal on a restored copy (a script since replaced by `scripts/rehearse-sqlite.sh`): 0 differences in 43 checks.
+- [x] Go server is the backend: `deploy.sh`/`ship.sh` build and test the Go image; `rehearsal-check` for Go images.
 - [x] Go image promoted to production (2026-12-19, `c805b4e`).
-- [ ] Retire the Node server (`server/`, `Dockerfile`, `SERVER=node`) once the Go one has run in production for a while.
+- [x] Retire the Node server: its code, image and dependencies are gone, its tests ported to Go.
+- [ ] Delete `compose.postgres*.yaml`, `scripts/postgres.sh`, `scripts/move-to-sqlite.sh` and the PostgreSQL half of the server once no installation needs to go back to it.
 - [x] Mac app: native SwiftUI screens sharing `ios/MoneyrillKit`: sidebar, Home, Accounts, Investments, Transactions, Reports, Settings, and Connect/Reconnect a bank in a Link sheet (`/plaid/link`).
 - [ ] Mac app: check every native screen on a Mac window (sheet sizes, keyboard shortcuts, toolbars), a real bank through the new Link sheet; then drop the web view code for the app's own pages. The iPhone app can use `/plaid/link` too (replacing its web-app alert).
+- [ ] SQLite instead of PostgreSQL everywhere (decided; plan and the no-loss cutover: `docs/plans/sqlite-storage.md`). The storage seam (`internal/db`) is in and the whole server runs on SQLite with the same answers and the same stored rows; encrypted backups and "Move in" work there too, and the converter with its rehearsal (`scripts/rehearse-sqlite.sh`) pass on made-up data; next: the rehearsal on a restored production backup (ask first), then moving staging and production. The Mac app is on SQLite, and so is Docker (tried on a throwaway installation, moved from the production image). Before touching real data: a checked production backup and the daily backup job.
 
 ## Transactions
 
@@ -47,7 +49,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 
 - [ ] Splits: a per-part merchant name, weighted shares or percentages (even shares only for now), and carrying a split across a pending → posted amount change.
 
-- [x] **Phase 1b: one-off Monarch CSV import** for bank and card accounts (Settings → Import from Monarch).
+- [x] **Phase 1b: one-off Monarch CSV import** for bank and card accounts (removed again as no longer needed; what it brought in stays).
 - [x] **Phase 2: brokerage activity** via `/investments/transactions/get`: downloaded on every sync, listed with the **Show investment accounts** switch, counted in Reports only once you categorise it. See `docs/specs/06-transactions-and-categories.md`.
 - [ ] Brokerage activity, next: pair journals and zero-amount share moves between accounts; suggested categories (dividends, interest) and rules on it; activity per security in the security drawer; use deposits and withdrawals as the exact cash-flow source for the portfolio return.
 - [x] Rules (Settings → Rules): conditions on merchant, statement, amount, category and account, set the category, preview and bulk update, applied on every sync. See `docs/specs/06-transactions-and-categories.md`.
@@ -63,7 +65,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 
 ## Data and accuracy
 
-- [ ] Import Monarch history (daily balances per account) to backfill the net-worth chart and enable real performance numbers. The net worth side is in `docs/specs/04-accounts-and-net-worth.md` (`imported_net_worth`).
+- [ ] Import balance history from another tracker (daily balances per account) to backfill the net-worth chart and enable real performance numbers. The net worth side is in `docs/specs/04-accounts-and-net-worth.md` (`imported_net_worth`).
 - [x] Real benchmark history: S&P 500 (SPY) and Nasdaq-100 (QQQ), dividend-adjusted, from Yahoo Finance on every sync.
 - [ ] Real price history for held securities so the per-security charts have data (the same Yahoo fetcher could cover held tickers).
 - [x] Investment return that excludes deposits/withdrawals: monthly Modified Dietz over cash flow taken live from the Reports lines (see `docs/specs/05-investments.md`).
@@ -79,7 +81,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 
 ## Product
 
-- [ ] Generic CSV import (and Monarch export mapping).
+- [ ] Generic CSV import.
 - [ ] Show a clearer message when a sync worker run happens in the background (the page needs a reload today).
 - [ ] Replace the README's design mockups with real screenshots of the Zen app (`node scripts/screenshots.mjs` against staging; needs Docker): optional, the mockups illustrate the app until then.
 - [ ] Decide whether Reports should leave out transactions of accounts switched off "Include in net worth" (today they count; the investment cash flows and the Transactions page sentence leave them out). Found while writing `docs/specs/07-reports.md`.

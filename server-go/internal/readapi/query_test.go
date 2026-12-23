@@ -57,9 +57,3 @@ func TestCursorRoundTrip(t *testing.T) {
 		}
 	}
 }
-
-func TestLikePatternEscapes(t *testing.T) {
-	if got := likePattern(` 50%_off\ `); got != `%50\%\_off\\%` {
-		t.Error(got)
-	}
-}

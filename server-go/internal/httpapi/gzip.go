@@ -62,8 +62,8 @@ func (g *gzipWriter) finish() {
 	}
 }
 
-// Gzip compresses text and JSON responses for clients that accept it (the Node server sends them as they are, and
-// /api/overview is 8 MB). HEAD requests and ranged requests are left alone.
+// Gzip compresses text and JSON responses for clients that accept it (/api/overview can be
+// 8 MB). HEAD requests and ranged requests are left alone.
 func Gzip(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") || r.Method == http.MethodHead || r.Header.Get("Range") != "" {

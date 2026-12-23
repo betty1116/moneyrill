@@ -7,13 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/passphrase"
 )
 
-// Store is where the passphrase record and the sessions live. Same tables as server/auth/store.ts:
+// Store is where the passphrase record and the sessions live. Tables:
 // settings.auth_passphrase and sessions(token_hash, expires_at).
 type Store interface {
 	GetPassphrase(ctx context.Context) (*passphrase.Record, error)
@@ -26,13 +24,13 @@ type Store interface {
 	DeleteSession(ctx context.Context, tokenHash string) error
 }
 
-// PgStore is the database store.
-type PgStore struct{ Pool *pgxpool.Pool }
+// DBStore is the database store.
+type DBStore struct{ DB *db.DB }
 
-func (s PgStore) GetPassphrase(ctx context.Context) (*passphrase.Record, error) {
+func (s DBStore) GetPassphrase(ctx context.Context) (*passphrase.Record, error) {
 	var raw []byte
-	err := s.Pool.QueryRow(ctx, "SELECT value FROM settings WHERE key='auth_passphrase'").Scan(&raw)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err := s.DB.QueryRow(ctx, "SELECT value FROM settings WHERE key='auth_passphrase'").Scan(&raw)
+	if errors.Is(err, db.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -45,60 +43,50 @@ func (s PgStore) GetPassphrase(ctx context.Context) (*passphrase.Record, error) 
 	return &rec, nil
 }
 
-func (s PgStore) SetPassphrase(ctx context.Context, rec passphrase.Record) error {
+func (s DBStore) SetPassphrase(ctx context.Context, rec passphrase.Record) error {
 	b, _ := json.Marshal(rec)
-	tx, err := s.Pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-	if _, err := tx.Exec(ctx, `INSERT INTO settings(key,value) VALUES('auth_passphrase',$1::jsonb)
+	return s.DB.Tx(ctx, func(tx *db.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO settings(key,value) VALUES('auth_passphrase',$1)
 		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, string(b)); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "DELETE FROM sessions") // every device is signed out
 		return err
-	}
-	if _, err := tx.Exec(ctx, "DELETE FROM sessions"); err != nil { // every device is signed out
-		return err
-	}
-	return tx.Commit(ctx)
+	})
 }
 
-func (s PgStore) CreatePassphrase(ctx context.Context, rec passphrase.Record) (bool, error) {
+func (s DBStore) CreatePassphrase(ctx context.Context, rec passphrase.Record) (bool, error) {
 	b, _ := json.Marshal(rec)
-	tx, err := s.Pool.Begin(ctx)
-	if err != nil {
-		return false, err
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-	// The insert is the gate: of two racing setups only one adds the row.
-	tag, err := tx.Exec(ctx, "INSERT INTO settings(key,value) VALUES('auth_passphrase',$1::jsonb) ON CONFLICT(key) DO NOTHING", string(b))
-	if err != nil {
-		return false, err
-	}
-	if tag.RowsAffected() != 1 {
-		return false, nil
-	}
-	if _, err := tx.Exec(ctx, "DELETE FROM sessions"); err != nil {
-		return false, err
-	}
-	return true, tx.Commit(ctx)
+	created := false
+	err := s.DB.Tx(ctx, func(tx *db.Tx) error {
+		// The insert is the gate: of two racing setups only one adds the row.
+		n, err := tx.Exec(ctx, "INSERT INTO settings(key,value) VALUES('auth_passphrase',$1) ON CONFLICT(key) DO NOTHING", string(b))
+		if err != nil || n != 1 {
+			return err
+		}
+		created = true
+		_, err = tx.Exec(ctx, "DELETE FROM sessions")
+		return err
+	})
+	return created && err == nil, err
 }
 
-func (s PgStore) CreateSession(ctx context.Context, tokenHash string, expiresAt time.Time) error {
-	if _, err := s.Pool.Exec(ctx, "DELETE FROM sessions WHERE expires_at < now()"); err != nil {
+func (s DBStore) CreateSession(ctx context.Context, tokenHash string, expiresAt time.Time) error {
+	if _, err := s.DB.Exec(ctx, "DELETE FROM sessions WHERE expires_at < now()"); err != nil {
 		return err
 	}
-	_, err := s.Pool.Exec(ctx, "INSERT INTO sessions(token_hash, expires_at) VALUES($1,$2)", tokenHash, expiresAt)
+	_, err := s.DB.Exec(ctx, "INSERT INTO sessions(token_hash, expires_at) VALUES($1,$2)", tokenHash, expiresAt)
 	return err
 }
 
-func (s PgStore) HasSession(ctx context.Context, tokenHash string) (bool, error) {
+func (s DBStore) HasSession(ctx context.Context, tokenHash string) (bool, error) {
 	var ok bool
-	err := s.Pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=$1 AND expires_at > now())", tokenHash).Scan(&ok)
+	err := s.DB.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=$1 AND expires_at > now())", tokenHash).Scan(&ok)
 	return ok, err
 }
 
-func (s PgStore) DeleteSession(ctx context.Context, tokenHash string) error {
-	_, err := s.Pool.Exec(ctx, "DELETE FROM sessions WHERE token_hash=$1", tokenHash)
+func (s DBStore) DeleteSession(ctx context.Context, tokenHash string) error {
+	_, err := s.DB.Exec(ctx, "DELETE FROM sessions WHERE token_hash=$1", tokenHash)
 	return err
 }
 
@@ -150,4 +138,15 @@ func (m *MemoryStore) DeleteSession(_ context.Context, h string) error {
 	defer m.mu.Unlock()
 	delete(m.sessions, h)
 	return nil
+}
+
+// Forget deletes the passphrase and every session, for an owner who forgot it: the sign-in page then offers to create one.
+func (s DBStore) Forget(ctx context.Context) error {
+	return s.DB.Tx(ctx, func(tx *db.Tx) error {
+		if _, err := tx.Exec(ctx, "DELETE FROM settings WHERE key='auth_passphrase'"); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "DELETE FROM sessions")
+		return err
+	})
 }

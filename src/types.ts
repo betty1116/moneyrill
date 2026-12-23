@@ -128,7 +128,7 @@ export type Transaction = {
   category: { id: number; name: string; emoji: string; group: string } | null;
   category_source: 'user' | 'rule' | 'auto' | 'none';
   rule_id: number | null;
-  /** Where it came from: the bank, a Monarch import, or you. */
+  /** Where it came from: the bank, an earlier Monarch import (no longer offered), or you. */
   source: 'plaid' | 'monarch' | 'manual';
   /** Empty when the transaction is not split. */
   splits: Split[];

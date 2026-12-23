@@ -1,4 +1,4 @@
-// Request bodies. The server's schemas (server/lib/schemas.ts) are strict: send only what they list, and an explicit
+// Request bodies. The server's checks (server-go/internal/writeapi) are strict: send only what they list, and an explicit
 // null where null means something.
 
 /// A field of a change: leave it alone, set it, or send null.

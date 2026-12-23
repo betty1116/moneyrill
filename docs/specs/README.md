@@ -34,7 +34,7 @@ The order follows the dependencies; each spec lists what it covers and ends with
 | 03  | [Connections and sync](03-connections-and-sync.md)                                  | Plaid Link, Reconnect, tokens at rest, sync worker and schedule, account matching                |
 | 04  | [Accounts and net worth](04-accounts-and-net-worth.md)                              | Account list and page, manual accounts, snapshots, net worth and its history                     |
 | 05  | [Investments](05-investments.md)                                                    | Holdings, allocation, security detail, prices, typed-in holdings, portfolio return, benchmarks   |
-| 06  | [Transactions and categories](06-transactions-and-categories.md)                    | List, filters, drawer, edits, splits, manual entries, categories, Monarch import                 |
+| 06  | [Transactions and categories](06-transactions-and-categories.md)                    | List, filters, drawer, edits, splits, manual entries, categories                                 |
 | 07  | [Reports](07-reports.md)                                                            | Cash flow, Spending, Income, category and merchant pages, date range and filters                 |
 | 08  | [Home, headings and summary sentences](08-home-and-headings.md)                     | Net worth hero, cards, Customize Home, page titles and sentences                                 |
 | 09  | [Settings, navigation and Private mode](09-settings-navigation-and-private-mode.md) | Settings pages, top bar and phone tab bar, Display options, import and export                    |

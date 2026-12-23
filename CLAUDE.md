@@ -1,7 +1,7 @@
 # Instructions for AI assistants working in this repository
 
 Read `CONTRIBUTING.md` and `README.md` first. This is Moneyrill, a personal finance app (React + TypeScript + Vite
-UI, Fastify API, PostgreSQL, Docker). An installation holds someone's real financial data in production, so be careful.
+UI, Go server, SQLite, Docker). An installation holds someone's real financial data in production, so be careful.
 If a `CLAUDE.local.md` exists next to this file, it holds the maintainer's own rules for their installation and wins over
 this file where they differ.
 
@@ -30,25 +30,27 @@ this file where they differ.
 ## Working agreements
 
 - Follow the code next to yours: naming, comment density, file layout. Make the smallest change that does the job.
-- Reuse what exists (helpers in `src/lib`, `server/lib`, components in `src/components/ui`) before adding a new one.
+- Reuse what exists (helpers in `src/lib`, `server-go/internal`, components in `src/components/ui`) before adding a new one.
   A new dependency, table or background job needs a sentence of justification in the pull request.
 - A refactor must not change behaviour. If behaviour does change, write "before -> after" in the pull request.
 - Test the invariants as well as the happy path (for example: an excluded account never counts, a failed provider
   does not break the others, user edits win over synced data).
 - Scale checks to the change: a docs-only change needs correct paths and `npm run format:check`; anything else needs
-  `npm run check`.
+  `npm run check`, and a server change `./scripts/integration.sh`.
 
 ## Code map
 
-- `server/routes/*` are thin: parse with the zod schemas in `server/lib/schemas.ts`, call a service, return JSON.
-- `server/services/*` hold the logic and the SQL (via `server/db`). `server/lib/*` is pure helpers with no I/O.
-- `server/db/migrations/` are numbered, additive SQL files. `server/db/seed.ts` is sandbox/staging data only.
+- `server-go/` is the server, one Go binary (package by package in `server-go/README.md`): `internal/httpapi` routes and
+  guards, `internal/readapi` and `internal/writeapi` the logic and SQL behind them, `internal/syncer` Plaid and prices,
+  `internal/db` the only door to the database (no other package imports a driver),
+  `internal/money` the only arithmetic on amounts.
+- `server-go/migrations/` are numbered, additive SQL files (`migrations-sqlite/` holds the same schema for SQLite; a test compares them). `internal/seed` is sandbox/staging data only.
 - `src/lib/*` is pure and unit-tested; `src/state/*` are the hooks and context; `src/components/*` are UI
   (Tailwind, with shadcn-style primitives in `src/components/ui`).
-- Tests: `tests/*.test.ts` server and pure code, `tests/ui/*` React (vitest), `tests/integration.ts` API against a
+- Tests: `*_test.go` next to the server code, `tests/*.test.ts` pure UI code and scripts, `tests/ui/*` React (vitest), `tests/integration.ts` API against a
   disposable database, `tests/smoke.ts` against a running stack.
-- Money is `decimal.js` or decimal strings, never floating point. Dates are UTC.
-- Never log balances, holdings, tokens or account numbers (`server/lib/log.ts` is the logger). Persisted keys and
+- Money is `decimal.js` (UI), exact decimals in SQL or `math/big` (server), or decimal strings, never floating point. Dates are UTC.
+- Never log balances, holdings, tokens or account numbers (`internal/applog` is the logger). Persisted keys and
   cookie names are named constants, not repeated strings.
 
 ## Safety rules for this project
@@ -74,7 +76,9 @@ this file where they differ.
 ## Useful commands
 
 ```sh
-npm run check                      # format, lint, typecheck, server + UI tests
+npm run check                      # format, lint, typecheck, UI tests
+npm run test:go                    # server tests (needs Go; add TEST_DATABASE_URL for those that need a database)
+./scripts/integration.sh           # all server tests + the API test on a disposable PostgreSQL
 ./scripts/ship.sh --help           # release flow (staging, smoke test, promote)
 npx tsx tests/smoke.ts URL MODE [COMMIT]
 python3 scripts/api-snapshot.py PORT baseline|compare

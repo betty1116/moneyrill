@@ -7,24 +7,24 @@ the same app.
 ## What the app is
 
 A self-hosted personal finance app for **one person on a trusted network**: net worth across bank, card, loan and
-investment accounts; holdings and portfolio return; editable transactions; reports. Local first: PostgreSQL on the
+investment accounts; holdings and portfolio return; editable transactions; reports. Local first: a SQLite file on the
 owner's machine, bank tokens encrypted at rest, everything saved keeps working with no internet (new syncs and
 Plaid Link need it). It holds real financial data, so safety rules outrank convenience.
 
 ## Stack and layout
 
-- Node + TypeScript. **Fastify** API (`server/`), **PostgreSQL**, **React + Vite** UI (`src/`), Tailwind CSS v4 with
-  shadcn-style primitives, Docker for every environment.
-- `server/routes/*` are thin: parse with the zod schemas in `server/lib/schemas.ts`, call a service, return JSON.
-  `server/services/*` hold the logic and the SQL. `server/lib/*` are pure helpers with no I/O.
+- **Go** server (`server-go/`, one static binary), **SQLite**, **React + Vite + TypeScript** UI (`src/`), Tailwind CSS
+  v4 with shadcn-style primitives, Docker for every environment.
+- `server-go/internal/httpapi` has the routes and the guards; `readapi`, `writeapi` and `syncer` hold the logic and the
+  SQL; `rules` and `hosts` are pure. Request bodies are checked strictly in `writeapi`.
 - `src/lib/*` are pure and unit-tested; `src/state/*` are hooks and context; `src/components/*` are UI.
-- Tests: `tests/*.test.ts` (server and pure code), `tests/ui/*` (React, vitest), `tests/integration.ts` (API against a
+- Tests: `*_test.go` (server), `tests/*.test.ts` (pure UI code and scripts), `tests/ui/*` (React, vitest), `tests/integration.ts` (API against a
   disposable database), `tests/smoke.ts` (a running stack). A feature is not done without tests that cover its
   invariants as well as the happy path.
 
 ## Money, dates and numbers
 
-- Money is `decimal.js` or **decimal strings**, never floating point. Amounts have two decimals; quantities keep full
+- Money is exact decimals (`decimal.js` in the UI, SQL `numeric` and `math/big` in the server) or **decimal strings**, never floating point. Amounts have two decimals; quantities keep full
   fractional precision.
 - Dates are UTC calendar days (`YYYY-MM-DD`); a timestamp is stored with its zone.
 - **Sign convention.** Plaid's sign is kept in storage: positive = money out, negative = money in. The UI shows money
@@ -42,7 +42,7 @@ Plaid Link need it). It holds real financial data, so safety rules outrank conve
    failed transactions download keeps the balances; a failed price download keeps the stored prices; failed syncs
    keep the prior data.
 3. **An excluded account never counts** in net worth, the portfolio and the investment cash flows. (Known gap: the
-   transaction Reports do not filter on it today, only on the account filter; see [07](07-reports.md#what-counts-the-one-rule-set-serverlibreportsts).)
+   transaction Reports do not filter on it today, only on the account filter; see [07](07-reports.md#what-counts-the-one-rule-set-server-gointernalreadapi).)
 4. **Success is reported only after durable save.** Never show "connected" or "saved" before the database
    acknowledges it. Saved credentials and working live access are different states.
 5. **Imports and syncs are idempotent.** Repeating one adds only what is new.
@@ -53,7 +53,7 @@ Plaid Link need it). It holds real financial data, so safety rules outrank conve
 ## Privacy
 
 - **Never log** balances, holdings, tokens, account numbers or CSV contents. All logging goes through
-  `server/lib/log.ts` (one JSON line per event, fields never include financial data).
+  `server-go/internal/applog` (one JSON line per event, fields never include financial data).
 - **Private mode** hides every amount, share count and chart dollar axis and tooltip, while percentages, weights,
   counts and public security prices stay visible. Anything that needs the amounts (editing a balance, splitting,
   adding a transaction) is unavailable while it is on. It is remembered on the device only (`moneyrill.private`).
@@ -75,10 +75,10 @@ Plaid Link need it). It holds real financial data, so safety rules outrank conve
 
 ## Database
 
-- Schema changes are numbered, **additive** SQL files in `server/db/migrations/` (`NNN_name.sql`), applied once inside
+- Schema changes are numbered, **additive** SQL files in `server-go/migrations-sqlite/` (`NNN_name.sql`), applied once inside
   a transaction and recorded with a checksum. An applied migration is never edited. Dropping or renaming a column
   needs a deliberate backup and restore plan. A migration is rehearsed on a restored copy of production before release.
-- `server/db/seed.ts` is demo and staging data only.
+- `server-go/internal/seed` is demo and staging data only.
 
 ## Persisted keys and names
 

@@ -1,0 +1,14 @@
+# Added to compose.postgres.yaml for an image from before the Go server (it has no org.moneyrill.server label): only what
+# differs, the healthcheck and the worker's command.
+services:
+  app:
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://localhost:3002/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+  worker:
+    command: [npm, run, worker]

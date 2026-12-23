@@ -1,35 +1,24 @@
 # Run Moneyrill from the published container image, without cloning the source or building anything.
+# Needs image 0.0.3 or later; for an older one use this file from that version's tag.
 # See "Run the published image" in docs/development/OPERATIONS.md.
 #
 #   mkdir moneyrill && cd moneyrill && curl -O <raw URL of this file>
 #   openssl rand -hex 32 > token.key && chmod 600 token.key
 #   Linux or NAS: also run  sudo chown 1000:1000 token.key  (the container runs as user 1000)
-#   MONEYRILL_VERSION=0.0.2 docker compose -f compose.image.yaml up -d
+#   MONEYRILL_VERSION=0.0.3 docker compose -f compose.image.yaml up -d
 #   open http://localhost:3002        (STAGING_PORT in the environment or a .env next to this file changes the port)
 #
-# This is the demo setup: simulated data and Plaid Sandbox. Keep token.key: it encrypts the bank tokens, and
-# the data in the database volume is unreadable without it.
+# This is the demo setup: simulated data and Plaid Sandbox. The data is one SQLite file on the volume "data". Keep
+# token.key: it encrypts the bank tokens. Demo data of 0.0.2 or older (PostgreSQL) stays on its volume "database"; this starts anew.
 name: moneyrill-image
 services:
-  db:
-    restart: unless-stopped
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_DB: moneyrill
-      POSTGRES_USER: moneyrill
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-demo-only}
-    volumes:
-      - database:/var/lib/postgresql/data
-    healthcheck:
-      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
-      interval: 3s
-      retries: 20
   app:
     restart: unless-stopped
-    image: ghcr.io/betty1116/moneyrill:${MONEYRILL_VERSION:?Set MONEYRILL_VERSION to a released version, e.g. 0.0.2}
+    image: ghcr.io/betty1116/moneyrill:${MONEYRILL_VERSION:?Set MONEYRILL_VERSION to a released version, e.g. 0.0.3}
     ports: ['127.0.0.1:${STAGING_PORT:-3002}:3002'] # loopback only: do not publish this to the internet
     environment:
-      DATABASE_URL: postgres://moneyrill:${POSTGRES_PASSWORD:-local-demo-only}@db:5432/moneyrill
+      DATABASE_URL: sqlite:/data/moneyrill.db
+      RUN_WORKER: 'true' # the sync schedule runs in the server: one process owns the file
       APP_ENV: staging
       PLAID_ENV: sandbox
       PUBLIC_ORIGIN: http://localhost:${STAGING_PORT:-3002}
@@ -37,36 +26,14 @@ services:
       PORT: 3002
       PLAID_CLIENT_ID: ${PLAID_CLIENT_ID:-}
       PLAID_SECRET: ${PLAID_SECRET:-}
+    volumes: [data:/data]
     secrets: [token_key]
-    depends_on:
-      db: { condition: service_healthy }
     healthcheck:
-      test:
-        [
-          CMD,
-          node,
-          -e,
-          "fetch('http://localhost:3002/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
-        ]
+      test: [CMD, /moneyrill-server, healthcheck]
       interval: 10s
       retries: 10
-  worker:
-    restart: unless-stopped
-    image: ghcr.io/betty1116/moneyrill:${MONEYRILL_VERSION:?Set MONEYRILL_VERSION to a released version, e.g. 0.0.2}
-    command: [npm, run, worker]
-    environment:
-      DATABASE_URL: postgres://moneyrill:${POSTGRES_PASSWORD:-local-demo-only}@db:5432/moneyrill
-      APP_ENV: staging
-      PLAID_ENV: sandbox
-      PUBLIC_ORIGIN: http://localhost:${STAGING_PORT:-3002}
-      KEY_FILE: /run/secrets/token_key
-      PLAID_CLIENT_ID: ${PLAID_CLIENT_ID:-}
-      PLAID_SECRET: ${PLAID_SECRET:-}
-    secrets: [token_key]
-    depends_on:
-      app: { condition: service_healthy }
 volumes:
-  database:
+  data:
 secrets:
   token_key:
     file: ./token.key

@@ -146,9 +146,6 @@ func registerWrites(mux *http.ServeMux, wr writeapi.API) {
 	writeRoute(mux, "POST /api/import", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
 		return wr.ImportArchive(ctx, b)
 	})
-	writeRoute(mux, "POST /api/transactions/import-monarch", defaultBodyLimit, func(ctx context.Context, r *http.Request, b any) (any, error) {
-		return wr.ImportMonarch(ctx, b)
-	})
 }
 
 // registerSync adds the routes that talk to Plaid. A sync keeps going if the browser goes away.

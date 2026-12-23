@@ -17,7 +17,7 @@ Useful in a report: what you did, what you expected, what happened, the version 
 
 ## Not covered
 
-Attacks that need a machine you already control (malware, a stolen unlocked laptop), exposing the app to the internet against this advice, and weaknesses in Plaid, Docker or PostgreSQL themselves.
+Attacks that need a machine you already control (malware, a stolen unlocked laptop), exposing the app to the internet against this advice, and weaknesses in Plaid, Docker or SQLite themselves.
 
 ## Supported versions
 

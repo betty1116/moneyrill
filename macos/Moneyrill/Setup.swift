@@ -19,10 +19,7 @@ final class Setup: ObservableObject {
   var chooseBankNext = false
 
   private init() {
-    let existing = Mode.allCases.contains {
-      FileManager.default.fileExists(
-        atPath: Backend.supportDir.appendingPathComponent($0.rawValue).appendingPathComponent("pg/PG_VERSION").path)
-    }
+    let existing = Mode.allCases.contains(where: Backend.hasData)
     flow = .restore(AppDefaults.store.data(forKey: Self.key), existingInstallation: existing)
     // Development and scripts, only for a copy on its own data: straight to the app, or to one step.
     let env = ProcessInfo.processInfo.environment

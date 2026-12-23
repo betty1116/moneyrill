@@ -5,11 +5,15 @@
 # Signed in (sign-in is always required, so without it every data call is a 401): add --passphrase-stdin and give the
 # passphrase on stdin, e.g. from a password manager; it is never an argument or in the environment.
 #   python3 scripts/api-snapshot.py 3002 baseline --passphrase-stdin
-import json,sys,hashlib,urllib.request,urllib.error,urllib.parse,os
+# --same-data, for two servers on copies of the same database: ids and times count too. The order of rows does not where
+# the older version never promised one (the export, rows of the same day in the overview, and accounts with the same kind and name in the CSV).
+import csv,json,sys,hashlib,urllib.request,urllib.error,urllib.parse,os
 port=sys.argv[1];mode=sys.argv[2]
 base=f'http://localhost:{port}'
 cookie=None
 VOLATILE={'last_synced','provider_as_of','observed_at','started_at','finished_at','computed_at','exportedAt','id'}
+SAME_DATA='--same-data' in sys.argv[3:]
+if SAME_DATA: VOLATILE={'computed_at','updated_at','exportedAt'} # at start each server works out the net worth and the automatic categories itself
 def call(path,method='GET',body=None,headers=None):
     hs={'Content-Type':'application/json',**({'Cookie':cookie} if cookie else {}),**(headers or {})}
     req=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),method=method,headers=hs)
@@ -29,16 +33,24 @@ if '--passphrase-stdin' in sys.argv[3:]:
     if not cookie: sys.exit('sign-in answered without a session cookie')
     snap['signed-in']=True
 def h(x): return hashlib.sha256(json.dumps(x,sort_keys=True).encode()).hexdigest()[:12]
+def rows(x):
+    if not SAME_DATA or not isinstance(x,list) or not all(isinstance(r,dict) for r in x): return x
+    return [[r.get('date') for r in x],sorted(x,key=lambda r:json.dumps(r,sort_keys=True))]
+def csv_hash(b):
+    if not SAME_DATA: return hashlib.sha256(b).hexdigest()[:12]
+    # Sorted by kind and name; the older version left accounts that share both in any order. So: that order, and every whole line.
+    head,*lines=b.decode().split('\n');cells=list(csv.reader(lines))
+    return h([head,[[c[2],c[0]] for c in cells],sorted(lines)])
 s,hd,b=call('/api/health');d=json.loads(b);d.pop('version',None);snap['health']=[s,d] # the build's commit always differs
 s,hd,b=call('/api/overview');d=json.loads(b)
 if s==401: sys.exit('Signed out: every data call answers 401. Add --passphrase-stdin and give the passphrase on stdin.')
 snap['overview.status']=s
 for k,v in d.items():
     if k=='runs': snap['overview.runs.len']=min(len(v),8);continue
-    snap['overview.'+k]=h(strip(v)) if isinstance(v,(list,dict)) else v
+    snap['overview.'+k]=h(rows(strip(v))) if isinstance(v,(list,dict)) else v
     if isinstance(v,list): snap['overview.'+k+'.len']=len(v)
-s,hd,b=call('/api/export');d=json.loads(b);snap['export']=[s,d['version'],d['environment'],{t:h(strip(rows)) for t,rows in d['tables'].items()},hd.get('content-disposition')]
-s,hd,b=call('/api/export.csv');snap['csv']=[s,hd.get('content-type'),hd.get('content-disposition'),hashlib.sha256(b).hexdigest()[:12]]
+s,hd,b=call('/api/export');d=json.loads(b);snap['export']=[s,d['version'],d['environment'],{t:h(rows(strip(x))[1] if SAME_DATA and x else strip(x)) for t,x in d['tables'].items()},hd.get('content-disposition')]
+s,hd,b=call('/api/export.csv');snap['csv']=[s,hd.get('content-type'),hd.get('content-disposition'),csv_hash(b)]
 # Every other read route, hashed: the whole transactions list (page by page) and each report's default view.
 for route in ['/api/categories','/api/rules','/api/sync/schedule','/api/investments/cash-flows','/api/reports/cash-flow',
               '/api/reports/categories','/api/reports/categories?type=income','/api/reports/cash-flow?interval=year']:

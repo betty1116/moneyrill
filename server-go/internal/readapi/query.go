@@ -52,7 +52,7 @@ func positiveInt(s string) (int64, bool) {
 	return int64(f), true
 }
 
-// TxQuery is transactionQuery in server/lib/schemas.ts.
+// TxQuery is the query string of GET /api/transactions.
 type TxQuery struct {
 	From, To, Account, Merchant, Type, Q, Investments, Cursor string
 	Accounts                                                  []string

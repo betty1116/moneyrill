@@ -13,7 +13,6 @@ func env(kv ...string) func(string) string {
 	return func(k string) string { return m[k] }
 }
 
-// Cases ported from tests/config.test.ts.
 func TestEnvironmentPairingFailsClosed(t *testing.T) {
 	c, err := Load(env())
 	if err != nil || c.PlaidEnv != "sandbox" {
@@ -62,6 +61,17 @@ func TestLocalhostOriginOnlyAndCronAndZone(t *testing.T) {
 	}
 	if _, err := Load(env("SYNC_TIMEZONE", "America/New_York")); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestScheduleMarketDataAndProxyDefaults(t *testing.T) {
+	c, err := Load(env())
+	if err != nil || c.SyncCron != "0 13 * * *" || c.SyncTimezone != "America/Los_Angeles" || !c.MarketData || c.TrustProxy {
+		t.Errorf("defaults: %+v %v", c, err)
+	}
+	c, err = Load(env("SYNC_CRON", "30 6 * * *", "SYNC_TIMEZONE", "Europe/Berlin", "MARKET_DATA", "off", "TRUST_PROXY", "true"))
+	if err != nil || c.SyncCron != "30 6 * * *" || c.SyncTimezone != "Europe/Berlin" || c.MarketData || !c.TrustProxy {
+		t.Errorf("set: %+v %v", c, err)
 	}
 }
 

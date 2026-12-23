@@ -6,8 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/tokencrypto"
 )
 
@@ -31,11 +30,6 @@ type KeyStatus struct {
 
 // ErrNoMatch is a key that is neither the recovery key nor the key of the bank connections.
 var ErrNoMatch = errors.New("This key does not open the saved keys or the bank connections.")
-
-type querier interface {
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}
 
 func sealKeys(recoveryKey string, k Keys) (string, error) {
 	key, err := tokencrypto.ParseKey(recoveryKey, "the recovery key")
@@ -63,19 +57,27 @@ func openKeys(recoveryKey, sealed string) (Keys, error) {
 }
 
 // readKeyCopy is the locked copy, "" when there is none.
-func readKeyCopy(ctx context.Context, db querier) (string, error) {
-	var sealed string
-	err := db.QueryRow(ctx, "SELECT value #>> '{}' FROM settings WHERE key='"+keyCopySetting+"'").Scan(&sealed)
-	if errors.Is(err, pgx.ErrNoRows) {
+func readKeyCopy(ctx context.Context, q db.Querier) (string, error) {
+	return readSetting(ctx, q, keyCopySetting)
+}
+
+// readSetting is a setting that is a text, "" when there is none.
+func readSetting(ctx context.Context, q db.Querier, key string) (text string, err error) {
+	var raw []byte
+	err = q.QueryRow(ctx, "SELECT value FROM settings WHERE key=$1", key).Scan(&raw)
+	if errors.Is(err, db.ErrNoRows) {
 		return "", nil
 	}
-	return sealed, err
+	if err != nil {
+		return "", err
+	}
+	return text, json.Unmarshal(raw, &text)
 }
 
 // connectionsOpened counts the bank connections in use, and those the token key opens.
-func connectionsOpened(ctx context.Context, db querier, tokenKey string) (opened, all int, err error) {
+func connectionsOpened(ctx context.Context, q db.Querier, tokenKey string) (opened, all int, err error) {
 	key, keyErr := tokencrypto.ParseKey(tokenKey, "the bank key")
-	rows, err := db.Query(ctx, "SELECT token FROM connections WHERE disconnected_at IS NULL")
+	rows, err := q.Query(ctx, "SELECT token FROM connections WHERE disconnected_at IS NULL")
 	if err != nil {
 		return 0, 0, err
 	}
@@ -97,18 +99,18 @@ func connectionsOpened(ctx context.Context, db querier, tokenKey string) (opened
 
 // SaveKeyCopy keeps the locked copy up to date. It never replaces a copy with a token key that opens none of the bank
 // connections: the old copy may be the only way back to them. Plaid keys missing now are kept from the copy.
-func SaveKeyCopy(ctx context.Context, db *pgx.Conn, recoveryKey string, k Keys) error {
+func SaveKeyCopy(ctx context.Context, q *db.DB, recoveryKey string, k Keys) error {
 	if _, err := tokencrypto.ParseKey(k.TokenKey, "TOKEN_KEY"); err != nil {
 		return err
 	}
-	opened, all, err := connectionsOpened(ctx, db, k.TokenKey)
+	opened, all, err := connectionsOpened(ctx, q, k.TokenKey)
 	if err != nil {
 		return err
 	}
 	if all > 0 && opened == 0 {
 		return errors.New("the token key opens none of the bank connections, so no copy of it was made")
 	}
-	sealed, err := readKeyCopy(ctx, db)
+	sealed, err := readKeyCopy(ctx, q)
 	if err != nil {
 		return err
 	}
@@ -125,36 +127,41 @@ func SaveKeyCopy(ctx context.Context, db *pgx.Conn, recoveryKey string, k Keys) 
 	if sealed, err = sealKeys(recoveryKey, k); err != nil {
 		return err
 	}
-	_, err = db.Exec(ctx, `INSERT INTO settings(key,value) VALUES($1,to_jsonb($2::text)) ON CONFLICT (key) DO UPDATE SET value=excluded.value`, keyCopySetting, sealed)
+	value, err := json.Marshal(sealed)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(ctx, `INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT (key) DO UPDATE SET value=excluded.value`, keyCopySetting, string(value))
 	return err
 }
 
 // SaveKeyCopyTo is SaveKeyCopy on a connection of its own.
 func SaveKeyCopyTo(ctx context.Context, databaseURL, recoveryKey string, k Keys) error {
-	db, err := pgx.Connect(ctx, databaseURL)
+	q, err := db.Open(ctx, databaseURL)
 	if err != nil {
 		return err
 	}
-	defer db.Close(ctx)
-	return SaveKeyCopy(ctx, db, recoveryKey, k)
+	defer q.Close()
+	return SaveKeyCopy(ctx, q, recoveryKey, k)
 }
 
 // Status is asked when keys are missing from the Keychain. A database that was never used has nothing to lose.
 func Status(ctx context.Context, databaseURL string) (KeyStatus, error) {
 	var s KeyStatus
-	db, err := pgx.Connect(ctx, databaseURL)
+	q, err := db.Open(ctx, databaseURL)
 	if err != nil {
 		return s, err
 	}
-	defer db.Close(ctx)
-	var exists bool
-	if err := db.QueryRow(ctx, "SELECT to_regclass('public.connections') IS NOT NULL AND to_regclass('public.settings') IS NOT NULL").Scan(&exists); err != nil || !exists {
+	defer q.Close()
+	for _, table := range []string{"connections", "settings"} {
+		if exists, err := db.TableExists(ctx, q, table); err != nil || !exists {
+			return s, err
+		}
+	}
+	if _, s.Connections, err = connectionsOpened(ctx, q, ""); err != nil {
 		return s, err
 	}
-	if _, s.Connections, err = connectionsOpened(ctx, db, ""); err != nil {
-		return s, err
-	}
-	sealed, err := readKeyCopy(ctx, db)
+	sealed, err := readKeyCopy(ctx, q)
 	s.HasCopy = sealed != ""
 	return s, err
 }
@@ -174,12 +181,12 @@ func Recover(ctx context.Context, databaseURL, entered string) (Recovered, error
 	if _, err := tokencrypto.ParseKey(entered, "you entered"); err != nil {
 		return r, errors.New("A key is 64 letters and digits: check that all of it was copied.")
 	}
-	db, err := pgx.Connect(ctx, databaseURL)
+	q, err := db.Open(ctx, databaseURL)
 	if err != nil {
 		return r, err
 	}
-	defer db.Close(ctx)
-	sealed, err := readKeyCopy(ctx, db)
+	defer q.Close()
+	sealed, err := readKeyCopy(ctx, q)
 	if err != nil {
 		return r, err
 	}
@@ -188,7 +195,7 @@ func Recover(ctx context.Context, databaseURL, entered string) (Recovered, error
 			return Recovered{k, true}, nil
 		}
 	}
-	opened, _, err := connectionsOpened(ctx, db, entered)
+	opened, _, err := connectionsOpened(ctx, q, entered)
 	if err != nil {
 		return r, err
 	}

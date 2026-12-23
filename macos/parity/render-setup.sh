@@ -26,6 +26,5 @@ PID=$!
 for _ in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; [ -s "$OUT" ] && { sleep 1; break; }; sleep 1; done
 kill $PID 2>/dev/null; sleep 2; kill -9 $PID 2>/dev/null
 for p in $(pgrep -f "$DD.*moneyrill-server"); do kill $p 2>/dev/null; done
-for p in $(pgrep -f "postgres -D $D"); do kill -INT $p 2>/dev/null; done
 sleep 1
 [ -f "$OUT" ] && echo "$OUT"

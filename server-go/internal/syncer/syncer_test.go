@@ -13,12 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	moneyrill "github.com/betty1116/moneyrill"
 	"github.com/betty1116/moneyrill/server-go/internal/apierr"
 	"github.com/betty1116/moneyrill/server-go/internal/config"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
+	"github.com/betty1116/moneyrill/server-go/internal/db/dbtest"
 	"github.com/betty1116/moneyrill/server-go/internal/migrate"
 	"github.com/betty1116/moneyrill/server-go/internal/plaid"
 )
@@ -189,25 +187,11 @@ func (f *fakePlaid) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func TestSyncAgainstFakePlaid(t *testing.T) {
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL not set")
-	}
+func TestSyncAgainstFakePlaid(t *testing.T) { dbtest.Each(t, syncAgainstFakePlaid) }
+
+func syncAgainstFakePlaid(t *testing.T, pool *db.DB) {
 	ctx := context.Background()
-	pool, err := pgxpool.NewWithConfig(ctx, func() *pgxpool.Config {
-		c, _ := pgxpool.ParseConfig(url)
-		c.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
-		return c
-	}())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	if err := migrate.Run(ctx, pool, moneyrill.Migrations, "server/db/migrations", "sandbox", false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `DELETE FROM sync_runs; DELETE FROM transaction_splits; DELETE FROM transactions; DELETE FROM balance_snapshots; DELETE FROM accounts; DELETE FROM connections`); err != nil {
+	if err := migrate.Run(ctx, pool, "sandbox", false); err != nil {
 		t.Fatal(err)
 	}
 	keyFile := filepath.Join(t.TempDir(), "key")
@@ -275,13 +259,14 @@ func TestSyncAgainstFakePlaid(t *testing.T) {
 		t.Error("the error must be saved")
 	}
 	// Two syncs at once: the second one waits out.
-	lock, _ := pool.Acquire(ctx)
-	lock.Exec(ctx, `SELECT pg_advisory_lock(931877)`)
+	unlock, err := pool.Lock(ctx, db.LockSync)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if res, _ = s.SyncAll(ctx); res.Status != "busy" {
 		t.Errorf("busy: %+v", res)
 	}
-	lock.Exec(ctx, `SELECT pg_advisory_unlock(931877)`)
-	lock.Release()
+	unlock()
 	// No Plaid keys: no call to Plaid at all, and the connections keep the state they had.
 	before := 0
 	for _, n := range fake.calls {
@@ -309,7 +294,7 @@ func TestSyncAgainstFakePlaid(t *testing.T) {
 		t.Errorf("holdings not supported: %+v", res)
 	}
 	if fake.calls["/investments/holdings/get"] != 1 || count(`SELECT count(*) FROM accounts WHERE id='item1:ira' AND kind='investment' AND last_error IS NULL`) != 1 ||
-		count(`SELECT count(*) FROM balance_snapshots WHERE account_id='item1:ira' AND current_balance=320.76`) != 1 {
+		count(`SELECT count(*) FROM balance_snapshots WHERE account_id='item1:ira' AND CAST(current_balance AS text)='320.76000000'`) != 1 {
 		t.Error("holdings not supported: the balances must be saved")
 	}
 	// The token key was replaced: say so, do not retry with Plaid, and still let the connection go.

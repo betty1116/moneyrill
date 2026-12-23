@@ -15,14 +15,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	moneyrill "github.com/betty1116/moneyrill"
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
 	"github.com/betty1116/moneyrill/server-go/internal/auth"
 	"github.com/betty1116/moneyrill/server-go/internal/backup"
 	"github.com/betty1116/moneyrill/server-go/internal/config"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/httpapi"
 	"github.com/betty1116/moneyrill/server-go/internal/migrate"
 	"github.com/betty1116/moneyrill/server-go/internal/rehearsal"
@@ -77,12 +75,39 @@ func main() {
 	}
 	// moneyrill-server decrypt-backup FILE: the plain dump on stdout (BACKUP_KEY in the environment), for
 	//   BACKUP_KEY=... moneyrill-server decrypt-backup staging-....dump.enc | pg_restore -d DATABASE
-	// The same works for a backup that scripts/backup.sh made.
+	// The same works for a backup that scripts/backup.sh made. For a .db.enc it is the database file itself: > moneyrill.db
 	if len(os.Args) > 2 && os.Args[1] == "decrypt-backup" {
 		os.Exit(decryptBackup(os.Args[2]))
 	}
+	// moneyrill-server check-backup FILE.db.enc: proves that it restores, and prints what is in it (counts only).
+	if len(os.Args) > 2 && os.Args[1] == "check-backup" {
+		os.Exit(checkBackup(os.Args[2]))
+	}
+	// For scripts/ and docker compose, on the SQLite database of DATABASE_URL (database.go):
+	//   make-backup < backup.key > FILE.db.enc    an encrypted backup, also while the server runs
+	//   check-database                            what is in it, as JSON (counts only); fails when there is none
+	//   forget-passphrase                         deletes the sign-in passphrase and every session: the next visitor sets one
+	//   set-aside-database                        renames it, with the server stopped; nothing is deleted
+	if len(os.Args) == 2 {
+		switch os.Args[1] {
+		case "make-backup":
+			os.Exit(makeBackup())
+		case "check-database":
+			os.Exit(checkDatabase())
+		case "forget-passphrase":
+			os.Exit(forgetPassphrase())
+		case "set-aside-database":
+			os.Exit(setAsideDatabase())
+		}
+	}
+	// moneyrill-server export-sqlite FILE.db: DATABASE_URL (PostgreSQL, a restored backup; only read) into a new SQLite file.
+	// With --same-keys the bank tokens are copied without TOKEN_KEY to check them (macos/scripts/convert-data.sh).
+	if len(os.Args) > 2 && os.Args[1] == "export-sqlite" {
+		os.Exit(exportSQLite(os.Args[2], len(os.Args) > 3 && os.Args[3] == "--same-keys"))
+	}
 	// moneyrill-server import-backup FILE: moves an installation into this empty one (the Mac app runs it with the
-	// server stopped). BACKUP_KEY, IMPORT_TOKEN_KEY (empty for a backup of the Mac app), DATABASE_URL, PG_BIN and PLAID_ENV in the environment; prints a JSON summary.
+	// server stopped; docker compose run does in Docker). FILE can be - for stdin, here and for check-backup and
+	// rehearsal-check. BACKUP_KEY, IMPORT_TOKEN_KEY (else KEY_FILE; neither for a backup of the Mac app), DATABASE_URL, PG_BIN and PLAID_ENV in the environment; prints a JSON summary.
 	if len(os.Args) > 2 && os.Args[1] == "import-backup" {
 		os.Exit(importBackup(os.Args[2]))
 	}
@@ -94,6 +119,10 @@ func main() {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		fatal("config.invalid", err)
+	}
+	// "rehearsal-check FILE.db.enc": the release dress rehearsal on the database in a backup (BACKUP_KEY).
+	if len(os.Args) > 2 && os.Args[1] == "rehearsal-check" {
+		os.Exit(rehearseBackup(context.Background(), cfg, os.Args[2]))
 	}
 	// Say it at start-up, not at the first sync; the app still runs (manual accounts and reports need no key).
 	if _, err := tokencrypto.Load(cfg.TokenKey, cfg.KeyFile); err != nil {
@@ -116,50 +145,52 @@ func main() {
 	if cfg.DatabaseURL == "" {
 		fatal("config.invalid", errors.New("DATABASE_URL is required"))
 	}
-	poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	database, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "DATABASE_URL:", err)
 		os.Exit(1)
 	}
-	// Text-format results and client-side parameters: numeric and dates come back exactly as Postgres prints them.
-	poolCfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
-	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
-	if err != nil {
-		fatal("db.connect", err)
-	}
-	defer pool.Close()
-	// "rehearsal-check": the release dress rehearsal on a copy of production (scripts/rehearse-migrations.sh), in place of
-	// tests/rehearsal-check.ts for a Go image. It runs the migrations itself, so it comes before them here.
+	defer database.Close()
+	// "rehearsal-check" alone: the same on the database of DATABASE_URL, which must be a throwaway copy.
+	// It runs the migrations itself, so it comes before them here.
 	if len(os.Args) > 1 && os.Args[1] == "rehearsal-check" {
-		res := rehearsal.Check(ctx, pool, cfg)
+		res := rehearsal.Check(ctx, database, cfg)
 		_ = json.NewEncoder(os.Stdout).Encode(res)
 		if res.Result != "PASS" {
 			os.Exit(1)
 		}
 		return
 	}
-	if err := migrate.Run(ctx, pool, moneyrill.Migrations, "server/db/migrations", cfg.PlaidEnv, cfg.Production); err != nil {
+	if err := migrate.Run(ctx, database, cfg.PlaidEnv, cfg.Production); err != nil {
 		fatal("db.migrate", err)
 	}
-	// "worker" runs only the schedule (the Docker worker service); RUN_WORKER=true runs it inside the server (the Mac app).
+	// RUN_WORKER=true runs the schedule inside the server (Docker and the Mac app). "worker" runs only the schedule, for
+	// PostgreSQL: with SQLite the locks between a sync and the server hold only within one process.
 	if len(os.Args) > 1 && os.Args[1] == "worker" {
-		syncer.New(pool, cfg).RunScheduler(ctx)
+		if _, lite := db.SQLitePath(cfg.DatabaseURL); lite {
+			fatal("config.invalid", errors.New("with SQLite the worker runs inside the server: set RUN_WORKER=true"))
+		}
+		syncer.New(database, cfg).RunScheduler(ctx)
 		return
 	}
 	// Staging's made-up demo data (never in production), once; SEED_DEMO=false leaves a staging database empty (the Mac app).
 	if !cfg.Production && os.Getenv("SEED_DEMO") != "false" {
-		if err := seed.Run(ctx, pool, time.Now()); err != nil {
+		if err := seed.Run(ctx, database, time.Now()); err != nil {
 			fatal("db.seed", err)
 		}
 	}
-	if os.Getenv("RUN_WORKER") == "true" {
-		go syncer.New(pool, cfg).RunScheduler(ctx)
+	if _, err := syncer.New(database, cfg).RemapAutoCategories(ctx); err != nil {
+		fatal("db.remap", err)
 	}
-	app := httpapi.LogRequests(httpapi.New(cfg, httpapi.Deps{Auth: auth.New(auth.PgStore{Pool: pool}, 400*time.Millisecond), DB: pool, UI: webUI(cfg)}))
+	if os.Getenv("RUN_WORKER") == "true" {
+		go syncer.New(database, cfg).RunScheduler(ctx)
+	}
+	app := httpapi.LogRequests(httpapi.New(cfg, httpapi.Deps{Auth: auth.New(auth.DBStore{DB: database}, 400*time.Millisecond), DB: database, UI: webUI(cfg)}))
 	handler := app
-	// Daily encrypted backups, when the Mac app gives a folder, a key and the PostgreSQL tools (Docker uses scripts/backup.sh).
+	// Daily encrypted backups, when the Mac app gives a folder and a key, and for PostgreSQL its tools (Docker uses scripts/backup.sh).
 	var backups *backup.Manager
-	if dir, key, bin := os.Getenv("BACKUP_DIR"), os.Getenv("BACKUP_KEY"), os.Getenv("PG_BIN"); dir != "" && key != "" && bin != "" {
+	_, onSQLite := db.SQLitePath(cfg.DatabaseURL)
+	if dir, key, bin := os.Getenv("BACKUP_DIR"), os.Getenv("BACKUP_KEY"), os.Getenv("PG_BIN"); dir != "" && key != "" && (bin != "" || onSQLite) {
 		if _, err := tokencrypto.ParseKey(key, "BACKUP_KEY"); err != nil {
 			fatal("config.invalid", err)
 		}
@@ -169,6 +200,9 @@ func main() {
 		}
 		backups = backup.New(backup.Config{Dir: dir, Env: env, Key: key, DatabaseURL: cfg.DatabaseURL, PGBin: bin, Keep: 14,
 			Keys: &backup.Keys{TokenKey: strings.TrimSpace(cfg.TokenKey), PlaidClientID: cfg.PlaidClientID, PlaidSecret: cfg.PlaidSecret}})
+		if onSQLite {
+			backups.Cfg.DB = database
+		}
 		if err := backups.SaveKeys(ctx); err != nil {
 			applog.Warn("backup.no_key_copy", applog.Fields{"message": err.Error()})
 		}
@@ -224,6 +258,25 @@ func decryptBackup(path string) int {
 	return 0
 }
 
+func exportSQLite(path string, sameKeys bool) int {
+	key := strings.TrimSpace(os.Getenv("TOKEN_KEY"))
+	if file := os.Getenv("KEY_FILE"); key == "" && file != "" {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		key = strings.TrimSpace(string(b))
+	}
+	sum, err := backup.Export(context.Background(), backup.ExportOptions{DatabaseURL: os.Getenv("DATABASE_URL"), To: path, PlaidEnv: os.Getenv("PLAID_ENV"), TokenKey: key, SameKeys: sameKeys})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Not converted:", err)
+		return 1
+	}
+	_ = json.NewEncoder(os.Stdout).Encode(sum)
+	return 0
+}
+
 func keys(what string) int {
 	ctx, url := context.Background(), os.Getenv("DATABASE_URL")
 	var answer any
@@ -238,18 +291,5 @@ func keys(what string) int {
 		return 1
 	}
 	_ = json.NewEncoder(os.Stdout).Encode(answer)
-	return 0
-}
-
-func importBackup(path string) int {
-	sum, err := backup.Import(context.Background(), backup.ImportOptions{
-		File: path, BackupKey: strings.TrimSpace(os.Getenv("BACKUP_KEY")), TokenKey: strings.TrimSpace(os.Getenv("IMPORT_TOKEN_KEY")),
-		DatabaseURL: os.Getenv("DATABASE_URL"), PGBin: os.Getenv("PG_BIN"), PlaidEnv: os.Getenv("PLAID_ENV"),
-	})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	_ = json.NewEncoder(os.Stdout).Encode(sum)
 	return 0
 }

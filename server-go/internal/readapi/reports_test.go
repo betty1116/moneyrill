@@ -3,6 +3,7 @@ package readapi
 import (
 	"encoding/json"
 	"net/url"
+	"reflect"
 	"testing"
 
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
@@ -90,5 +91,39 @@ func TestNegativeZeroNeverPrintsMinus(t *testing.T) {
 	var v []float64
 	if err := json.Unmarshal(buf, &v); err != nil || string(buf) != "[0,0]" {
 		t.Errorf("%s", buf)
+	}
+}
+
+func TestPartialPeriodsAndLongRanges(t *testing.T) {
+	partial := func(from, to, interval string, chosen bool) (out []bool) {
+		b, _ := pgjson.Marshal(fillPeriods(nil, from, to, interval, chosen))
+		var rows []struct{ Partial bool }
+		if err := json.Unmarshal(b, &rows); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rows {
+			out = append(out, r.Partial)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		from, to, interval string
+		chosen             bool
+		want               []bool
+	}{
+		{"2026-01-01", "2026-03-31", "month", true, []bool{false, false, false}},
+		{"2026-01-15", "2026-03-10", "month", true, []bool{true, false, true}},
+		{"2026-01-15", "2026-03-31", "month", false, []bool{false, false, false}}, // all time: the first month is not cut
+		{"2026-10-01", "2026-10-03", "day", true, []bool{false, false, false}},
+	} {
+		if got := partial(c.from, c.to, c.interval, c.chosen); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s to %s: %v, want %v", c.from, c.to, got, c.want)
+		}
+	}
+	if n := len(fillPeriods(nil, "1900-01-01", "2026-10-01", "year", false)); n != 127 {
+		t.Errorf("%d years", n)
+	}
+	if savingsRate("375529.04", "81554.91") != 21.7 || savingsRate("100", "-50") != -50.0 || shareOf("50", "200") != 25 || shareOf("1", "3") != 33.3 {
+		t.Error("rates and shares")
 	}
 }

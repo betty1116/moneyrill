@@ -1,10 +1,9 @@
-// Package moneyrill holds the files the Go server embeds from the rest of the repository, so the Go binary and the
-// Node server read the very same numbered migrations.
+// Package moneyrill holds the files the server embeds: the numbered migrations and, with -tags embedui, the web UI.
 package moneyrill
 
 import "embed"
 
-// Migrations is server/db/migrations: numbered, additive SQL files.
+// Migrations is server-go/migrations (PostgreSQL) and server-go/migrations-sqlite: numbered, additive SQL files.
 //
-//go:embed server/db/migrations/*.sql
+//go:embed server-go/migrations/*.sql server-go/migrations-sqlite/*.sql
 var Migrations embed.FS

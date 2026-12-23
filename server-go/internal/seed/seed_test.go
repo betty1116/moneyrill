@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Expected values come from running the same expressions in Node (server/db/seed.ts is the original).
+// Expected values come from running the same expressions in JavaScript, where this generator came from.
 func TestToFixedIsJavaScriptsToFixed(t *testing.T) {
 	cases := []struct {
 		v      float64

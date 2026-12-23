@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { splitProblem, splitsBalance } from '../server/lib/transactions.ts';
-import { createGroupBody, splitsBody } from '../server/lib/schemas.ts';
 import {
   draftProblem,
   evenShares,
@@ -12,58 +10,6 @@ import {
   splitBody,
   totalCents,
 } from '../src/lib/splits.ts';
-
-test('a split must add up exactly, with the transaction sign, in 2 to 20 non-zero parts', () => {
-  assert.equal(splitProblem('100.00', [{ amount: '60' }, { amount: '40.00' }]), null);
-  assert.equal(splitProblem('64.10000000', [{ amount: 24.1 }, { amount: '40.00' }]), null);
-  assert.equal(
-    splitProblem('0.30', [{ amount: '0.1' }, { amount: '0.2' }]),
-    null,
-    'no float drift',
-  );
-  assert.match(
-    splitProblem('100', [{ amount: '60' }, { amount: '30' }])!,
-    /add up to 90\.00, not 100\.00/,
-  );
-  assert.match(splitProblem('100', [{ amount: '100' }])!, /at least two/);
-  assert.match(splitProblem('100', Array(21).fill({ amount: '5' }))!, /at most 20/);
-  assert.match(splitProblem('100', [{ amount: '100' }, { amount: '0' }])!, /needs an amount/);
-  assert.match(splitProblem('0', [{ amount: '1' }, { amount: '-1' }])!, /no amount/);
-});
-
-test('money in splits with negative parts, and parts of the wrong sign are refused', () => {
-  assert.equal(splitProblem('-50', [{ amount: '-20' }, { amount: '-30' }]), null);
-  assert.match(splitProblem('-50', [{ amount: '20' }, { amount: '-70' }])!, /money in/);
-  assert.match(splitProblem('50', [{ amount: '-20' }, { amount: '70' }])!, /money out/);
-});
-
-test('a saved split that no longer matches the bank amount is flagged', () => {
-  assert.equal(splitsBalance('100.00000000', [{ amount: '60.00000000' }, { amount: '40' }]), true);
-  assert.equal(splitsBalance('105.00000000', [{ amount: '60' }, { amount: '40' }]), false);
-  assert.equal(splitsBalance('10', []), false);
-});
-
-test('the splits request body is validated', () => {
-  const part = { amount: '5.00', category_id: 3, notes: '' };
-  assert.ok(splitsBody.safeParse({ splits: [part, { ...part, category_id: null }] }).success);
-  assert.equal(
-    splitsBody.parse({ splits: [{ amount: 1, category_id: null }, part] }).splits[0].notes,
-    '',
-  );
-  for (const bad of [
-    {},
-    { splits: [part] },
-    { splits: Array(21).fill(part) },
-    { splits: [part, { ...part, amount: '' }] },
-    { splits: [part, { ...part, amount: 'abc' }] },
-    { splits: [part, { ...part, category_id: '3' }] },
-    { splits: [part, { ...part, notes: 'x'.repeat(2001) }] },
-    { splits: [part, { ...part, name: 'extra' }] },
-    { splits: [part, part], extra: 1 },
-  ])
-    assert.equal(splitsBody.safeParse(bad).success, false, JSON.stringify(bad));
-  assert.ok(createGroupBody.safeParse({ name: 'x', type: 'expense' }).success);
-});
 
 test('cents helpers parse, format and balance without rounding errors', () => {
   assert.equal(parseCents('12.5'), 1250);

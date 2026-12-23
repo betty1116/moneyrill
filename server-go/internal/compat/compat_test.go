@@ -1,8 +1,7 @@
-// Package compat proves the Go server reads what the Node server wrote, and the other way round.
+// Package compat proves this server reads the secrets existing installations hold: encrypted tokens and passphrases.
 //
-//	from-node.json  is written by tests/gen-go-fixtures.ts using the Node code.
-//	from-go.json    is written here (go test ./server-go/internal/compat -update) and read back by
-//	                tests/go-compat.test.ts using the Node code.
+//	from-node.json  was written by the Node server this one replaced; it cannot be made again, so never edit it.
+//	from-go.json    was written here (go test ./server-go/internal/compat -update); a changed format fails on it.
 //
 // All values are made up.
 package compat

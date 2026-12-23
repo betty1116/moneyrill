@@ -64,8 +64,7 @@ header uses the page sentence ([08](08-home-and-headings.md#page-headings-srccom
    - **Your data travels with you**: _Download JSON archive_ (`GET /api/export`), _Download accounts CSV_
      (`GET /api/export.csv`), _Import JSON archive_, _Add manual account_ (unavailable in Private mode, [04](04-accounts-and-net-worth.md#manual-accounts)),
      with the note "Imports are merged into your accounts. Re-imports of the same archive are deduplicated. Back up the
-     PostgreSQL volume and token key separately for full recovery."
-   - **Import from Monarch** ([06](06-transactions-and-categories.md#monarch-import-one-off-post-apitransactionsimport-monarch-csv-commit)).
+     database and token key separately for full recovery."
 3. **Categories** ([06](06-transactions-and-categories.md#categories)).
 4. **Sync settings & activity**: the schedule and the latest runs ([03](03-connections-and-sync.md#schedule-and-the-worker)).
 5. **Display and navigation**: **Appearance** (a segmented choice, Match device / Light / Dark), **Home** (the **Customize Home**
@@ -81,14 +80,14 @@ header uses the page sentence ([08](08-home-and-headings.md#page-headings-srccom
 Settings keeps its own Sync and Add an account buttons. The top bar's Sync button is production only; the Accounts page's
 Add an account is the only Add account button outside Settings (see [08](08-home-and-headings.md)).
 
-## Archive and CSV (`server/services/archive.ts`, `server/routes/archive.ts`)
+## Archive and CSV (`server-go/internal/readapi/archive.go`, `writeapi/archive.go`)
 
 - **Export** `GET /api/export` → `{version: 1, exportedAt, environment, tables}` with `tables` = accounts, balance_snapshots,
   securities, holding_snapshots, benchmark_observations, categories, transactions, transaction_splits; `connection_id` and
   `provider_id` are removed from every row (**provider credentials are never included**). Download name
   `moneyrill-archive.json`. `GET /api/export.csv` → `name,institution,kind,currency,balance,source` per account, every cell
   quoted, a cell that starts like a formula prefixed with `'`.
-- **Import** `POST /api/import` (client checks: at most 12 MB, `version: 1`, `tables.accounts` an array): validated with zod; in
+- **Import** `POST /api/import` (client checks: at most 12 MB, `version: 1`, `tables.accounts` an array): validated; in
   production only a production archive, and **no row with source or provenance `simulated`/`plaid_sandbox`**
   ([02](02-foundation.md#deliverables)); at most 500 accounts, 300,000 balances and 300,000 holdings. Everything in one
   transaction: accounts get the id `import:<id>` (source `imported`; `included` kept), securities `import:<id>`, balances and

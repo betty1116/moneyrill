@@ -8,10 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/betty1116/moneyrill/server-go/internal/apierr"
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 	"github.com/betty1116/moneyrill/server-go/internal/rules"
 )
@@ -152,7 +151,7 @@ func parseRuleBody(body any, extra string) (ruleBody, bool) {
 	return b, true
 }
 
-// conditionsJSON is what is stored: the checked conditions (jsonb keeps its own key order).
+// conditionsJSON is what is stored: the checked conditions.
 func conditionsJSON(c rules.Conditions) string {
 	b, _ := json.Marshal(c)
 	var m map[string]json.RawMessage
@@ -184,7 +183,7 @@ func (a API) checkReferences(ctx context.Context, c rules.Conditions, categoryID
 		}
 	}
 	var n int
-	if err := a.DB.QueryRow(ctx, `SELECT count(*)::int AS n FROM categories WHERE id=ANY($1::bigint[])`, ids).Scan(&n); err != nil {
+	if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM categories WHERE `+db.In(a.DB, "id", "$1"), ids).Scan(&n); err != nil {
 		return err
 	}
 	if n != len(ids) {
@@ -199,7 +198,7 @@ func (a API) checkReferences(ctx context.Context, c rules.Conditions, categoryID
 				accts = append(accts, id)
 			}
 		}
-		if err := a.DB.QueryRow(ctx, `SELECT count(*)::int AS n FROM accounts WHERE id=ANY($1::text[])`, accts).Scan(&n); err != nil {
+		if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM accounts WHERE `+db.In(a.DB, "id", "$1"), accts).Scan(&n); err != nil {
 			return err
 		}
 		if n != len(accts) {
@@ -250,7 +249,7 @@ func (a API) PreviewRule(ctx context.Context, body any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	catRows, err := pgjson.Query(ctx, a.DB, `SELECT id,name,emoji FROM categories`)
+	catRows, err := db.QueryJSON(ctx, a.DB, `SELECT id AS "id:id",name,emoji FROM categories`)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +280,7 @@ func (a API) PreviewRule(ctx context.Context, body any) (any, error) {
 		"total", int64(len(plan.Changes)), "changes", out), nil
 }
 
-func applyOne(ctx context.Context, tx pgx.Tx, id int64) (int, error) {
+func applyOne(ctx context.Context, tx *db.Tx, id int64) (int, error) {
 	defs, err := rules.Defs(ctx, tx)
 	if err != nil {
 		return 0, err
@@ -329,7 +328,7 @@ func (a API) CreateRule(ctx context.Context, body any) (any, error) {
 	}
 	var id int64
 	updated := 0
-	err := a.Tx(ctx, func(tx pgx.Tx) error {
+	err := a.Tx(ctx, func(tx *db.Tx) error {
 		var next int64
 		if err := tx.QueryRow(ctx, `SELECT coalesce(max(sort_order),0)+1 AS n FROM rules`).Scan(&next); err != nil {
 			return err
@@ -362,13 +361,13 @@ func (a API) UpdateRule(ctx context.Context, id int64, body any) (any, error) {
 		return nil, err
 	}
 	updated := 0
-	err := a.Tx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE rules SET conditions=$2,category_id=$3,updated_at=now() WHERE id=$1`,
+	err := a.Tx(ctx, func(tx *db.Tx) error {
+		n, err := tx.Exec(ctx, `UPDATE rules SET conditions=$2,category_id=$3,updated_at=now() WHERE id=$1`,
 			id, conditionsJSON(b.conditions), b.categoryID)
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
+		if n == 0 {
 			return ruleNotFound()
 		}
 		if b.apply {
@@ -386,21 +385,21 @@ func (a API) UpdateRule(ctx context.Context, id int64, body any) (any, error) {
 // DeleteRule is DELETE /api/rules/:id[?revert=true].
 func (a API) DeleteRule(ctx context.Context, id int64, revert bool) (any, error) {
 	reverted := int64(0)
-	err := a.Tx(ctx, func(tx pgx.Tx) error {
+	err := a.Tx(ctx, func(tx *db.Tx) error {
 		if revert {
 			for _, t := range []string{"transactions", "investment_transactions"} {
-				tag, err := tx.Exec(ctx, `UPDATE `+t+` SET rule_id=NULL,rule_category_id=NULL,updated_at=now() WHERE rule_id=$1`, id)
+				n, err := tx.Exec(ctx, `UPDATE `+t+` SET rule_id=NULL,rule_category_id=NULL,updated_at=now() WHERE rule_id=$1`, id)
 				if err != nil {
 					return err
 				}
-				reverted += tag.RowsAffected()
+				reverted += n
 			}
 		}
-		tag, err := tx.Exec(ctx, `DELETE FROM rules WHERE id=$1`, id)
+		n, err := tx.Exec(ctx, `DELETE FROM rules WHERE id=$1`, id)
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
+		if n == 0 {
 			return ruleNotFound()
 		}
 		return nil
@@ -414,7 +413,7 @@ func (a API) DeleteRule(ctx context.Context, id int64, revert bool) (any, error)
 // ApplyRule is POST /api/rules/:id/apply.
 func (a API) ApplyRule(ctx context.Context, id int64) (any, error) {
 	n := 0
-	err := a.Tx(ctx, func(tx pgx.Tx) error {
+	err := a.Tx(ctx, func(tx *db.Tx) error {
 		var err error
 		n, err = applyOne(ctx, tx, id)
 		return err
@@ -444,7 +443,7 @@ func (a API) ReorderRules(ctx context.Context, body any) (any, error) {
 		}
 		ids = append(ids, n)
 	}
-	err := a.Tx(ctx, func(tx pgx.Tx) error {
+	err := a.Tx(ctx, func(tx *db.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id FROM rules`)
 		if err != nil {
 			return err
@@ -473,8 +472,12 @@ func (a API) ReorderRules(ctx context.Context, body any) (any, error) {
 		if sortInts(ids) != sortInts(have) {
 			return errors.New(msg)
 		}
-		_, err = tx.Exec(ctx, `UPDATE rules r SET sort_order=x.n FROM unnest($1::bigint[]) WITH ORDINALITY AS x(id,n) WHERE r.id=x.id`, ids)
-		return err
+		for i, id := range ids {
+			if _, err := tx.Exec(ctx, `UPDATE rules SET sort_order=$2 WHERE id=$1`, id, i+1); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		if err.Error() == msg {

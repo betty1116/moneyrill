@@ -2,7 +2,6 @@ package writeapi
 
 import "testing"
 
-// Cases ported from the splitProblem tests in tests/transactions.test.ts.
 func TestSplitProblem(t *testing.T) {
 	for _, c := range []struct {
 		parent any

@@ -6,11 +6,12 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
-
-	"github.com/jackc/pgx/v5"
+	"time"
 
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/jstext"
+	"github.com/betty1116/moneyrill/server-go/internal/money"
 	"github.com/betty1116/moneyrill/server-go/internal/plaid"
 	"github.com/betty1116/moneyrill/server-go/internal/rules"
 )
@@ -59,6 +60,33 @@ var quietErrors = map[string]bool{"PRODUCTS_NOT_SUPPORTED": true, "ADDITIONAL_CO
 
 // num is String(number): the shortest text that reads back as the same value.
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+
+// stored is a number of num as the database keeps it (money.Amount, money.Quantity); nil stays null.
+func stored(s *string, format func(money.Dec) string) any {
+	if s == nil {
+		return nil
+	}
+	d, err := money.Parse(*s)
+	if err != nil {
+		return *s // refused by the database
+	}
+	return format(d)
+}
+
+// storedFloat is stored for a number just read from a provider's JSON.
+func storedFloat(f *float64, format func(money.Dec) string) any { return stored(optNum(f), format) }
+
+// instant reads a provider's timestamp; one that is missing or not readable is unknown.
+func instant(p *string) *time.Time {
+	if p == nil {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339, *p)
+	if err != nil {
+		return nil
+	}
+	return &t
+}
 
 type providerRow struct {
 	ID, AccountID, ProviderID, Date    string
@@ -226,7 +254,7 @@ func matchResentTransactions(upserts []providerRow, saved []savedRow, cutoffs ma
 // syncTransactions pulls new bank and card transactions for one Item, in its own database transaction: a failure here
 // never rolls back balances. Returns an error code, or "".
 func (s *Service) syncTransactions(ctx context.Context, c connection, token string, rematched map[string]string) string {
-	rows, err := s.DB.Query(ctx, `SELECT id, provider_id FROM accounts WHERE connection_id=$1 AND kind = ANY($2::text[])`, c.ID, []string{"cash", "credit"})
+	rows, err := s.DB.Query(ctx, `SELECT id, provider_id FROM accounts WHERE connection_id=$1 AND kind IN ('cash','credit')`, c.ID)
 	if err != nil {
 		return "TRANSACTIONS_SYNC_FAILED"
 	}
@@ -293,8 +321,8 @@ func (s *Service) syncTransactions(ctx context.Context, c connection, token stri
 			ids = append(ids, id)
 		}
 		sort.Strings(ids)
-		rs, err := s.DB.Query(ctx, `SELECT id,account_id,date::text AS date,amount::text AS amount,name FROM transactions
-           WHERE account_id=ANY($1::text[]) AND source='plaid' AND removed_at IS NULL AND NOT pending`, ids)
+		rs, err := s.DB.Query(ctx, `SELECT id,account_id,CAST(date AS text),CAST(amount AS text),name FROM transactions
+           WHERE source='plaid' AND removed_at IS NULL AND NOT pending AND `+db.In(s.DB, "account_id", "$1"), ids)
 		if err != nil {
 			return fail(err)
 		}
@@ -326,19 +354,19 @@ func (s *Service) syncTransactions(ctx context.Context, c connection, token stri
 
 // applyTransactionChanges saves one sync's changes and the new cursor together, so the cursor never moves ahead of the data.
 func (s *Service) applyTransactionChanges(ctx context.Context, connectionID string, ch changes, cursor string) error {
-	return s.Tx(ctx, func(tx pgx.Tx) error {
+	return s.Tx(ctx, func(tx *db.Tx) error {
 		for _, t := range ch.upserts {
 			if _, err := tx.Exec(ctx, `INSERT INTO transactions(id,account_id,provider_id,source,date,authorized_date,amount,currency,name,merchant_name,pending,pending_transaction_id,provider_category,provider_category_detailed,auto_category_key,provenance)
          VALUES($1,$2,$3,'plaid',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
          ON CONFLICT(id) DO UPDATE SET date=excluded.date,authorized_date=excluded.authorized_date,amount=excluded.amount,currency=excluded.currency,name=excluded.name,merchant_name=excluded.merchant_name,pending=excluded.pending,pending_transaction_id=excluded.pending_transaction_id,provider_category=excluded.provider_category,provider_category_detailed=excluded.provider_category_detailed,auto_category_key=excluded.auto_category_key,provenance=excluded.provenance,removed_at=NULL,updated_at=now()`,
-				t.ID, t.AccountID, t.ProviderID, t.Date, t.AuthorizedDate, t.Amount, t.Currency, t.Name, t.MerchantName, t.Pending,
+				t.ID, t.AccountID, t.ProviderID, t.Date, t.AuthorizedDate, stored(&t.Amount, money.Amount), t.Currency, t.Name, t.MerchantName, t.Pending,
 				t.PendingTransactionID, t.ProviderCategory, t.ProviderDetailed, t.AutoCategoryKey, t.Provenance); err != nil {
 				return err
 			}
 		}
 		// A pending row became a posted one: keep what the user entered on the pending row.
 		for _, x := range ch.carry {
-			if _, err := tx.Exec(ctx, `UPDATE transactions n SET user_date=o.user_date,category_id=o.category_id,notes=o.notes
+			if _, err := tx.Exec(ctx, `UPDATE transactions AS n SET user_date=o.user_date,category_id=o.category_id,notes=o.notes
          FROM transactions o WHERE n.id=$2 AND o.id=$1
          AND n.user_date IS NULL AND n.category_id IS NULL AND n.notes=''`, x.fromID, x.toID); err != nil {
 				return err
@@ -360,7 +388,7 @@ func (s *Service) applyTransactionChanges(ctx context.Context, connectionID stri
 		}
 		rules.ApplyToSynced(ctx, tx, ids, "bank")
 		if len(ch.removeID) > 0 {
-			if _, err := tx.Exec(ctx, `UPDATE transactions SET removed_at=now(),updated_at=now() WHERE id=ANY($1::text[]) AND removed_at IS NULL`, ch.removeID); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE transactions SET removed_at=now(),updated_at=now() WHERE removed_at IS NULL AND `+db.In(tx, "id", "$1"), ch.removeID); err != nil {
 				return err
 			}
 		}

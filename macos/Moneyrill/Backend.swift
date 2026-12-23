@@ -14,8 +14,8 @@ struct BackendError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// Starts and stops what the app runs on: a PostgreSQL that listens only on a Unix socket, and the Go server on
-/// 127.0.0.1. The web UI is served by that server and shown in a WKWebView.
+/// Starts and stops the Go server on 127.0.0.1, which keeps the data in one SQLite file. The web UI is served by that
+/// server and shown in a WKWebView.
 @MainActor
 final class Backend: ObservableObject {
     enum State {
@@ -34,13 +34,9 @@ final class Backend: ObservableObject {
     private(set) var controlToken = ""
     private(set) var baseURL: URL?
     private var server: Process?
-    private var pgBin: URL?
-    private var pgData: URL?
-    private var socketDir: URL?
     private var task: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
     private var stopping = false
-    private var databaseURL = ""
     private var restarts: [Date] = []
 
     static var mode: Mode {
@@ -54,6 +50,17 @@ final class Backend: ObservableObject {
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Moneyrill", isDirectory: true)
     }
 
+    /// The data of a mode: one file, with SQLite's own -wal and -shm files next to it, in a folder of their own.
+    static func databaseFile(_ mode: Mode) -> URL {
+        supportDir.appendingPathComponent(mode.rawValue, isDirectory: true).appendingPathComponent("db", isDirectory: true).appendingPathComponent("moneyrill.db")
+    }
+    private static func databaseURL(_ mode: Mode) -> String { "sqlite:" + databaseFile(mode).path }
+    /// The PostgreSQL folder of a version before SQLite. The app never changes it.
+    static func hasOldDatabase(_ mode: Mode) -> Bool {
+        FileManager.default.fileExists(atPath: supportDir.appendingPathComponent(mode.rawValue).appendingPathComponent("pg/PG_VERSION").path)
+    }
+    static func hasData(_ mode: Mode) -> Bool { FileManager.default.fileExists(atPath: databaseFile(mode).path) || hasOldDatabase(mode) }
+
     /// The folder the backups of a mode go to, and the Keychain account of the key that encrypts them.
     static func backupsDir(_ mode: Mode) -> URL { supportDir.appendingPathComponent(mode.rawValue, isDirectory: true).appendingPathComponent("backups", isDirectory: true) }
     /// The recovery key: encrypts the backups, and the copy of the other keys in the database (server-go/internal/backup/keycopy.go).
@@ -66,13 +73,13 @@ final class Backend: ObservableObject {
     /// The owner chose to go on without the lost keys: the next start makes new ones.
     private var startingFresh = false
 
-    /// Time Machine keeps the encrypted backups, but not the live database (a copy of a running cluster can be
+    /// Time Machine keeps the encrypted backups, but not the live database (a copy of files in use can be
     /// inconsistent: the daily backups are the copy to restore) nor the Tailscale keys (they must not sit in an
     /// unencrypted backup). The exclusion is an attribute on the folder, so it is set again at each start and after a
     /// Tailscale sign-out recreated the folder.
     static func excludeFromTimeMachine(_ mode: Mode) {
         let dir = supportDir.appendingPathComponent(mode.rawValue, isDirectory: true)
-        for name in ["pg", "tailscale"] {
+        for name in ["db", "tailscale"] {
             var url = dir.appendingPathComponent(name, isDirectory: true)
             try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             var values = URLResourceValues()
@@ -97,7 +104,7 @@ final class Backend: ObservableObject {
                 self.state = .ready(url)
                 self.startWatchdog()
             } catch is KeysMissing {
-                self.state = .needsKey // the database keeps running: the key is checked against it
+                self.state = .needsKey
             } catch {
                 self.stop()
                 self.state = .failed(error.localizedDescription)
@@ -109,71 +116,6 @@ final class Backend: ObservableObject {
         stop()
         state = .starting("Restarting")
         start()
-    }
-
-    // MARK: PostgreSQL
-
-    /// Postgres binaries: inside the app (Resources/postgres/bin, built from source by scripts/build-postgres.sh), else
-    /// MONEYRILL_PG_BIN (development).
-    private func findPostgres() throws -> URL {
-        var candidates: [URL] = []
-        if let res = Bundle.main.resourceURL { candidates.append(res.appendingPathComponent("postgres/bin")) }
-        if let env = ProcessInfo.processInfo.environment["MONEYRILL_PG_BIN"] { candidates.append(URL(fileURLWithPath: env)) }
-        for c in candidates where FileManager.default.isExecutableFile(atPath: c.appendingPathComponent("pg_ctl").path) { return c }
-        throw BackendError(message: "PostgreSQL is missing from the app (Resources/postgres). Build the app again: scripts/bundle-postgres.sh puts it there.")
-    }
-
-    @discardableResult
-    private func run(_ tool: String, _ args: [String], env: [String: String] = [:]) async throws -> String {
-        guard let bin = pgBin else { throw BackendError(message: "PostgreSQL is not set up") }
-        let p = Process()
-        p.executableURL = bin.appendingPathComponent(tool)
-        p.arguments = args
-        // LC_ALL: without a valid locale macOS starts postgres multithreaded and it refuses to run.
-        p.environment = ProcessInfo.processInfo.environment.merging(["LC_ALL": "en_US.UTF-8"].merging(env) { $1 }) { $1 }
-        let pipe = Pipe()
-        p.standardOutput = pipe
-        p.standardError = pipe
-        try p.run()
-        let data = await Task.detached { pipe.fileHandleForReading.readDataToEndOfFile() }.value
-        p.waitUntilExit()
-        let text = String(decoding: data, as: UTF8.self)
-        if p.terminationStatus != 0 { throw BackendError(message: "\(tool) failed: \(text.suffix(600))") }
-        return text
-    }
-
-    /// A Unix socket path is limited to about 100 bytes; a long home folder path falls back to a short one.
-    private func socketFolder(under dir: URL) throws -> URL {
-        let preferred = dir.appendingPathComponent("sock", isDirectory: true)
-        let path = preferred.path
-        let chosen = path.utf8.count <= 80 ? preferred : URL(fileURLWithPath: "/tmp/moneyrill-\(getuid())-\(Self.mode.rawValue)", isDirectory: true)
-        try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        return chosen
-    }
-
-    private func startPostgres() async throws -> String {
-        state = .starting("Starting the database")
-        let bin = try findPostgres()
-        pgBin = bin
-        let dir = Self.supportDir.appendingPathComponent(Self.mode.rawValue, isDirectory: true)
-        let data = dir.appendingPathComponent("pg", isDirectory: true)
-        let sock = try socketFolder(under: dir)
-        pgData = data
-        socketDir = sock
-        try FileManager.default.createDirectory(at: Self.logsDir, withIntermediateDirectories: true)
-        Self.excludeFromTimeMachine(Self.mode)
-        if !FileManager.default.fileExists(atPath: data.appendingPathComponent("PG_VERSION").path) {
-            try FileManager.default.createDirectory(at: data.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try await run("initdb", ["-D", data.path, "-U", "moneyrill", "--auth=trust", "--encoding=UTF8", "--locale=en_US.UTF-8"])
-        }
-        let status = (try? await run("pg_ctl", ["-D", data.path, "status"])) ?? ""
-        if !status.contains("server is running") {
-            let options = "-c listen_addresses='' -c unix_socket_directories='\(sock.path)' -c unix_socket_permissions=0700 -c fsync=on"
-            try await run("pg_ctl", ["-D", data.path, "-l", Self.logsDir.appendingPathComponent("postgres.log").path, "-o", options, "-w", "start"])
-        }
-        let exists = try await run("psql", ["-h", sock.path, "-U", "moneyrill", "-d", "postgres", "-tAc", "SELECT 1 FROM pg_database WHERE datname='moneyrill'"])
-        if !exists.contains("1") { try await run("createdb", ["-h", sock.path, "-U", "moneyrill", "moneyrill"]) }
-        return "postgres://moneyrill@/moneyrill?host=" + (sock.path.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "/").union(.urlQueryAllowed)) ?? sock.path)
     }
 
     // MARK: Go server
@@ -199,8 +141,12 @@ final class Backend: ObservableObject {
 
     private func launch() async throws -> URL {
         let mode = Self.mode
-        let databaseURL = try await startPostgres()
-        self.databaseURL = databaseURL
+        try FileManager.default.createDirectory(at: Self.logsDir, withIntermediateDirectories: true)
+        // Never start empty next to data that was not converted: it would look as if everything was lost.
+        if Self.hasOldDatabase(mode) && !FileManager.default.fileExists(atPath: Self.databaseFile(mode).path) {
+            throw BackendError(message: "Your \(mode.rawValue) data is safe, but it is still in the database of an earlier version. Convert it first: quit Moneyrill and run macos/scripts/convert-data.sh \(mode.rawValue).")
+        }
+        Self.excludeFromTimeMachine(mode)
         state = .starting("Starting the server")
         guard let exe = Bundle.main.resourceURL?.appendingPathComponent("moneyrill-server"), FileManager.default.isExecutableFile(atPath: exe.path) else {
             throw BackendError(message: "The server is missing from the app (Resources/moneyrill-server)")
@@ -213,7 +159,7 @@ final class Backend: ObservableObject {
         var env: [String: String] = [
             "APP_ENV": mode.appEnv,
             "PLAID_ENV": mode.rawValue,
-            "DATABASE_URL": databaseURL,
+            "DATABASE_URL": Self.databaseURL(mode),
             "HOST": "127.0.0.1",
             "PORT": String(port),
             "PUBLIC_ORIGIN": "http://localhost:\(port)",
@@ -226,7 +172,6 @@ final class Backend: ObservableObject {
             "SEED_DEMO": (ProcessInfo.processInfo.environment["MONEYRILL_SEED_DEMO"] == "true"
                 || (mode == .sandbox && AppDefaults.store.bool(forKey: "seedDemo"))) ? "true" : "false",
             "CONTROL_TOKEN": controlToken,
-            "PG_BIN": pgBin?.path ?? "",
             "BACKUP_DIR": Self.backupsDir(mode).path,
             "PARENT_PID": String(ProcessInfo.processInfo.processIdentifier),
             "TAILNET_DIR": Self.supportDir.appendingPathComponent(mode.rawValue, isDirectory: true).appendingPathComponent("tailscale", isDirectory: true).path,
@@ -294,13 +239,13 @@ final class Backend: ObservableObject {
 
     /// Runs one of the server's one-off commands and returns what it printed; its error text is meant for the owner.
     private func command(_ args: [String], env: [String: String]) async throws -> Data {
-        guard let bin = pgBin, !databaseURL.isEmpty, let exe = Bundle.main.resourceURL?.appendingPathComponent("moneyrill-server") else {
-            throw BackendError(message: "Moneyrill is not running yet.")
+        guard let exe = Bundle.main.resourceURL?.appendingPathComponent("moneyrill-server") else {
+            throw BackendError(message: "The server is missing from the app (Resources/moneyrill-server)")
         }
         let p = Process()
         p.executableURL = exe
         p.arguments = args
-        p.environment = ["DATABASE_URL": databaseURL, "PG_BIN": bin.path, "PLAID_ENV": Self.mode.rawValue].merging(env) { $1 }
+        p.environment = ["DATABASE_URL": Self.databaseURL(Self.mode), "PLAID_ENV": Self.mode.rawValue].merging(env) { $1 }
         let out = Pipe(), err = Pipe()
         p.standardOutput = out
         p.standardError = err
@@ -386,13 +331,13 @@ final class Backend: ObservableObject {
 
     // MARK: Moving another installation in
 
-    /// Moves an installation into this one from one of its encrypted backups: the server stops (the database keeps
-    /// running), `moneyrill-server import-backup` restores it aside, checks it and puts it in place, the installation's
+    /// Moves an installation into this one from one of its encrypted backups: the server stops,
+    /// `moneyrill-server import-backup` restores it aside, checks it and puts it in place, the installation's
     /// token key goes to the Keychain (it opens the bank connections), and the server starts again. Only into an
     /// empty installation; the answer is a summary or what went wrong. Without a token key it comes out of the backup
     /// (one the Mac app made), and then this Mac goes on with that backup's recovery key: the owner has just the one.
     func importBackup(file: URL, backupKey: String, tokenKey: String) async -> (ok: Bool, message: String) {
-        guard pgBin != nil, !databaseURL.isEmpty else { return (false, "Moneyrill is not running yet.") }
+        guard started else { return (false, "Moneyrill is not running yet.") }
         let mode = Self.mode
         let backupKey = backupKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let tokenKey = tokenKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -434,32 +379,26 @@ final class Backend: ObservableObject {
 
     // MARK: Supervision
 
-    /// Looks every ten seconds: if the server or the database died (a crash, or something killed it), start both again.
+    /// Looks every ten seconds: if the server died (a crash, or something killed it), start it again.
     /// Four restarts within five minutes mean something is wrong that restarting will not fix: say so instead.
     private func startWatchdog() {
         watchdog?.cancel()
         watchdog = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
-                await self?.checkHealth()
+                self?.checkHealth()
             }
         }
     }
 
-    private func checkHealth() async {
+    private func checkHealth() {
         guard case .ready = state, !stopping else { return }
-        let serverUp = server?.isRunning ?? false
-        var databaseUp = true
-        if let data = pgData {
-            let status = (try? await run("pg_ctl", ["-D", data.path, "status"])) ?? ""
-            databaseUp = status.contains("server is running")
-        }
-        guard !(serverUp && databaseUp), !stopping else { return }
+        guard !(server?.isRunning ?? false) else { return }
         restarts.removeAll { Date().timeIntervalSince($0) > 300 }
         restarts.append(Date())
         if restarts.count > 3 {
             stop()
-            state = .failed("Moneyrill's \(serverUp ? "database" : "server") stopped four times in five minutes. The logs say why.")
+            state = .failed("Moneyrill's server stopped four times in five minutes. The logs say why.")
             return
         }
         restart()
@@ -467,7 +406,7 @@ final class Backend: ObservableObject {
 
     // MARK: Stopping
 
-    /// Stops the server, then the database (fast shutdown: open connections are closed, nothing is lost).
+    /// Stops the server, which closes the database. Nothing is lost if it has to be killed: SQLite recovers.
     func stop() {
         stopping = true
         task?.cancel()
@@ -479,14 +418,5 @@ final class Backend: ObservableObject {
             if p.isRunning { kill(p.processIdentifier, SIGKILL) }
         }
         server = nil
-        if let bin = pgBin, let data = pgData {
-            let p = Process()
-            p.executableURL = bin.appendingPathComponent("pg_ctl")
-            p.arguments = ["-D", data.path, "-m", "fast", "-w", "stop"]
-            p.standardOutput = FileHandle.nullDevice
-            p.standardError = FileHandle.nullDevice
-            try? p.run()
-            p.waitUntilExit()
-        }
     }
 }

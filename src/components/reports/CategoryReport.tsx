@@ -81,7 +81,7 @@ export function CategoryReport({
               : scope.from || scope.to
                 ? `No ${noun} in this date range. Choose another range (Clear shows all time).`
                 : production
-                  ? `No ${noun} yet. It appears after a bank or card account syncs, or after the Monarch import.`
+                  ? `No ${noun} yet. It appears after a bank or card account syncs.`
                   : 'No transactions yet. Load the sandbox samples in Settings, then sync.'}
           </p>
         ) : (

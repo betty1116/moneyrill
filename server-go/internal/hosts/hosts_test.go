@@ -2,7 +2,6 @@ package hosts
 
 import "testing"
 
-// Cases ported from tests/hosts.test.ts.
 func TestPrivateAddresses(t *testing.T) {
 	for _, ok := range []string{"192.168.1.20", "10.0.0.5", "172.16.4.2", "172.31.255.1", "macbook.local"} {
 		if !IsPrivateAddress(ok) {

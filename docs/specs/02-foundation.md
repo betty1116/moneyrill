@@ -6,15 +6,15 @@ deployed and smoke-tested. Every later feature adds routes, tables and pages to 
 
 ## Deliverables
 
-1. **Project.** Node 22, TypeScript (ES modules, `tsx` runs the server), Vite + React 19 + Tailwind v4 for the UI.
-   `package.json` scripts: `dev`, `build` (`tsc --noEmit && vite build`), `start` (`tsx server/index.ts`), `worker`
-   (`tsx server/worker.ts`), `test`, `test:ui` (vitest), `test:integration`, `format`/`format:check` (prettier),
-   `lint` (eslint), `typecheck`, and `check` = format check + lint + typecheck + all tests.
-   Dependencies the rest of the spec assumes: `fastify`, `@fastify/static`, `pg`, `pg-boss`, `plaid`, `zod`,
-   `decimal.js`, `recharts`, `react-plaid-link`, `lucide-react`, `tailwind-merge`, `class-variance-authority`, `clsx`.
+1. **Project.** Go for the server; Node 22, TypeScript (ES modules), Vite + React 19 + Tailwind v4 for the UI.
+   `package.json` scripts: `dev`, `build` (`tsc --noEmit && vite build`), `start` (`go run` the server),
+   `test`, `test:ui` (vitest), `test:go` (`go vet` + `go test`), `test:integration` (`scripts/integration.sh`), `format`/`format:check` (prettier),
+   `lint` (eslint), `typecheck`, and `check` = format check + lint + typecheck + the TypeScript tests.
+   Dependencies the rest of the spec assumes: `pgx`, `tailscale.com/tsnet`, and for the move to SQLite `modernc.org/sqlite` and `shopspring/decimal` (server; Plaid is called over plain HTTPS);
+   `decimal.js`, `recharts`, `react-plaid-link`, `lucide-react`, `tailwind-merge`, `class-variance-authority`, `clsx` (UI).
 2. **Git hooks.** A pre-commit hook runs `npm run check`; no commits or pushes on `main` (see
    [CONTRIBUTING.md](../../CONTRIBUTING.md)).
-3. **Configuration** (`server/lib/config.ts`, one pure function `configuration(env)` plus `config = configuration(process.env)`):
+3. **Configuration** (`server-go/internal/config`, one function `Load(getenv)`):
 
    | Variable                           | Default                             | Rule                                                                                |
    | ---------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------- |
@@ -31,37 +31,37 @@ deployed and smoke-tested. Every later feature adds routes, tables and pages to 
    | `COMMIT_SHA`, `BUILT_AT`           | `dev`, none                         | baked into the image; shown in the footer and `/api/health`                         |
    | `DATABASE_URL`, `PORT`, `KEY_FILE` | —                                   | database, listen port (3002), path of the token key (`secrets/token.key`)           |
 
-   `assertTokenEnvironment(token, kind)` rejects a Plaid token whose prefix is not `<kind>-<plaidEnv>-`.
-   `validateArchiveEnvironment` makes production refuse any archive that is not `environment: 'production'` or that
+   A Plaid token is rejected when its prefix is not `<kind>-<plaidEnv>-`.
+   Production refuses any archive that is not `environment: 'production'` or that
    holds a row whose `source` or `provenance` is `simulated` or `plaid_sandbox`.
 
-4. **Processes.** Three: `app` (Fastify), `worker` (pg-boss scheduler, see [03](03-connections-and-sync.md)) and
-   `db` (PostgreSQL 17). Both Node processes run `migrate()` on start; the worker waits for a healthy app.
-5. **Docker.** A two-stage `Dockerfile` (build with all dependencies and `npm run build`; runtime with production
-   dependencies, `server/`, `dist/`, running as the unprivileged `node` user, `EXPOSE 3002`, `CMD npm start`).
-   Compose files per environment (staging, production, and `lan` overrides) with the `db`, `app` and `worker`
-   services, a health check on `/api/health`, the token key mounted as a Docker secret, and the app bound to
+4. **Processes.** One: `app`, the server, with the sync schedule inside it (`RUN_WORKER=true`, see
+   [03](03-connections-and-sync.md)). It runs the migrations on start and owns the SQLite file; a second process that writes to it is not supported.
+5. **Docker.** A three-stage `Dockerfile` (Node builds the UI; Go runs the server's tests and builds one static binary with
+   the UI and migrations inside; the runtime is that binary on distroless, as user 1000, `EXPOSE 3002`).
+   Compose files per environment (staging, production, and `lan` overrides) with the `app`
+   service, a volume `data` with the database file (`/data/moneyrill.db`), a health check on `/api/health`, the token key mounted as a Docker secret, and the app bound to
    `127.0.0.1` only. Staging is published on `STAGING_PORT` (default 3002), production on `PRODUCTION_PORT` (default 3003; each from its own env file, else `.env`, and `deploy.sh` refuses the same port for both; `PUBLIC_ORIGIN` follows it); they run side by side with separate databases,
-   keys and volumes. `INSTANCE_NAME` (default `moneyrill`) names the Compose projects (`<name>-staging`, `<name>-production`), their volumes
-   and the database user and name; `deploy.sh` refuses to start one under a new name when the computer already has
-   another installation's database volume, because a changed name would point it at an empty database. The scripts that drive them are in
+   keys and volumes. `INSTANCE_NAME` (default `moneyrill`) names the Compose projects (`<name>-staging`, `<name>-production`), and their
+   volumes; `deploy.sh` refuses to start one under a new name when the computer already has
+   another installation's data volume, because a changed name would point it at an empty database, and refuses to start beside
+   PostgreSQL data that was not moved ([10](10-operations-and-release.md#the-move-from-postgresql)). The scripts that drive them are in
    [`development/OPERATIONS.md`](../development/OPERATIONS.md) ([10 · Operations](10-operations-and-release.md)).
 
-## Start-up sequence (`server/index.ts`)
+## Start-up sequence (`server-go/cmd/moneyrill-server`)
 
-1. Check the token key and log (never throw) a problem in words that say what to do (`tokenKeyProblem`): manual
+1. Check the token key and log (never throw) a problem in words that say what to do: manual
    accounts and reports do not need the key.
-2. `migrate()`.
-3. Seed demo data (staging only; skipped in production): `seed()`, `seedTransactions()`, `seedReportHistory()`.
-4. `remapAutoCategories()` (see [06 · Transactions](06-transactions-and-categories.md)).
-5. Build the Fastify app and listen on `0.0.0.0:PORT` inside the container (the host binding is the Compose port map).
+2. Run the migrations.
+3. Seed demo data (staging only; skipped in production); `SEED_DEMO=false` turns it off.
+4. Bring automatic categories up to date with the current mapping (`RemapAutoCategories`, see [06 · Transactions](06-transactions-and-categories.md)).
+5. Listen on `0.0.0.0:PORT` inside the container (the host binding is the Compose port map;
+   outside a container only loopback and private addresses are accepted).
 6. On `SIGTERM` close the app and the pool.
 
-## The HTTP shell (`server/app.ts`)
+## The HTTP shell (`server-go/internal/httpapi`)
 
-- Fastify with `bodyLimit` 12 MB and `trustProxy` from config. Routes are registered in one function per area
-  (`authRoutes`, `overviewRoutes`, `syncRoutes`, `linkRoutes`, `accountRoutes`, `archiveRoutes`,
-  `transactionRoutes`, `reportRoutes`, `investmentRoutes`), then `@fastify/static` serves `dist/`, and any non-`/api`
+- Go's `net/http` with a 12 MB body limit and `TRUST_PROXY` from config. The built UI is served from the binary, and any non-`/api`
   path that is not a file answers `index.html` (so every page has an address). An unknown `/api` path answers 404
   `{error: "Unknown endpoint"}`.
 - **Every response** carries a Content-Security-Policy, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
@@ -80,13 +80,12 @@ came to>`, or, on the Tailscale name, `https://<the Host the request came to>`);
 - **Errors.** One handler turns any thrown error into `{error: <Plaid error_code or the message>}` with the error's
   status code (default 400) and logs only the method, the route without its query string and the code.
 - `GET /api/health` answers `{ok: true, mode: <plaidEnv>, version: {commit, builtAt}}` and is open without a session.
-- Request bodies are validated with the zod schemas in `server/lib/schemas.ts` via `ensure(schema, body, message)`,
-  which throws `message` when invalid.
+- Request bodies are checked in `server-go/internal/writeapi`: strict (an unknown key is refused), one message per route.
 
 ## Database
 
-- `pg` pool in `server/db/pool.ts` from `DATABASE_URL`.
-- **Migrations** (`server/db/migrate.ts`): numbered files `NNN_name.sql` in `server/db/migrations/`, ordered by name.
+- One connection pool from `DATABASE_URL`, reached only through `server-go/internal/db`.
+- **Migrations** (`server-go/internal/migrate`): numbered files `NNN_name.sql` in `server-go/migrations/`, ordered by name.
   In one transaction holding advisory lock `931879`: create `schema_migrations(version, checksum, applied_at)`; for each
   file, skip it if applied with an identical checksum, **throw** if applied with a different checksum ("was changed
   after it was applied; add a new one"), otherwise run it and record it. Then verify the environment (below).
@@ -104,7 +103,7 @@ last_error)`, unique `(connection_id, provider_id)`; `kind` is `investment`, `ca
     observation is lost.
   - `securities`, `holding_snapshots`, `benchmark_observations`, `daily_net_worth`, `sync_runs`, `settings(key, value jsonb)`.
 - Later migrations (`002_sessions` … `013_holdings_adjustment`) are described in the spec that owns the feature.
-- **Seed** (`server/db/seed.ts`): staging only, once (guarded by `settings.seeded` under advisory lock `931875`):
+- **Seed** (`server-go/internal/seed`): staging only, once (guarded by `settings.seeded` under advisory lock `931875`):
   six simulated accounts (brokerage, Roth IRA, checking, savings, two cards), securities, a deterministic simulated
   history, simulated transactions and report history, all with `source`/`provenance` `simulated`, then `recompute`.
 
@@ -136,7 +135,7 @@ last_error)`, unique `(connection_id, provider_id)`; `kind` is `investment`, `ca
 - **Changing it.** Needs a session and the current passphrase. A wrong current passphrase → 401 "Incorrect passphrase"
   and counts toward the lockout below; a new one under 12 characters → 400 and nothing changes. On success every
   session is deleted and the caller gets a new one, so other devices must sign in again.
-- **Brute force.** Failed attempts are counted per client address (`req.ip`); the fifth failure locks that address
+- **Brute force.** Failed attempts are counted per client address (the forwarded one with `TRUST_PROXY`); the fifth failure locks that address
   for 15 minutes (429, "Too many attempts. Try again in N minutes."); every failure waits 400 ms; at most 1,000
   addresses are tracked, oldest forgotten first; a success clears the address. Sign-in and a wrong current passphrase
   when changing share the count. A wrong passphrase answers 401 "Incorrect passphrase"; no passphrase set answers 503
@@ -153,25 +152,25 @@ last_error)`, unique `(connection_id, provider_id)`; `kind` is `investment`, `ca
 ## Acceptance checks
 
 - `npm run check` passes from a clean clone after `npm ci`.
-- `configuration()` throws for: an unknown `APP_ENV`, `APP_ENV`/`PLAID_ENV` mismatch, a non-local `PUBLIC_ORIGIN`, a
-  bad `SYNC_TIMEZONE`, a `SYNC_CRON` without five fields (`tests/config.test.ts`).
+- Configuration is refused for: an unknown `APP_ENV`, `APP_ENV`/`PLAID_ENV` mismatch, a non-local `PUBLIC_ORIGIN`, a
+  bad `SYNC_TIMEZONE`, a `SYNC_CRON` without five fields (`server-go/internal/config`).
 - Host and origin rules: a foreign `Host` or `Origin` and `Sec-Fetch-Site: cross-site` are refused with 403; LAN hosts
   are accepted only with `ALLOW_LAN`; the Tailscale name only when `TAILSCALE_HOST` is set, only that exact name and only
-  with an `https://` origin; `configuration()` throws for a `TAILSCALE_HOST` that is not a `*.ts.net` name
-  (`tests/hosts.test.ts`, `tests/config.test.ts`, `tests/app.test.ts`).
+  with an `https://` origin; a `TAILSCALE_HOST` that is not a `*.ts.net` name is refused
+  (`server-go/internal/hosts`, `config`, `httpapi`).
 - The CSP contains the hash of every inline script in the built page and nothing from other hosts but Plaid
-  (`tests/app.test.ts`).
+  (`server-go/internal/httpapi`).
 - Migrations: a changed applied file is refused; a repeat run applies nothing; an environment mismatch refuses to
-  start (`tests/migrations*.ts`).
+  start (`server-go/internal/migrate`).
 - Sign-in: wrong passphrase 401 after the delay; five failures lock one address but not another; success sets a
   `HttpOnly` `SameSite=Strict` cookie; changing the passphrase invalidates sessions; with no
-  passphrase everything but the open endpoints answers 401 (`tests/auth.test.ts`).
+  passphrase everything but the open endpoints answers 401 (`server-go/internal/httpapi`).
 - An `/api` route written another way (`/%61pi/overview`, `/api/%6fverview`) still answers 401 without a session and
   403 from a foreign `Host`; `/%61pi/health` stays open; an unknown `/api` path is host-checked and needs a session
-  (`tests/auth.test.ts`, and the smoke test against a running stack).
+  (`server-go/internal/httpapi`, and the smoke test against a running stack).
 - First-run setup: it stores the passphrase and signs in; a short or missing one is 400 and stores nothing; with a
   passphrase present it answers 409 and neither replaces it nor signs anyone out; two setups at once leave exactly one
-  winner (also against the real table in `tests/integration.ts`).
+  winner (also against the real table, `server-go/internal/auth`).
 - Changing it: no session → 401; a wrong current passphrase → 401, counted toward the lockout shared with sign-in; a
   short new one → 400 and the old one still works; on success the new one signs in and the old one does not, other
   sessions are gone and the caller's new cookie works.

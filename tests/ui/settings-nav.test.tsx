@@ -39,10 +39,14 @@ describe('Settings pages', () => {
       'aria-current',
       'page',
     );
-    expect(screen.queryByRole('heading', { name: 'Import from Monarch' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Your data travels with you' }),
+    ).not.toBeInTheDocument();
     await user.click(pages().getByRole('link', { name: 'Data' }));
     expect(location.pathname).toBe('/settings/data');
-    expect(await screen.findByRole('heading', { name: 'Import from Monarch' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Your data travels with you' }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Sync schedule' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Back to settings' }));
     expect(location.pathname).toBe('/settings');

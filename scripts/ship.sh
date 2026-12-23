@@ -6,6 +6,8 @@
 #   ./scripts/ship.sh --promote-only  promote the image already on staging (after you tried it)
 #   ./scripts/ship.sh --yes           do not ask before promoting (for automation)
 #
+# The first release that keeps its data in SQLite moves it from PostgreSQL: MOVE_TO_SQLITE=1 in front (see deploy.sh).
+#
 # Stops at the first failure. Production also gets the migration rehearsal and a backup
 # (see deploy.sh). History of releases: .releases/history.log
 set -eu
@@ -19,7 +21,7 @@ for arg in "$@"; do
     --yes) assume_yes=1 ;;
     --stage-only) stage_only=1 ;;
     --promote-only) promote_only=1 ;;
-    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $arg (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -53,14 +55,9 @@ if [ "$promote_only" = 0 ]; then
   step "2. Format, lint, types, unit and UI tests"
   npm run check --silent || fail "checks failed."
 
-  # What CI's migration and integration steps do, on a disposable database (see scripts/integration.sh).
-  step "2b. Migrations on an empty database and API integration test"
-  # The Go server is the backend; SERVER=node tests (and deploys) the Node image instead.
-  if [ "${SERVER:-go}" = node ]; then
-    ./scripts/integration.sh || fail "the integration test failed."
-  else
-    ./scripts/integration-go.sh || fail "the integration test failed (Go server)."
-  fi
+  # What CI's server steps do, on a disposable database.
+  step "2b. Server tests and API integration test on a disposable database"
+  ./scripts/integration.sh || fail "the server tests or the integration test failed."
 
   step "3. Deploy to staging"
   out="$(./scripts/deploy.sh staging 2>&1)" || { printf '%s\n' "$out" | tail -25; fail "staging deploy failed (see above). Production was not touched."; }
@@ -95,9 +92,13 @@ if [ -n "$prod_sha" ] && git cat-file -e "$prod_sha" 2>/dev/null; then
   echo "Changes since production:"
   git log --oneline "$prod_sha..HEAD" | sed 's/^/  /'
 fi
-prod="$(instance_name production)"
-applied="$(docker exec "$prod-production-db-1" psql -U "$prod" -d "$prod" -Atc 'SELECT version FROM schema_migrations' 2>/dev/null || true)"
-new_migrations="$(ls server/db/migrations | while read -r f; do printf '%s\n' "$applied" | grep -qx "$f" || echo "  $f"; done)"
+applied="$(app_compose production exec -T app /moneyrill-server check-database 2>/dev/null || true)"
+if [ -n "$applied" ]; then
+  new_migrations="$(ls server-go/migrations-sqlite | while read -r f; do case "$applied" in *"\"$f\""*) ;; *) echo "  $f" ;; esac; done)"
+else
+  new_migrations=
+  echo "Production does not run on SQLite yet, or is not running: deploy.sh says what to do."
+fi
 if [ -n "$new_migrations" ]; then printf 'New database migrations (rehearsed on a copy first):\n%s\n' "$new_migrations"; else echo "No new database migrations."; fi
 
 # CI also runs on main after a merge. Never promote a commit it has failed; one still running is only a notice.

@@ -77,7 +77,7 @@ test('deploy.sh refuses two environments on one port before it touches anything'
     writeFileSync(join(dir, '.env'), 'STAGING_PORT=4000\n');
     writeFileSync(join(dir, '.env.production'), 'PRODUCTION_PORT=4000\n');
     execFileSync('mkdir', ['-p', join(dir, 'scripts')]);
-    for (const f of ['deploy.sh', 'instance.sh'])
+    for (const f of ['deploy.sh', 'instance.sh', 'postgres.sh'])
       writeFileSync(join(dir, 'scripts', f), readFileSync(join('scripts', f)), { mode: 0o755 });
     // A stub docker so the volume check passes without Docker.
     execFileSync('mkdir', ['-p', join(dir, 'bin')]);

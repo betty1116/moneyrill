@@ -1,17 +1,40 @@
-import { config } from '../server/lib/config.ts';
-if (config.production) throw new Error('Integration fixture tests must never use production');
+// The API and the sync steps behind it, against the Go server on a disposable database: ./scripts/integration.sh
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
-import { pool } from '../server/db/pool.ts';
-import { DbAuthStore } from '../server/auth/store.ts';
-import { hashPassphrase } from '../server/auth/passphrase.ts';
-import { recompute } from '../server/db/queries.ts';
-import { planTransactionChanges } from '../server/lib/transactions.ts';
-import { excludeUnreturnedAccounts } from '../server/services/sync.ts';
-import { applyHoldingPrices, refreshSecurityPrices } from '../server/services/prices.ts';
-import { applyTransactionChanges, remapAutoCategories } from '../server/services/transactions.ts';
-import { applyInvestmentChanges } from '../server/services/investment-transactions.ts';
-import { planInvestmentChanges } from '../server/lib/investment-transactions.ts';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { daysBack, dec, openDatabase, shares } from './database.ts';
+
+const pool = openDatabase(process.env.DATABASE_URL ?? '');
+const environment = (await pool.query("SELECT value FROM settings WHERE key='environment'")).rows[0]
+  ?.value;
+if (
+  process.env.APP_ENV === 'production' ||
+  JSON.stringify(environment)?.includes('sandbox') !== true
+)
+  throw new Error('Integration fixture tests must never use production');
+
+/** Runs one internal sync step of the Go server (server-go/cmd/itest-helper) on the same database.
+ *  The answer is the last line it prints; the lines before it are the server's log. */
+function step(name: string, input: unknown = {}, env: Record<string, string> = {}): Promise<any> {
+  const helper = process.env.ITEST_HELPER;
+  if (!helper) throw new Error('ITEST_HELPER must be the built itest-helper');
+  return new Promise((resolve, reject) => {
+    const child = spawn(helper, [name], { env: { ...process.env, ...env } });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (err += d));
+    child.on('error', reject);
+    child.on('close', (code) =>
+      code === 0
+        ? resolve(JSON.parse(out.trim().split('\n').at(-1)!))
+        : reject(new Error(`${name}: ${err || out}`)),
+    );
+    child.stdin.end(JSON.stringify(input));
+  });
+}
 const base = process.env.TEST_BASE_URL || 'http://localhost:3002';
 // Sign-in is always required: once the app is up, a throwaway passphrase is created on this disposable database
 // and its session cookie goes with every request.
@@ -48,72 +71,6 @@ for (let i = 0; i < 60; i++) {
     401,
   );
   console.log('PASS: sign-in required, first passphrase created, setup closed afterwards');
-}
-const client = await pool.connect();
-try {
-  await client.query('BEGIN');
-  await client.query('DELETE FROM accounts');
-  for (const [id, kind, balance, currency, included] of [
-    ['test-cash', 'cash', '1000', 'USD', true],
-    ['test-investment', 'investment', '5000', 'USD', true],
-    ['test-debt', 'credit', '200', 'USD', true],
-    ['test-credit', 'credit', '-25', 'USD', true],
-    ['test-missing', 'cash', null, 'USD', true],
-    ['test-fx', 'cash', '100', 'EUR', true],
-    ['test-excluded', 'cash', '999', 'USD', false],
-  ]) {
-    await client.query(
-      "INSERT INTO accounts(id,name,institution,kind,currency,included,source) VALUES($1,$1,'Test',$2,$3,$4,'manual')",
-      [id, kind, currency, included],
-    );
-    await client.query(
-      "INSERT INTO balance_snapshots(account_id,date,current_balance,provenance) VALUES($1,CURRENT_DATE,$2,'manual')",
-      [id, balance],
-    );
-  }
-  await recompute(client);
-  let row = (await client.query('SELECT * FROM daily_net_worth ORDER BY date DESC LIMIT 1'))
-    .rows[0];
-  assert.equal(Number(row.net_worth), 5825);
-  assert.equal(row.missing_accounts, 2);
-  await client.query(
-    "UPDATE balance_snapshots SET current_balance=1100,observed_at=now() WHERE account_id='test-cash'",
-  );
-  await recompute(client);
-  row = (await client.query('SELECT * FROM daily_net_worth ORDER BY date DESC LIMIT 1')).rows[0];
-  assert.equal(Number(row.net_worth), 5925);
-  assert.equal(
-    Number(
-      (await client.query("SELECT count(*) FROM balance_observations WHERE account_id='test-cash'"))
-        .rows[0].count,
-    ),
-    2,
-  );
-  // Imported totals fill days before every included account has live data, then yield to live totals.
-  await client.query('DELETE FROM imported_net_worth');
-  await client.query(
-    "INSERT INTO imported_net_worth(date,assets,liabilities,net_worth,source) VALUES(CURRENT_DATE-2,900,100,800,'test'),(CURRENT_DATE,900,100,800,'test')",
-  );
-  await client.query(
-    "UPDATE balance_snapshots SET provenance='imported',date=CURRENT_DATE-2 WHERE account_id='test-cash'",
-  );
-  await recompute(client);
-  const series = (
-    await client.query('SELECT date::text,net_worth FROM daily_net_worth ORDER BY date')
-  ).rows;
-  assert.equal(Number(series[0].net_worth), 800, 'imported total used before live data');
-  assert.equal(
-    Number(series[series.length - 1].net_worth),
-    5925,
-    'live total wins from the cutover day',
-  );
-  await client.query('ROLLBACK');
-  console.log(
-    'PASS: actual SQL net worth, signed credits, missing/FX exclusion, intraday observations',
-  );
-} finally {
-  await client.query('ROLLBACK');
-  client.release();
 }
 const before = (await request('/overview')).data;
 assert.equal(before.accounts.filter((a: any) => a.source === 'simulated').length, 6);
@@ -258,16 +215,12 @@ await pool.query(
   "INSERT INTO accounts(id,name,institution,kind,source) VALUES('itest:acct','Sync test','Test','cash','manual')",
 );
 const sync = async (page: any, next: string) =>
-  applyTransactionChanges(
-    'itest',
-    planTransactionChanges(
-      'itest',
-      [{ added: [], modified: [], removed: [], ...page }],
-      new Map([['acct', 'itest:acct']]),
-      'plaid_sandbox',
-    ),
-    next,
-  );
+  step('transactions', {
+    connection: 'itest',
+    accounts: { acct: 'itest:acct' },
+    pages: [page],
+    cursor: next,
+  });
 const plaidTxn = (id: string, extra: any = {}) => ({
   transaction_id: id,
   account_id: 'acct',
@@ -605,10 +558,12 @@ assert.deepEqual(
   'a refused request changes nothing',
 );
 // If the bank later changes the amount, the split is flagged rather than silently wrong.
-await pool.query('UPDATE transactions SET amount=amount+5 WHERE id=$1', [big.id]);
+const setAmount = (n: number) =>
+  pool.query('UPDATE transactions SET amount=$2 WHERE id=$1', [big.id, dec(n)]);
+await setAmount(Number(big.amount) + 5);
 assert.equal((await listAll()).find((t: any) => t.id === big.id).split_balanced, false);
 assert.equal((await put(bigId, { splits: three })).status, 400, 'and it must be fixed to add up');
-await pool.query('UPDATE transactions SET amount=amount-5 WHERE id=$1', [big.id]);
+await setAmount(Number(big.amount));
 assert.equal((await listAll()).find((t: any) => t.id === big.id).split_balanced, true);
 // Removing the split puts the transaction back under its own category.
 const removed = await request('/transactions/' + bigId + '/splits', undefined, 'DELETE');
@@ -668,7 +623,7 @@ for (const id of ['itest:p-same', 'itest:p-diff'])
   for (const [i, part] of tenSplit.entries())
     await pool.query(
       'INSERT INTO transaction_splits(transaction_id,amount,category_id,notes,sort_order,date) VALUES($1,$2,$3,$4,$5,$6)',
-      [id, part.amount, part.category_id, part.notes, i, part.date ?? null],
+      [id, dec(part.amount), part.category_id, part.notes, i, part.date ?? null],
     );
 await sync(
   {
@@ -697,7 +652,7 @@ assert.equal(
   Number(
     (
       await pool.query(
-        "SELECT count(*) FROM transaction_splits WHERE transaction_id LIKE 'itest:%'",
+        "SELECT count(*) AS count FROM transaction_splits WHERE transaction_id LIKE 'itest:%'",
       )
     ).rows[0].count,
   ),
@@ -729,7 +684,7 @@ const manualCount = async () =>
   Number(
     (
       await pool.query(
-        "SELECT count(*) FROM transactions WHERE source='manual' AND account_id LIKE 'itest-man-%'",
+        "SELECT count(*) AS count FROM transactions WHERE source='manual' AND account_id LIKE 'itest-man-%'",
       )
     ).rows[0].count,
   );
@@ -968,8 +923,11 @@ assert.ok(!(await listAll()).some((t: any) => t.id === r1.id));
 assert.equal((await request('/transactions/' + mid, undefined, 'DELETE')).status, 404);
 assert.equal(
   Number(
-    (await pool.query('SELECT count(*) FROM transaction_splits WHERE transaction_id=$1', [r1.id]))
-      .rows[0].count,
+    (
+      await pool.query('SELECT count(*) AS count FROM transaction_splits WHERE transaction_id=$1', [
+        r1.id,
+      ])
+    ).rows[0].count,
   ),
   0,
   'its split parts go with it',
@@ -988,250 +946,17 @@ const crossSiteAdd = await fetch(base + '/api/transactions', {
 assert.equal(crossSiteAdd.status, 403);
 await pool.query("DELETE FROM accounts WHERE id LIKE 'itest-man-%'");
 
-// Monarch CSV import: bank and card accounts only; Plaid keeps what it has and Monarch fills in.
-await pool.query("DELETE FROM accounts WHERE id LIKE 'itest-m-%'");
-await pool.query(
-  `INSERT INTO accounts(id,name,institution,kind,mask,source) VALUES
-   ('itest-m-card','Test Rewards','Test Bank','credit','1111','manual'),
-   ('itest-m-check','Test Checking','Test Bank','cash','2222','manual')`,
-);
-const plaidSql =
-  "INSERT INTO transactions(id,account_id,source,date,amount,name,provenance,category_id,notes) VALUES($1,$2,'plaid',$3,$4,$5,'plaid_sandbox',$6,$7)";
-// Plaid's history starts 2026-07-06 (card) and 2026-07-10 (checking); one row already has the owner's own edits.
-await pool.query(plaidSql, ['itest-mp1', 'itest-m-card', '2026-07-06', '9.99', 'FIRST', null, '']);
-await pool.query(plaidSql, [
-  'itest-mp2',
-  'itest-m-card',
-  '2026-08-11',
-  '25.00',
-  'DINNER',
-  null,
-  '',
-]);
-await pool.query(plaidSql, [
-  'itest-mp3',
-  'itest-m-card',
-  '2026-08-20',
-  '12.00',
-  'MINE',
-  Number(groceries.id),
-  'my note',
-]);
-await pool.query(plaidSql, [
-  'itest-mp4',
-  'itest-m-check',
-  '2026-07-10',
-  '-3200.00',
-  'PAYROLL',
-  null,
-  '',
-]);
-// A pending Plaid row is replaced when it posts, so the import never fills it in.
-await pool.query(plaidSql, [
-  'itest-mp5',
-  'itest-m-card',
-  '2026-09-01',
-  '33.00',
-  'PENDING SHOP',
-  null,
-  '',
-]);
-await pool.query("UPDATE transactions SET pending=true WHERE id='itest-mp5'");
-const mcsv = [
-  'Date,Merchant,Category,Account,Original Statement,Notes,Amount,Tags,Owner,Reviewed,Id',
-  '2026-05-01,Old Shop,Groceries,Test Rewards (...1111),OLD SHOP,bbq,-40.00,,,,itest-m1',
-  '2026-04-02,Dog Place,Itest Dogs,Test Rewards (...1111),DOG PLACE,,-15.50,,,,itest-m2',
-  '2026-04-03,Refund,Itest Refunds,Test Rewards (...1111),REFUND,,20.00,,,,itest-m3',
-  '2026-08-10,Dinner,Rent,Test Rewards (...1111),DINNER,from monarch,-25.00,,,,itest-m4',
-  '2026-08-20,Mine,Rent,Test Rewards (...1111),MINE,monarch note,-12.00,,,,itest-m5',
-  '2026-08-15,Nothing Matches,Groceries,Test Rewards (...1111),NO MATCH,,-77.00,,,,itest-m6',
-  '2026-03-01,Acme,Paychecks,Test Checking (...2222),ACME,,"3,200.00",,,,itest-m7',
-  '2026-07-10,Acme,Itest Salary,Test Checking (...2222),PAYROLL,,"3,200.00",,,,itest-m8',
-  '2026-03-01,Apple,Shopping,Apple Card,APPLE,,-9.00,,,,itest-m9',
-  '2026-03-01,Fund,Buy,Roth IRA (...5555),FUND,,-9.00,,,,itest-m10',
-  '2999-01-01,Later,Shopping,Test Rewards (...1111),LATER,,-1.00,,,,itest-m11',
-  '2026-03-02,Bad,Shopping,Test Rewards (...1111),BAD,,abc,,,,itest-m12',
-  '2026-09-01,Pending Shop,Rent,Test Rewards (...1111),PENDING SHOP,would fill,-33.00,,,,itest-m13',
-].join('\n');
-const doImport = (csv: unknown, commit: unknown) =>
-  request('/transactions/import-monarch', { csv, commit });
-const countRows = async () =>
-  Number((await pool.query('SELECT count(*) FROM transactions')).rows[0].count);
-const rowsBefore = await countRows();
-const categoriesBefore = (await request('/categories')).data.categories.length;
-
-const dry = await doImport(mcsv, false);
-assert.equal(dry.status, 200);
-assert.equal(dry.data.committed, false);
-assert.equal(await countRows(), rowsBefore, 'a dry run writes nothing');
-assert.equal(
-  (await request('/categories')).data.categories.length,
-  categoriesBefore,
-  'nor any category',
-);
-assert.deepEqual(dry.data.totals, {
-  rows: 12,
-  notBankOrCard: 2,
-  toImport: 4,
-  toMerge: 2,
-  keptYours: 1,
-  leftOut: 2, // m6, and m13 whose only Plaid match is still pending
-  alreadyImported: 0,
-});
-assert.equal(dry.data.futureRows, 1);
-assert.deepEqual([dry.data.unreadableRows, dry.data.unreadableLines], [1, [13]]);
-assert.deepEqual(dry.data.newCategories.map((c: any) => [c.name, c.income]).sort(), [
-  ['Itest Dogs', false],
-  ['Itest Refunds', true],
-  ['Itest Salary', true],
-]);
-const skipped = dry.data.accounts
-  .filter((a: any) => a.skipped)
-  .map((a: any) => a.label)
-  .sort();
-assert.deepEqual(skipped, ['Apple Card', 'Roth IRA (...5555)']);
-const shown = JSON.stringify(dry.data);
-for (const secret of ['OLD SHOP', 'bbq', 'from monarch', '3,200', 'DOG PLACE'])
-  assert.ok(!shown.includes(secret), 'the response never repeats transaction details: ' + secret);
-
-const done = await doImport(mcsv, true);
-assert.equal(done.status, 200);
-assert.deepEqual(done.data.applied, { imported: 4, merged: 2, categoriesCreated: 3 });
-assert.equal(await countRows(), rowsBefore + 4);
-const one = async (id: string) =>
-  (
-    await pool.query(
-      'SELECT t.*,c.name AS category FROM transactions t LEFT JOIN categories c ON c.id=t.category_id WHERE t.id=$1',
-      [id],
-    )
-  ).rows[0];
-const m1 = await one('monarch:itest-m1');
-assert.deepEqual(
-  [
-    m1.source,
-    m1.account_id,
-    m1.date.toISOString().slice(0, 10),
-    Number(m1.amount),
-    m1.name,
-    m1.merchant_name,
-    m1.notes,
-    m1.category,
-    m1.provenance,
-    m1.provider_id,
-  ],
-  [
-    'monarch',
-    'itest-m-card',
-    '2026-05-01',
-    40,
-    'OLD SHOP',
-    'Old Shop',
-    'bbq',
-    'Groceries',
-    'monarch_import',
-    null,
-  ],
-  "Monarch's expense is money out in the provider sign",
-);
-assert.equal(Number((await one('monarch:itest-m3')).amount), -20, 'Monarch income is money in');
-assert.equal(
-  Number((await one('monarch:itest-m7')).amount),
-  -3200,
-  'thousands separators are read',
-);
-assert.equal((await one('monarch:itest-m2')).category, 'Itest Dogs');
-// A Plaid row the Monarch row matches gains its category and notes...
-assert.deepEqual(
-  [(await one('itest-mp2')).category, (await one('itest-mp2')).notes],
-  ['Rent', 'from monarch'],
-);
-assert.equal((await one('itest-mp4')).category, 'Itest Salary');
-// ...but the owner's own choices are never overwritten, and rows with no match are not added.
-assert.deepEqual(
-  [(await one('itest-mp3')).category, (await one('itest-mp3')).notes],
-  ['Groceries', 'my note'],
-);
-assert.equal((await one('itest-mp1')).category, null);
-assert.deepEqual(
-  [(await one('itest-mp5')).category, (await one('itest-mp5')).notes],
-  [null, ''],
-  'a pending row is never filled in',
-);
-assert.equal(
-  await one('monarch:itest-m6'),
-  undefined,
-  "inside Plaid's window with no match: left out",
-);
-assert.equal(await one('monarch:itest-m4'), undefined, 'a matched row is not added a second time');
-for (const skippedId of ['m9', 'm10', 'm11', 'm12'])
-  assert.equal(await one('monarch:itest-' + skippedId), undefined);
-const groupRows = (
-  await pool.query(
-    `SELECT c.name,g.type,g.name AS g FROM categories c JOIN category_groups g ON g.id=c.group_id WHERE c.name LIKE 'Itest %' ORDER BY c.name`,
-  )
-).rows;
-assert.deepEqual(
-  groupRows.map((r: any) => [r.name, r.type, r.g]),
-  [
-    ['Itest Dogs', 'expense', 'Imported from Monarch'],
-    ['Itest Refunds', 'income', 'Imported from Monarch'],
-    ['Itest Salary', 'income', 'Imported from Monarch'],
-  ],
-);
-const shownRows = (await request('/transactions?limit=500&account=itest-m-card')).data.transactions;
-const shownM1 = shownRows.find((t: any) => t.id === 'monarch:itest-m1');
-assert.deepEqual(
-  [shownM1.date, shownM1.category.name, shownM1.category_source, shownM1.notes],
-  ['2026-05-01', 'Groceries', 'user', 'bbq'],
-);
-
-// Importing again changes nothing.
-const again = await doImport(mcsv, true);
-assert.deepEqual(again.data.applied, { imported: 0, merged: 0, categoriesCreated: 0 });
-assert.equal(again.data.totals.alreadyImported, 4);
-assert.equal(again.data.totals.toMerge, 0);
-assert.equal(again.data.totals.keptYours, 3);
-assert.equal(await countRows(), rowsBefore + 4);
-
-// Bad requests.
-for (const [why, csv, commit] of [
-  ['not a Monarch file', 'Name,Value\nx,1', false],
-  ['a missing column', 'Date,Amount\n2026-01-01,5', false],
-  ['an empty file', '', false],
-  ['an unclosed quote', mcsv + '\n"oops', false],
-  ['no commit flag', mcsv, 'yes'],
-  ['a number for the file', 5, false],
-] as const)
-  assert.equal((await doImport(csv, commit)).status, 400, why);
-assert.equal(
-  (await request('/transactions/import-monarch', { csv: mcsv })).status,
-  400,
-  'commit is required',
-);
-assert.equal(await countRows(), rowsBefore + 4, 'refused requests change nothing');
-const crossSiteImport = await fetch(base + '/api/transactions/import-monarch', {
-  method: 'POST',
-  headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' },
-  body: JSON.stringify({ csv: mcsv, commit: true }),
-});
-assert.equal(crossSiteImport.status, 403);
-await pool.query("DELETE FROM accounts WHERE id LIKE 'itest-m-%'");
-await pool.query("DELETE FROM categories WHERE name LIKE 'Itest %'");
-await pool.query(
-  "DELETE FROM category_groups g WHERE g.name='Imported from Monarch' AND NOT EXISTS (SELECT 1 FROM categories c WHERE c.group_id=g.id)",
-);
-
 // Start-up remap: a stale automatic category is corrected; the user's own choices are not touched.
-await pool.query(
-  "UPDATE transactions SET auto_category_key='uncategorized' WHERE id=ANY($1::text[])",
-  [[target.id, 'demo-txn-001']],
-);
+await pool.query("UPDATE transactions SET auto_category_key='uncategorized' WHERE id IN ($1,$2)", [
+  target.id,
+  'demo-txn-001',
+]);
 await request('/transactions/' + tid, { category_id: Number(groceries.id) }, 'PATCH');
-assert.ok((await remapAutoCategories()) >= 1);
+assert.ok((await step('remap')) >= 1);
 const remapped = (
   await pool.query(
-    'SELECT id,auto_category_key,category_id FROM transactions WHERE id=ANY($1::text[])',
-    [[target.id, 'demo-txn-001']],
+    'SELECT id,auto_category_key,category_id FROM transactions WHERE id IN ($1,$2)',
+    [target.id, 'demo-txn-001'],
   )
 ).rows;
 assert.equal(remapped.find((r: any) => r.id === 'demo-txn-001').auto_category_key, 'paychecks');
@@ -1240,7 +965,7 @@ assert.equal(
   Number(groceries.id),
   'user choice kept',
 );
-assert.equal(await remapAutoCategories(), 0, 'a second remap changes nothing');
+assert.equal(await step('remap'), 0, 'a second remap changes nothing');
 await request('/transactions/' + tid, { category_id: null }, 'PATCH');
 const crossSiteEdit = await fetch(base + '/api/transactions/' + tid, {
   method: 'PATCH',
@@ -1275,7 +1000,7 @@ assert.equal(crossSiteEdit.status, 403);
         'rpt-' + id,
         extra.account ?? 'rpt:a',
         date,
-        amount,
+        dec(amount),
         (extra.account ?? 'rpt:a') === 'rpt:fx' ? 'EUR' : 'USD',
         key,
         extra.userDate ?? null,
@@ -1303,8 +1028,8 @@ assert.equal(crossSiteEdit.status, 403);
   const groceriesId = await catId('groceries');
   const shoppingId = await catId('shopping');
   await pool.query(
-    "INSERT INTO transaction_splits(transaction_id,amount,category_id,notes,sort_order,date) VALUES('rpt-split',120,$1,'',0,NULL),('rpt-split',80,$2,'',1,'2026-02-03')",
-    [groceriesId, shoppingId],
+    "INSERT INTO transaction_splits(transaction_id,amount,category_id,notes,sort_order,date) VALUES('rpt-split',$3,$1,'',0,NULL),('rpt-split',$4,$2,'',1,'2026-02-03')",
+    [groceriesId, shoppingId, dec(120), dec(80)],
   );
 
   const q = 'from=2026-01-01&to=2026-03-31&accounts=rpt:a';
@@ -1523,7 +1248,15 @@ assert.equal(crossSiteEdit.status, 403);
     pool.query(
       `INSERT INTO transactions(id,account_id,source,date,amount,currency,name,auto_category_key,provenance,pending)
        VALUES($1,$2,'plaid',$3,$4,$5,$1,$6,'simulated',$7)`,
-      ['flow-' + id, account, date, amount, extra.currency ?? 'USD', key, extra.pending ?? false],
+      [
+        'flow-' + id,
+        account,
+        date,
+        dec(amount),
+        extra.currency ?? 'USD',
+        key,
+        extra.pending ?? false,
+      ],
     );
   await addFlow('pay', 'flow:bank', '2031-01-05', -3000, 'paychecks'); // income: +3000
   await addFlow('bonus', 'flow:bank', '2031-01-05', -500, 'paychecks'); // the same day adds up
@@ -1606,22 +1339,37 @@ assert.equal(crossSiteEdit.status, 403);
   await pool.query("DELETE FROM connections WHERE id='unret'");
   await pool.query(
     "INSERT INTO connections(id,institution,token,products,environment) VALUES('unret','Test','',$1,$2)",
-    ['[]', config.plaidEnv],
+    ['[]', 'sandbox'],
   );
   for (const p of ['a', 'b'])
     await pool.query(
       "INSERT INTO accounts(id,connection_id,provider_id,name,institution,kind,currency,source,included) VALUES($1,'unret',$2,$1,'Test','cash','USD','simulated',true)",
       ['unret:' + p, p],
     );
-  const included = async (p: string) =>
-    (await pool.query('SELECT included,last_error FROM accounts WHERE id=$1', ['unret:' + p]))
-      .rows[0];
-  await excludeUnreturnedAccounts(pool, 'unret', ['a']);
+  const included = async (p: string) => {
+    const { rows } = await pool.query('SELECT included,last_error FROM accounts WHERE id=$1', [
+      'unret:' + p,
+    ]);
+    return { included: Boolean(rows[0].included), last_error: rows[0].last_error };
+  };
+  const sync = () =>
+    step('balances', {
+      connection: 'unret',
+      returned: [
+        {
+          account_id: 'a',
+          type: 'depository',
+          name: 'unret:a',
+          balances: { current: 0, iso_currency_code: 'USD' },
+        },
+      ],
+    });
+  await sync();
   assert.deepEqual(await included('a'), { included: true, last_error: null });
   assert.deepEqual(await included('b'), { included: false, last_error: 'ACCOUNT_NOT_RETURNED' });
   // The user re-includes it while Plaid still does not return it: the next sync does not fight that.
   await pool.query("UPDATE accounts SET included=true WHERE id='unret:b'");
-  await excludeUnreturnedAccounts(pool, 'unret', ['a']);
+  await sync();
   assert.equal((await included('b')).included, true);
   await pool.query("DELETE FROM accounts WHERE id LIKE 'unret:%'");
   await pool.query("DELETE FROM connections WHERE id='unret'");
@@ -1654,7 +1402,8 @@ assert.equal(crossSiteEdit.status, 403);
     "INSERT INTO securities(id,symbol,name,asset_class) VALUES('mh:sec','SYN','Synced','Equities') ON CONFLICT DO NOTHING",
   );
   await pool.query(
-    "INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,provenance) VALUES('mh:synced','mh:sec','2031-02-03',1,1,1,'plaid_sandbox')",
+    "INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,provenance) VALUES('mh:synced','mh:sec','2031-02-03',$1,$2,$2,'plaid_sandbox')",
+    [shares(1), dec(1)],
   );
   // validation and the rule about who may be edited
   assert.equal((await put('mh:manual', [{ ...line, quantity: '0' }])).status, 400);
@@ -1688,7 +1437,8 @@ assert.equal(crossSiteEdit.status, 403);
   assert.equal(n.date, '2031-02-03');
   assert.equal(n.provenance, 'manual');
   await pool.query(
-    "INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,provenance) VALUES('mh:nosync','mh:sec','2031-02-03',1,1,1,'plaid_sandbox')",
+    "INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,provenance) VALUES('mh:nosync','mh:sec','2031-02-03',$1,$2,$2,'plaid_sandbox')",
+    [shares(1), dec(1)],
   );
   const after = await mine('mh:nosync');
   assert.deepEqual(
@@ -1700,11 +1450,10 @@ assert.equal(crossSiteEdit.status, 403);
   await pool.query("DELETE FROM accounts WHERE id LIKE 'mh:%'");
   await pool.query("DELETE FROM securities WHERE id='mh:sec'");
   assert.equal(
-    (
-      await pool.query(
-        "SELECT count(*)::int AS n FROM manual_holdings WHERE account_id LIKE 'mh:%'",
-      )
-    ).rows[0].n,
+    Number(
+      (await pool.query("SELECT count(*) AS n FROM manual_holdings WHERE account_id LIKE 'mh:%'"))
+        .rows[0].n,
+    ),
     0,
     'deleted with the account',
   );
@@ -1716,15 +1465,13 @@ assert.equal(crossSiteEdit.status, 403);
   const stamp = (offset: number) => Math.floor(Date.now() / 86400000 + offset) * 86400 + 43200;
   const asked: string[] = [];
   let boom = false;
-  const fakeFetch = (async (url: string) => {
-    const symbol = decodeURIComponent(String(url).split('/chart/')[1].split('?')[0]);
+  const yahoo = http.createServer((req, res) => {
+    const symbol = decodeURIComponent(String(req.url).split('/chart/')[1].split('?')[0]);
     asked.push(symbol);
-    if (symbol === 'BADONE' || boom) return { ok: false, status: 500, json: async () => ({}) };
+    if (symbol === 'BADONE' || boom) return void res.writeHead(500).end('{}');
     const base = symbol === 'VOO' ? 400 : 10;
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({
+    res.end(
+      JSON.stringify({
         chart: {
           result: [
             {
@@ -1735,8 +1482,15 @@ assert.equal(crossSiteEdit.status, 403);
           ],
         },
       }),
-    };
-  }) as unknown as typeof fetch;
+    );
+  });
+  await new Promise<void>((ready) => yahoo.listen(0, '127.0.0.1', ready));
+  const refresh = () =>
+    step(
+      'refresh-prices',
+      {},
+      { YAHOO_URL: `http://127.0.0.1:${(yahoo.address() as AddressInfo).port}` },
+    );
   await pool.query(
     "DELETE FROM security_prices WHERE symbol IN ('VOO','BRK.B','BADONE','TYPED','DEMOONLY')",
   );
@@ -1751,7 +1505,8 @@ assert.equal(crossSiteEdit.status, 403);
       [id, source],
     );
   await pool.query(
-    "INSERT INTO balance_snapshots(account_id,date,current_balance,provenance) VALUES('px:real','2000-01-01',1,'manual')",
+    "INSERT INTO balance_snapshots(account_id,date,current_balance,provenance) VALUES('px:real','2000-01-01',$1,'manual')",
+    [dec(1)],
   );
   for (const [id, symbol] of [
     ['px:voo', 'VOO'],
@@ -1767,23 +1522,26 @@ assert.equal(crossSiteEdit.status, 403);
     );
   const snap = (account: string, security: string, date: string) =>
     pool.query(
-      "INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,provenance) VALUES($1,$2,$3,1,1,1,'x')",
-      [account, security, date],
+      "INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,provenance) VALUES($1,$2,$3,$4,$5,$5,'x')",
+      [account, security, date, shares(1), dec(1)],
     );
   for (const sec of ['px:voo', 'px:brk', 'px:bad', 'px:cur']) await snap('px:real', sec, day(0));
   await snap('px:real', 'px:old', day(-60)); // no longer held
   await snap('px:demo', 'px:demo', day(0));
   await pool.query(
-    "INSERT INTO manual_holdings(account_id,symbol,name,asset_class,quantity,price) VALUES('px:hand','typed','Typed in','Equities',1,1)",
+    "INSERT INTO manual_holdings(account_id,symbol,name,asset_class,quantity,price) VALUES('px:hand','typed','Typed in','Equities',$1,$1)",
+    [dec(1)],
   );
   // an old row inside the window is replaced; one before it is not touched; a failing ticker keeps its row
   await pool.query(
-    "INSERT INTO security_prices(symbol,date,close) VALUES('VOO',$1,1),('BADONE',$1,7)",
-    [day(-2)],
+    "INSERT INTO security_prices(symbol,date,close) VALUES('VOO',$1,$2),('BADONE',$1,$3)",
+    [day(-2), dec(1), dec(7)],
   );
-  await pool.query("INSERT INTO security_prices(symbol,date,close) VALUES('VOO','1999-01-04',3)");
+  await pool.query("INSERT INTO security_prices(symbol,date,close) VALUES('VOO','1999-01-04',$1)", [
+    dec(3),
+  ]);
 
-  const first = await refreshSecurityPrices(fakeFetch);
+  const first = await refresh();
   assert.deepEqual(
     [...asked].sort(),
     ['BADONE', 'BRK-B', 'TYPED', 'VOO'],
@@ -1794,10 +1552,10 @@ assert.equal(crossSiteEdit.status, 403);
   const stored = async (symbol: string) =>
     (
       await pool.query(
-        'SELECT date::text AS date, close::float AS close FROM security_prices WHERE symbol=$1 ORDER BY date',
+        'SELECT CAST(date AS text) AS date, CAST(close AS text) AS close FROM security_prices WHERE symbol=$1 ORDER BY date',
         [symbol],
       )
-    ).rows;
+    ).rows.map((r) => ({ date: r.date, close: Number(r.close) }));
   assert.deepEqual(await stored('VOO'), [
     { date: '1999-01-04', close: 3 },
     { date: day(-2), close: 400 },
@@ -1811,11 +1569,12 @@ assert.equal(crossSiteEdit.status, 403);
   );
   assert.equal((await stored('DEMOONLY')).length, 0);
   // a second run is the same, and a whole outage changes nothing
-  await refreshSecurityPrices(fakeFetch);
+  await refresh();
   assert.equal((await stored('VOO')).length, 3);
   boom = true;
-  const outage = await refreshSecurityPrices(fakeFetch);
+  const outage = await refresh();
   assert.equal(outage.updated.length, 0);
+  yahoo.close();
   assert.equal((await stored('VOO')).length, 3);
   // the overview carries them
   const sent = ((await request('/overview')).data.prices as any[]).filter(
@@ -1835,17 +1594,17 @@ assert.equal(crossSiteEdit.status, 403);
     Number(
       (
         await pool.query(
-          'SELECT net_worth::float AS n FROM daily_net_worth WHERE date=CURRENT_DATE',
+          'SELECT CAST(net_worth AS text) AS n FROM daily_net_worth WHERE date=CURRENT_DATE',
         )
       ).rows[0].n,
     );
-  const bal = async (id: string) =>
-    (
-      await pool.query(
-        'SELECT current_balance::float AS b, holdings_adjustment::float AS a FROM balance_snapshots WHERE account_id=$1 AND date=CURRENT_DATE',
-        [id],
-      )
-    ).rows[0];
+  const bal = async (id: string, daysAgo = 0) => {
+    const { rows } = await pool.query(
+      'SELECT CAST(current_balance AS text) AS b, CAST(holdings_adjustment AS text) AS a FROM balance_snapshots WHERE account_id=$1 AND date=$2',
+      [id, daysBack(daysAgo)],
+    );
+    return { b: Number(rows[0].b), a: Number(rows[0].a) };
+  };
   await pool.query("DELETE FROM security_prices WHERE symbol LIKE 'AP%'");
   await pool.query("DELETE FROM accounts WHERE id LIKE 'ap:%'");
   await pool.query("DELETE FROM securities WHERE id LIKE 'ap:%'");
@@ -1859,8 +1618,8 @@ assert.equal(crossSiteEdit.status, 403);
       [id, source],
     );
     await pool.query(
-      "INSERT INTO balance_snapshots(account_id,date,current_balance,provenance) VALUES($1,CURRENT_DATE,5000,'x')",
-      [id],
+      "INSERT INTO balance_snapshots(account_id,date,current_balance,provenance) VALUES($1,CURRENT_DATE,$2,'x')",
+      [id, dec(5000)],
     );
   }
   for (const [id, symbol] of [
@@ -1879,30 +1638,24 @@ assert.equal(crossSiteEdit.status, 403);
       ['ap:s2', 5],
       ['ap:s3', 1],
       ['ap:s4', 1],
-    ])
+    ] as const)
       await pool.query(
-        "INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,provenance) VALUES($1,$2,CURRENT_DATE,$3::numeric,100,$3::numeric*100,'x')",
-        [acc, sec, qty],
+        "INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,provenance) VALUES($1,$2,CURRENT_DATE,$3,$4,$5,'x')",
+        [acc, sec, shares(qty), dec(100), dec(qty * 100)],
       );
   const close = (symbol: string, daysAgo: number, c: number) =>
     pool.query(
-      'INSERT INTO security_prices(symbol,date,close) VALUES($1,CURRENT_DATE-$2::int,$3) ON CONFLICT(symbol,date) DO UPDATE SET close=excluded.close',
-      [symbol, daysAgo, c],
+      'INSERT INTO security_prices(symbol,date,close) VALUES($1,$2,$3) ON CONFLICT(symbol,date) DO UPDATE SET close=excluded.close',
+      [symbol, daysBack(daysAgo), dec(c)],
     );
   await close('APONE', 0, 110); // +10 x 10 = +100
   await close('APTWO', 0, 300); // three times the bank's price: ignored
   await close('APFOUR', 10, 150); // ten days old: ignored
   // APTHREE has no close at all
-  {
-    const c = await pool.connect();
-    await c.query('BEGIN');
-    await recompute(c);
-    await c.query('COMMIT');
-    c.release();
-  }
+  await step('recompute');
   const before = await nw();
 
-  assert.equal(await applyHoldingPrices(), 1, 'only the real account');
+  assert.equal(await step('apply-prices'), 1, 'only the real account');
   assert.deepEqual(await bal('ap:prod'), { b: 5100, a: 100 });
   assert.deepEqual(await bal('ap:sand'), { b: 5000, a: 0 }, 'sandbox untouched');
   assert.deepEqual(await bal('ap:hand'), { b: 5000, a: 0 }, 'manual untouched');
@@ -1915,17 +1668,18 @@ assert.equal(crossSiteEdit.status, 403);
     100,
   );
   // running it again changes nothing
-  assert.equal(await applyHoldingPrices(), 1);
+  assert.equal(await step('apply-prices'), 1);
   assert.deepEqual(await bal('ap:prod'), { b: 5100, a: 100 });
   // a new close moves it from the bank's balance, not from the last result
   await close('APONE', 0, 120);
-  await applyHoldingPrices();
+  await step('apply-prices');
   assert.deepEqual(await bal('ap:prod'), { b: 5200, a: 200 });
   // a sync writes the bank's balance with no adjustment, then the price step applies it again
   await pool.query(
-    "UPDATE balance_snapshots SET current_balance=5050, holdings_adjustment=0 WHERE account_id='ap:prod' AND date=CURRENT_DATE",
+    "UPDATE balance_snapshots SET current_balance=$1, holdings_adjustment=$2 WHERE account_id='ap:prod' AND date=CURRENT_DATE",
+    [dec(5050), dec(0)],
   );
-  await applyHoldingPrices();
+  await step('apply-prices');
   assert.deepEqual(await bal('ap:prod'), { b: 5250, a: 200 });
   // a balance saved before the close was known (yesterday, UTC) takes that day's close on the next run;
   // one older than the re-pricing window keeps what it had
@@ -1934,32 +1688,26 @@ assert.equal(crossSiteEdit.status, 403);
     [5, 30],
   ]) {
     await pool.query(
-      `INSERT INTO balance_snapshots(account_id,date,current_balance,holdings_adjustment,provenance) VALUES('ap:prod',CURRENT_DATE-$1::int,5000+$2::numeric,$2,'x')`,
-      [daysAgo, adjustment],
+      `INSERT INTO balance_snapshots(account_id,date,current_balance,holdings_adjustment,provenance) VALUES('ap:prod',$1,$2,$3,'x')`,
+      [daysBack(daysAgo), dec(5000 + adjustment), dec(adjustment)],
     );
     await pool.query(
-      `INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,provenance) VALUES('ap:prod','ap:s1',CURRENT_DATE-$1::int,10,100,1000,'x')`,
-      [daysAgo],
+      `INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,provenance) VALUES('ap:prod','ap:s1',$1,$2,$3,$4,'x')`,
+      [daysBack(daysAgo), shares(10), dec(100), dec(1000)],
     );
     await close('APONE', daysAgo, 105);
   }
-  const balOn = async (daysAgo: number) =>
-    (
-      await pool.query(
-        "SELECT current_balance::float AS b, holdings_adjustment::float AS a FROM balance_snapshots WHERE account_id='ap:prod' AND date=CURRENT_DATE-$1::int",
-        [daysAgo],
-      )
-    ).rows[0];
-  assert.equal(await applyHoldingPrices(), 1, 'accounts, not days');
-  assert.deepEqual(await balOn(1), { b: 5050, a: 50 }, "yesterday at yesterday's close");
-  assert.deepEqual(await balOn(5), { b: 5030, a: 30 }, 'older days are left alone');
+  assert.equal(await step('apply-prices'), 1, 'accounts, not days');
+  assert.deepEqual(await bal('ap:prod', 1), { b: 5050, a: 50 }, "yesterday at yesterday's close");
+  assert.deepEqual(await bal('ap:prod', 5), { b: 5030, a: 30 }, 'older days are left alone');
   assert.deepEqual(await bal('ap:prod'), { b: 5250, a: 200 }, "today still at today's close");
   // no prices at all (an outage) leaves what the sync wrote
   await pool.query(
-    "UPDATE balance_snapshots SET current_balance=5050, holdings_adjustment=0 WHERE account_id='ap:prod' AND date=CURRENT_DATE",
+    "UPDATE balance_snapshots SET current_balance=$1, holdings_adjustment=$2 WHERE account_id='ap:prod' AND date=CURRENT_DATE",
+    [dec(5050), dec(0)],
   );
   await pool.query("DELETE FROM security_prices WHERE symbol LIKE 'AP%'");
-  assert.equal(await applyHoldingPrices(), 0);
+  assert.equal(await step('apply-prices'), 0);
   assert.deepEqual(await bal('ap:prod'), { b: 5050, a: 0 });
   await pool.query("DELETE FROM accounts WHERE id LIKE 'ap:%'");
   await pool.query("DELETE FROM securities WHERE id LIKE 'ap:%'");
@@ -1968,7 +1716,10 @@ assert.equal(crossSiteEdit.status, 403);
   // The sync schedule: the deployment's default until one is saved, validated on save, and a reset goes back.
   const get = async () => (await request('/sync/schedule')).data;
   const first = await get();
-  assert.deepEqual([first.source, first.enabled, first.cron], ['default', true, config.syncCron]);
+  assert.deepEqual(
+    [first.source, first.enabled, first.cron],
+    ['default', true, process.env.SYNC_CRON || '0 13 * * *'],
+  );
   const mine = { enabled: false, time: '06:30', timezone: 'Europe/Berlin' };
   const weekly = {
     enabled: true,
@@ -2160,7 +1911,7 @@ assert.equal(crossSiteEdit.status, 403);
     ...extra,
   });
   const page = {
-    transactions: [
+    investment_transactions: [
       inv('buy', { type: 'buy', subtype: 'buy', quantity: 10, amount: 1000, price: 100, fees: 0 }),
       inv('deposit', { security_id: null, subtype: 'deposit', amount: -2000, date: '2025-05-11' }),
       inv('div', { subtype: 'dividend', amount: -42.5, date: '2025-05-20' }),
@@ -2170,10 +1921,15 @@ assert.equal(crossSiteEdit.status, 403);
       { security_id: 'sec', ticker_symbol: 'ITST', name: 'Integration fund', type: 'etf' },
     ],
   };
-  const accountsMap = new Map([['broker', 'itest:broker']]);
-  const plan = (pages: any[], w = window) =>
-    planInvestmentChanges('itest', pages, accountsMap, 'plaid_sandbox', w, []);
-  await applyInvestmentChanges('itest', plan([page]), false);
+  const saveActivity = (activity: any, saved: { id: string; date: string }[] = []) =>
+    step('investments', {
+      connection: 'itest',
+      accounts: { broker: 'itest:broker' },
+      activity: [activity],
+      ...window,
+      saved,
+    });
+  await saveActivity(page);
 
   // Uncategorised brokerage activity counts nowhere.
   assert.deepEqual(
@@ -2264,24 +2020,16 @@ assert.equal(crossSiteEdit.status, 403);
   assert.ok(!(await list('&type=expense')).some((t) => t.id === 'itest:buy'));
 
   // A sync keeps the owner's category and notes.
-  await applyInvestmentChanges('itest', plan([page]), false);
+  await saveActivity(page);
   const kept = (await list()).find((t) => t.id === 'itest:div');
   assert.deepEqual([kept.category.id, kept.notes], [dividends, 'reinvested']);
 
   // Rows Plaid no longer returns in a fully read window disappear, and come back if it sends them again.
-  await applyInvestmentChanges(
-    'itest',
-    planInvestmentChanges(
-      'itest',
-      [{ transactions: [page.transactions[0]], securities: [] }],
-      accountsMap,
-      'p',
-      window,
-      (await list())
-        .filter((t) => t.activity === 'investment')
-        .map((t) => ({ id: t.id, date: t.date })),
-    ),
-    false,
+  await saveActivity(
+    { investment_transactions: [page.investment_transactions[0]], securities: [] },
+    (await list())
+      .filter((t) => t.activity === 'investment')
+      .map((t) => ({ id: t.id, date: t.date })),
   );
   assert.deepEqual(
     (await list()).filter((t) => t.activity === 'investment').map((t) => t.id),
@@ -2292,7 +2040,7 @@ assert.equal(crossSiteEdit.status, 403);
     Number(before.totals.income),
     'a removed dividend stops counting',
   );
-  await applyInvestmentChanges('itest', plan([page]), false);
+  await saveActivity(page);
   assert.equal((await list()).find((t) => t.id === 'itest:div').category.id, dividends);
 
   // Back to "Not counted", and a deleted category leaves the row not counted.
@@ -2342,20 +2090,15 @@ assert.equal(crossSiteEdit.status, 403);
     subtype: 'contribution',
     iso_currency_code: 'USD',
   });
-  const accountsMap = new Map([['pcra', 'itest:pcra']]);
   const save = (txns: any[]) =>
-    applyInvestmentChanges(
-      'itest',
-      planInvestmentChanges(
-        'itest',
-        [{ transactions: txns, securities: [] }],
-        accountsMap,
-        'plaid_sandbox',
-        { from: '2025-04-01', to: '2025-04-30', complete: false },
-        [],
-      ),
-      false,
-    );
+    step('investments', {
+      connection: 'itest',
+      accounts: { pcra: 'itest:pcra' },
+      activity: [{ investment_transactions: txns, securities: [] }],
+      from: '2025-04-01',
+      to: '2025-04-30',
+      complete: false,
+    });
   await save([journal('j1', '2025-04-01')]);
   // the same journal, typed in by hand on another account
   const typed = (
@@ -2417,24 +2160,7 @@ assert.equal(crossSiteEdit.status, 403);
 }
 
 console.log(
-  'PASS: transaction list, filters, paging, edits, sync keeps user edits, groups and categories, splits, manual transactions, monarch import, remap, reports, investment cash flows, typed-in holdings, ticker prices, balance priced at closes, sync schedule, rules, brokerage activity, rules on brokerage activity',
+  'PASS: transaction list, filters, paging, edits, sync keeps user edits, groups and categories, splits, manual transactions, remap, reports, investment cash flows, typed-in holdings, ticker prices, balance priced at closes, sync schedule, rules, brokerage activity, rules on brokerage activity',
 );
 
-// --- First-run passphrase setup (the real settings table) ---
-{
-  const store = new DbAuthStore();
-  await store.setPassphrase(null); // the passphrase created at the start of this test
-  const [a, b] = await Promise.all([
-    hashPassphrase('first long passphrase'),
-    hashPassphrase('second long passphrase'),
-  ]);
-  const results = await Promise.all([store.createPassphrase(a), store.createPassphrase(b)]);
-  assert.deepEqual(results.slice().sort(), [false, true], 'exactly one racing setup wins');
-  const stored = await store.getPassphrase();
-  assert.ok(stored && [a.hash, b.hash].includes(stored.hash));
-  assert.equal(await store.createPassphrase(a === stored ? b : a), false, 'never overwrites');
-  assert.deepEqual(await store.getPassphrase(), stored);
-  await store.setPassphrase(null); // leave the database as it was
-  console.log('PASS: first-run setup is atomic and never overwrites a passphrase');
-}
 await pool.end();

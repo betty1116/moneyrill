@@ -1,5 +1,5 @@
-// Package writeapi holds the routes that change data. Request bodies are decoded into plain JSON values and checked
-// by hand to the same rules as the zod schemas in server/lib/schemas.ts (same acceptance, same message).
+// Package writeapi holds the routes that change data. Request bodies are decoded into plain JSON values and checked by hand:
+// strict (an unknown key is refused), with one message per route.
 package writeapi
 
 import (
@@ -11,33 +11,24 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/betty1116/moneyrill/server-go/internal/apierr"
 	"github.com/betty1116/moneyrill/server-go/internal/config"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
+	"github.com/betty1116/moneyrill/server-go/internal/money"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 )
 
 // API is what the write routes need.
 type API struct {
-	DB  *pgxpool.Pool
+	DB  *db.DB
 	Cfg *config.Config
 }
 
 type obj = map[string]any
 
 // Tx runs fn in a transaction: committed when it returns nil, rolled back otherwise.
-func (a API) Tx(ctx context.Context, fn func(tx pgx.Tx) error) error {
-	tx, err := a.DB.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	if err := fn(tx); err != nil {
-		_ = tx.Rollback(ctx)
-		return err
-	}
-	return tx.Commit(ctx)
+func (a API) Tx(ctx context.Context, fn func(tx *db.Tx) error) error {
+	return a.DB.Tx(ctx, fn)
 }
 
 func bad(msg string) error { return apierr.Bad(msg) }
@@ -92,6 +83,21 @@ func finiteLike(v any) bool {
 	}
 	return false
 }
+
+// stored is a number of a request as the database keeps it (money.Amount, money.Quantity or money.Level); null stays null.
+func stored(v any, format func(money.Dec) string, msg string) (any, error) {
+	if v == nil {
+		return nil, nil
+	}
+	d, err := money.Parse(strings.TrimSpace(jsString(v)))
+	if err != nil || d.Abs().GreaterThanOrEqual(tooLarge) {
+		return nil, bad(msg)
+	}
+	return format(d), nil
+}
+
+// tooLarge: amounts, prices and quantities have at most 16 digits before the point.
+var tooLarge = money.Float(1e16)
 
 // requiredAmount is finiteLike, but an empty string is not an amount.
 func requiredAmount(v any) bool { s, isStr := v.(string); return finiteLike(v) && !(isStr && s == "") }

@@ -29,12 +29,12 @@ Two Compose projects on one computer, **never sharing a database, key, volume or
 - **Network exposure.** The app listens only on `127.0.0.1` and, with `BIND_ADDRESS` + `ALLOW_LAN=true`, one private address
   (`10.x`, `172.16-31.x`, `192.168.x`); `deploy.sh` **refuses any other bind address** (never `0.0.0.0`, never a tunnel or port
   forward), and sign-in is always required. Other devices may also reach it through `tailscale serve` (HTTPS on the private
-  tailnet, forwarding to `127.0.0.1`) when `TAILSCALE_HOST` is set; never `tailscale funnel`. The database port is never published.
+  tailnet, forwarding to `127.0.0.1`) when `TAILSCALE_HOST` is set; never `tailscale funnel`. There is no database port: the database is a file on the volume.
 
 ## Setup (`scripts/setup.sh [staging|production]`)
 
 Idempotent and never replaces an existing file: creates `.env` / `.env.production` from the templates, a random 64-hex-character
-token key (`openssl rand -hex 32`, mode 600) and, for production, a separate database password. Secrets live in `secrets/`
+token key (`openssl rand -hex 32`, mode 600). Secrets live in `secrets/`
 (never committed). The sign-in passphrase has no script: it is created on the sign-in page and changed in Settings → Sign-in ([02](02-foundation.md#sign-in)).
 
 ## The release path
@@ -61,7 +61,7 @@ name` starts `feature/name` from the latest `origin/main`; `./scripts/pr.sh "Tit
    `VERIFIED` without waiting for a GitHub runner, never one whose CI has failed (`--wait` waits for green CI), then returns to an
    updated `main`. A request to build something is **not** approval to merge, and approval of one pull request does not cover the next.
 5. **CI** (`.github/workflows/ci.yml`; push to `main` and every pull request; a newer push to a pull request cancels its older
-   run; 10-minute timeout): checkout, Node 22, `npm ci`, `npm run check`, `npm run build`, migrations on an empty PostgreSQL 17,
+   run; 10-minute timeout): checkout, Node 22 and Go, `npm ci`, `npm run check`, `npm run build`, the server tests on an empty PostgreSQL 17,
    the API integration test against a started server. **It never receives Plaid credentials.**
 6. **Promotion is only on the owner's explicit word** ("promote", "ship it"): on `main`, `ship.sh --stage-only` again, then
    `ship.sh --promote-only` shows what will change (the commits since the running version, the new migrations), reads CI for the
@@ -76,21 +76,22 @@ name` starts `feature/name` from the latest `origin/main`; `./scripts/pr.sh "Tit
 Never done on an agent's own initiative: production deploys, rollbacks, restores, changes to `.env.production`, skipping hooks
 or the rehearsal (`SKIP_REHEARSAL=1`), or merging without approval.
 
-## Migration rehearsal (`scripts/rehearse-migrations.sh [IMAGE] [--migrations DIR]`)
+## Migration rehearsal (`scripts/rehearse-migrations.sh [IMAGE]`)
 
-Takes a fresh encrypted backup, restores it into a **throwaway database**, applies the candidate image's pending migrations
+Takes a fresh encrypted backup, unpacks it in a **throwaway container** (no network, the plain copy only in memory), applies the candidate image's pending migrations
 there and checks: every table keeps its row count, the overview endpoint still loads and the latest net worth is reproduced
-(`tests/rehearsal-check.ts`). Production is only read (`pg_dump`). If anything fails the deploy stops. A migration that
+(`server-go/internal/rehearsal`). Production is only read. If anything fails the deploy stops. A migration that
 intentionally changes row counts fails the rehearsal on purpose and must update the check for that release. Migrations are
 additive and backward compatible so an image rollback stays safe ([02](02-foundation.md#database)).
 
 ## Backups and restore
 
-- `scripts/backup.sh [production|staging]`: a PostgreSQL archive, **AES-256 encrypted with `secrets/backup.key`**, written to
-  `backups/encrypted/`, **decrypted and verified as a valid archive before it is kept**, newest 14 kept (`BACKUP_KEEP`). Also run
+- `scripts/backup.sh [production|staging]`: a copy of the SQLite database made by the running server (`make-backup`), **AES-256 encrypted with `secrets/backup.key`**, written to
+  `backups/encrypted/*.db.enc`, **decrypted, checked for damage and counted before it is kept**, newest 14 kept (`BACKUP_KEEP`;
+  PostgreSQL dumps, `*.dump.enc`, are counted apart and so never rotated away by newer SQLite backups). Also run
   before every production deploy and rollback, and daily at 02:30 (`install-daily-backup.sh` on macOS launchd, cron elsewhere).
-- `scripts/restore-check.sh [env] [file]`: restores the newest backup into a throwaway database and compares row counts; never
-  touches the live database.
+- `scripts/restore-check.sh [env] [file]`: restores the newest backup in a throwaway container and shows its row counts beside the
+  live ones; never changes the live database.
 - The keys (`secrets/backup.key`, `secrets/production.key`) are **not in the database backup** and must be kept separately; a
   backup alone cannot decrypt connections. Backups and exported archives are not otherwise protected.
 - `docker compose down` preserves volumes; `down -v` deletes data and is never used on data to keep.
@@ -100,6 +101,24 @@ additive and backward compatible so an image rollback stays safe ([02](02-founda
 Backs up production, then restarts the previously recorded production image and swaps the recorded current and previous images.
 The **database is retained**, so this is safe only because migrations are backward compatible. A restore from backup is a
 separate, deliberate operation.
+
+It refuses an image from before SQLite: that one keeps its data elsewhere, so going back to it is the next section's `--back`.
+
+## The move from PostgreSQL
+
+For an installation from before SQLite, once ([plan](../plans/sqlite-storage.md#moving-the-real-data)). `deploy.sh` refuses to
+start beside a PostgreSQL volume whose data was not moved, or when the app last ran on PostgreSQL, unless `MOVE_TO_SQLITE=1`.
+Then `scripts/move-to-sqlite.sh`:
+
+1. stops the app and worker, so nothing changes any more;
+2. takes a last backup into `backups/before-sqlite/` (never rotated), restores it and compares every row with the live database;
+3. converts the restored copy into a new volume (`export-sqlite`), comparing every value and opening every bank token;
+4. takes the first SQLite backup, and rehearses the new version on it.
+
+A failure or interruption at any step, or a new version that does not become healthy, starts the old version again on its
+untouched data. After a crash that leaves no time for that, a leftover SQLite file is never used: the next move sets it aside.
+Nothing is deleted by any script: not the old volume, its container or the backup, and a SQLite file is only renamed
+(`set-aside-database`). `move-to-sqlite.sh ENV --back` returns to PostgreSQL on purpose.
 
 ## Secrets and sharing
 
@@ -129,6 +148,8 @@ Keep a Changelog ([`CHANGELOG.md`](../../CHANGELOG.md)).
 - The merge script refuses a commit that did not pass the local gate and one whose CI failed (`tests/merge-gate.test.ts`).
 - A backup is encrypted, verified and rotated; `restore-check` reproduces the row counts; the rehearsal fails on a lost row and
   on a changed applied migration.
-- `rollback.sh` restores the previous image with the database intact.
-- Production smoke (`tests/production-smoke.ts`) reports mode `production` and the deployed commit, blocks data without a session and
+- `rollback.sh` restores the previous image with the database intact, and refuses one from before SQLite.
+- The move: refused unless asked for; the same API answers before and after; a wrong token key, a version that does not start and
+  an interruption each end with the old version running and unchanged answers; a stale SQLite file is not used.
+- Production smoke (`tests/smoke.ts URL production`) reports mode `production` and the deployed commit, blocks data without a session and
   refuses foreign Host and Origin.

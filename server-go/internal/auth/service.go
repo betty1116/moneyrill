@@ -1,6 +1,4 @@
-// Package auth is the single-passphrase sign-in: sessions, lockout, first-run setup and change. Port of
-// server/auth/service.ts, with the same messages and status codes, and the same sessions table (a cookie issued by
-// the Node server stays valid here, and the other way round).
+// Package auth is the single-passphrase sign-in: sessions, lockout, first-run setup and change.
 package auth
 
 import (
@@ -25,7 +23,7 @@ const (
 	maxFailures   = 5
 	lockout       = 15 * time.Minute
 	maxTracked    = 1000
-	scryptWorkers = 4 // like Node's thread pool: bounds the memory scrypt uses at once
+	scryptWorkers = 4 // bounds the memory scrypt uses at once
 )
 
 // Error carries the HTTP status and the message the API returns.

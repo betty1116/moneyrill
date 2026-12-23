@@ -1,4 +1,4 @@
-// Rules, the sync schedule, imports and the small answers to writes (src/lib/rules.ts, server/services/*).
+// Rules, the sync schedule, imports and the small answers to writes (src/lib/rules.ts, server-go/internal/writeapi).
 
 public enum TextOperator: String, OpenEnum {
   case contains, equals, unknown

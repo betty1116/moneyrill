@@ -3,6 +3,7 @@ package backup
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 )
 
 // Config says where backups go and how to make them. Key is the 64-hex-character key (openssl rand -hex 32), kept
@@ -24,7 +26,8 @@ type Config struct {
 	Env         string // "staging" or "production": the file name prefix scripts/backup.sh uses
 	Key         string
 	DatabaseURL string
-	PGBin       string // folder with pg_dump and pg_restore
+	DB          *db.DB // the running server's own SQLite database: a second writer beside it could wait in vain. nil opens DatabaseURL
+	PGBin       string // folder with pg_dump and pg_restore; not needed for SQLite
 	Keep        int    // newest N kept (14)
 	Keys        *Keys  // locked with Key and put in the database before each backup; nil to leave it out
 }
@@ -52,16 +55,24 @@ func New(c Config) *Manager {
 }
 
 func (m *Manager) name(now time.Time) string {
-	return fmt.Sprintf("%s-%s.dump.enc", m.Cfg.Env, now.Format("20060102-150405"))
+	return fmt.Sprintf("%s-%s%s", m.Cfg.Env, now.Format("20060102-150405"), m.suffix())
 }
 
-// List is the backups for this environment, newest first.
+// suffix tells the backups of a SQLite database from the ones of PostgreSQL, which an installation keeps after it moved.
+func (m *Manager) suffix() string {
+	if _, ok := db.SQLitePath(m.Cfg.DatabaseURL); ok {
+		return ".db.enc"
+	}
+	return ".dump.enc"
+}
+
+// List is the backups for this environment and kind of database, newest first. Others are never counted or removed.
 func (m *Manager) List() []Info {
 	entries, _ := os.ReadDir(m.Cfg.Dir)
 	var out []Info
 	for _, e := range entries {
 		n := e.Name()
-		if e.IsDir() || !strings.HasPrefix(n, m.Cfg.Env+"-") || !strings.HasSuffix(n, ".dump.enc") {
+		if e.IsDir() || !strings.HasPrefix(n, m.Cfg.Env+"-") || !strings.HasSuffix(n, m.suffix()) {
 			continue
 		}
 		if fi, err := e.Info(); err == nil {
@@ -81,7 +92,7 @@ func (m *Manager) LastError() string {
 
 var ErrBusy = errors.New("a backup is already running")
 
-// Run makes one backup: pg_dump, encrypted, then read back to check it is a PostgreSQL archive, then the oldest are removed.
+// Run makes one backup: a copy of the database, encrypted, then read back to check it, then the oldest are removed.
 func (m *Manager) Run(ctx context.Context) (Info, error) {
 	m.mu.Lock()
 	if m.running {
@@ -107,6 +118,9 @@ func (m *Manager) SaveKeys(ctx context.Context) error {
 	if m.Cfg.Keys == nil {
 		return nil
 	}
+	if m.Cfg.DB != nil {
+		return SaveKeyCopy(ctx, m.Cfg.DB, m.Cfg.Key, *m.Cfg.Keys)
+	}
 	return SaveKeyCopyTo(ctx, m.Cfg.DatabaseURL, m.Cfg.Key, *m.Cfg.Keys)
 }
 
@@ -121,6 +135,11 @@ func (m *Manager) run(ctx context.Context) (Info, error) {
 	final := filepath.Join(c.Dir, m.name(time.Now()))
 	tmp := filepath.Join(c.Dir, "."+filepath.Base(final)+".tmp")
 	defer os.Remove(tmp)
+	if old, err := filepath.Glob(filepath.Join(c.Dir, "."+c.Env+"-*"+m.suffix()+".tmp")); err == nil {
+		for _, f := range old { // of a backup that was cut off; only one runs at a time
+			_ = os.Remove(f)
+		}
+	}
 
 	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -131,30 +150,52 @@ func (m *Manager) run(ctx context.Context) (Info, error) {
 		out.Close()
 		return Info{}, err
 	}
-	dump := exec.CommandContext(ctx, filepath.Join(c.PGBin, "pg_dump"), "-Fc", "-d", c.DatabaseURL)
-	dump.Stdout = enc
-	var stderr bytes.Buffer
-	dump.Stderr = &stderr
-	derr := dump.Run()
+	sum := sha256.New()
+	path, lite := db.SQLitePath(c.DatabaseURL)
+	var derr error
+	if lite {
+		derr = snapshot(ctx, c.DB, path, io.MultiWriter(enc, sum))
+	} else {
+		derr = c.pgDump(ctx, enc)
+	}
 	cerr := enc.Close()
 	serr := out.Sync()
 	out.Close()
 	if derr != nil {
-		return Info{}, fmt.Errorf("pg_dump failed: %v: %s", derr, tail(stderr.String()))
+		return Info{}, derr
 	}
 	if cerr != nil || serr != nil {
 		return Info{}, fmt.Errorf("could not write the backup: %v %v", cerr, serr)
 	}
-	if err := m.verify(ctx, tmp); err != nil {
+	if lite {
+		err = sameContent(tmp, c.Key, sum.Sum(nil))
+	} else {
+		err = m.verify(ctx, tmp)
+	}
+	if err != nil {
 		return Info{}, fmt.Errorf("the backup did not verify and was discarded: %w", err)
 	}
 	if err := os.Rename(tmp, final); err != nil {
+		return Info{}, err
+	}
+	if err := db.SyncDir(c.Dir); err != nil {
 		return Info{}, err
 	}
 	m.rotate()
 	fi, _ := os.Stat(final)
 	applog.Info("backup.done", applog.Fields{"file": filepath.Base(final), "bytes": fi.Size()})
 	return Info{filepath.Base(final), fi.Size(), fi.ModTime()}, nil
+}
+
+func (c Config) pgDump(ctx context.Context, out io.Writer) error {
+	dump := exec.CommandContext(ctx, filepath.Join(c.PGBin, "pg_dump"), "-Fc", "-d", c.DatabaseURL)
+	dump.Stdout = out
+	var stderr bytes.Buffer
+	dump.Stderr = &stderr
+	if err := dump.Run(); err != nil {
+		return fmt.Errorf("pg_dump failed: %v: %s", err, tail(stderr.String()))
+	}
+	return nil
 }
 
 // verify decrypts the file into `pg_restore -l`: it must be readable, and a PostgreSQL archive.
@@ -177,7 +218,7 @@ func (m *Manager) verify(ctx context.Context, file string) error {
 	}
 	// pg_restore -l stops reading once it has the table of contents; decrypting goes on to the end regardless, so the
 	// whole file is shown to decrypt (the padding of the last block checks the key).
-	derr := DecryptDump(&drainAfterClose{w: in}, f, m.Cfg.Key)
+	derr := decryptAs(&drainAfterClose{w: in}, f, m.Cfg.Key, postgresBackup)
 	in.Close()
 	lerr := list.Wait()
 	if derr != nil {

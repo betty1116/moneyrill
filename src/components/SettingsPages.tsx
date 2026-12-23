@@ -3,7 +3,6 @@ import { api } from '../api.ts';
 import { Download, Landmark, Plus, RefreshCw } from 'lucide-react';
 import { useApp } from '../state/AppContext.tsx';
 import { CategoriesCard } from './CategoriesCard.tsx';
-import { MonarchImportCard } from './MonarchImportCard.tsx';
 import { Badge } from './ui/badge.tsx';
 import { Button, buttonVariants } from './ui/button.tsx';
 import { Input } from './ui/input.tsx';
@@ -217,10 +216,9 @@ export function DataPage() {
         </ButtonRow>
         <Fineprint>
           Imports are merged into your accounts. Re-imports of the same archive are deduplicated.
-          Back up the PostgreSQL volume and token key separately for full recovery.
+          Back up the database and token key separately for full recovery.
         </Fineprint>
       </SettingsCard>
-      <MonarchImportCard />
     </>
   );
 }

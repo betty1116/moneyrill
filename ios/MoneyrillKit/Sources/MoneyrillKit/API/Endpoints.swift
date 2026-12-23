@@ -1,4 +1,4 @@
-// One typed function per endpoint (server/routes/*). Connecting a bank (link, exchange, sandbox samples) is left to
+// One typed function per endpoint (server-go/internal/httpapi). Connecting a bank (link, exchange, sandbox samples) is left to
 // the web app on purpose.
 import Foundation
 

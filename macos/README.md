@@ -1,13 +1,13 @@
 # Moneyrill for Mac (first shell)
 
-A SwiftUI app that carries its own server and database. It shows the existing web UI in a `WKWebView`; the UI, the API and
+A SwiftUI app that carries its own server, which keeps the data in one SQLite file. It shows the existing web UI in a `WKWebView`; the UI, the API and
 the data formats are the ones of the Docker version. Nothing here is distributed or notarized yet.
 
 ```
 Moneyrill.app
  ├─ SwiftUI window ── WKWebView ── http://localhost:3041 (sandbox) / 3043 (production)
- ├─ Resources/moneyrill-server     the Go server (server-go/), with the web UI inside, listens on 127.0.0.1 only
- └─ PostgreSQL 17                  Unix socket only (listen_addresses=''), data in ~/Library/Application Support/Moneyrill/<mode>/pg
+ └─ Resources/moneyrill-server     the Go server (server-go/), with the web UI inside, listens on 127.0.0.1 only
+      └─ SQLite                    ~/Library/Application Support/Moneyrill/<mode>/db/moneyrill.db
 ```
 
 - **Secrets:** the key that encrypts Plaid tokens is made on first start and kept in the login Keychain
@@ -28,20 +28,24 @@ Moneyrill.app
   stops itself. Settings
   also has keep-awake and open-at-login. A server whose app disappeared stops itself.
 - **Backups:** the server makes an encrypted backup each day while the app runs (and on opening after a missed day),
-  keeps 14, and checks each one by reading it back. Same format as `scripts/backup.sh`, so a Docker backup restores
-  here and the reverse. The key that encrypts them is the recovery key, in the Keychain: Settings → Backups → Copy key.
-  To restore: `BACKUP_KEY=… moneyrill-server decrypt-backup FILE | pg_restore -d DATABASE`.
+  keeps 14, and checks each one by reading it back. They are `.db.enc` files; the `.dump.enc` ones from before SQLite stay
+  where they are and are never removed. The key that encrypts them is the recovery key, in the Keychain: Settings → Backups
+  → Copy key. To restore into an empty Moneyrill: Settings → Move in. To check one: run
+  `moneyrill-server check-backup FILE` with `BACKUP_KEY` set.
+- **Data from before SQLite:** `macos/scripts/convert-data.sh sandbox|production` converts a copy of the old PostgreSQL
+  folder (`<mode>/pg`), compares every value, and leaves the old folder as it is. Until then the app refuses to start that
+  mode, rather than start empty.
 - **Recovery key:** the only key the owner saves. The database holds a copy of the bank key (`TOKEN_KEY`) and the Plaid keys,
   encrypted with the recovery key (`settings.key_copy`, `server-go/internal/backup/keycopy.go`), so it is in every backup too.
   At start, a bank key missing from the Keychain is taken from that copy; when the recovery key is gone as well the app
   asks for it (or for the bank key itself, for data from Docker) instead of making new keys. "I don't have it" makes new
   ones: history stays, banks have to be added again. A key macOS refuses to hand over (Deny) is never replaced. The
   consequence: a backup and the recovery key together open the bank connections, so keep them apart.
-- **Starts with the app, not the window:** the database and the server start at launch, so a relaunch with the window
+- **Starts with the app, not the window:** the server starts at launch, so a relaunch with the window
   closed (it runs on from the menu bar) still serves the phone.
-- **Time Machine:** keeps `backups/` but not the live database (`pg/`) or the Tailscale keys (`tailscale/`); the app
+- **Time Machine:** keeps `backups/` but not the live database (`db/`) or the Tailscale keys (`tailscale/`); the app
   marks those two at each start.
-- **Restarts:** if the server or the database stops on its own, the app starts both again within about ten seconds, on
+- **Restarts:** if the server stops on its own, the app starts it again within about ten seconds, on
   the same port (it gives up and says so after four restarts in five minutes). A server whose app is gone stops itself.
 - **First run:** a new installation asks how to start: your own accounts, demo data to look around in, or a backup from another
   Moneyrill. Until then it makes no database and starts no server. Then one step at a time: passphrase, recovery key,
@@ -51,7 +55,7 @@ Moneyrill.app
 - **Development:** `MONEYRILL_SUPPORT_DIR` and `MONEYRILL_KEYCHAIN_SERVICE` run a second copy on its own data, Keychain
   items, sign-in and preferences (`app.moneyrill.mac.copy`). Each ad hoc rebuild makes macOS ask again for Keychain items an earlier build created: sign with your own Apple Development certificate instead (`macos/Local.signing`, see `release.sh`), and `macos/scripts/install-local.sh` rebuilds and installs.
 - **Schedule:** the server runs the sync schedule itself (`RUN_WORKER=true`) while the app is open.
-- **Quitting** stops the server, then Postgres (`pg_ctl -m fast stop`).
+- **Quitting** stops the server, which closes the database.
 
 ## Native screens
 
@@ -85,26 +89,24 @@ opens in a second sheet, and the web view identifies as Safari). The browser UI 
 ## Build and run (development)
 
 ```sh
-brew install xcodegen                 # only to generate the Xcode project; PostgreSQL is built from source
+brew install xcodegen                 # only to generate the Xcode project
 npm run build                         # the web UI the server embeds
 cd macos && xcodegen generate
 xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Debug build
 ```
 
-The build compiles the Go server into the app (`scripts/build-server.sh`). PostgreSQL 17.12 is built from the official source by `scripts/build-postgres.sh` (pinned version and checksum, system
-libraries only: no ICU, OpenSSL or readline, which the app does not need) on the first build, cached in
-`~/Library/Caches/Moneyrill`, and copied into `Resources/postgres` (19 MB) by `scripts/bundle-postgres.sh`. No Homebrew
-needed. Logs: `~/Library/Application Support/Moneyrill/logs`.
+The build compiles the Go server into the app (`scripts/build-server.sh`). Logs: `~/Library/Application Support/Moneyrill/logs`.
 
 ## Moving an installation in
 
-Settings → Move in takes an encrypted backup of another installation (the Docker version's `scripts/backup.sh`, or another
-Mac) and its keys: only the recovery key for a backup of the Mac app, which carries the others and whose recovery key this
+Settings → Move in takes an encrypted backup of another installation (another Mac, or the Docker
+version once it runs on SQLite) and its keys: only the recovery key for a backup of the Mac app, which carries the others and whose recovery key this
 Mac goes on with; `backup.key` and `production.key` (or `token.key`) for Docker. It goes only into an empty Moneyrill: the server stops, `moneyrill-server
-import-backup` restores the backup into a scratch database, checks it is the same kind of installation (sandbox or
+import-backup` restores the backup into a scratch file, checks it is the same kind of installation (sandbox or
 production) and that the token key opens every bank connection in it, then puts it in place; the token key goes to the
 Keychain and the server starts again. Stop the other installation's syncing first: two installations must never sync
-the same bank connections. Checked with a backup made the `scripts/backup.sh` way: every row came across.
+the same bank connections. From a Docker installation still on PostgreSQL, `scripts/docker-to-mac.sh` makes that backup:
+see [From Docker to the Mac app](../docs/development/OPERATIONS.md#from-docker-to-the-mac-app).
 
 ## Releasing
 
@@ -121,7 +123,8 @@ has no updater, and before an update installs the app asks the server for a back
 
 ## Checked
 
-Checked (2026-12-19): `tests/integration.ts` passes on the source-built PostgreSQL with the app's own server binary, and
+Checked (2026-12-22): installed over the PostgreSQL version, the converted sandbox data shows, the first backup is made, a
+killed server comes back, quitting leaves nothing running. Before SQLite (2026-12-19): `tests/integration.ts` passes on the source-built PostgreSQL with the app's own server binary, and
 the app starts it and makes its backup with it. On an isolated copy: killing the server, or the database's postmaster, brought both back on the
 same port; a plain `kill` with the first-run sheet open stopped everything. Earlier: built with Xcode 27 and started: Postgres came up on its socket only, the server answered on 127.0.0.1:3041, the web UI
 rendered in the window (create-passphrase screen), the token key was in the Keychain, and closing the window stopped
@@ -130,7 +133,7 @@ the server and the database.
 ## Not done
 
 - A real release: signing with Developer ID, notarization and a Sparkle feed need the owner's Apple account and a
-  place to host the DMG and the appcast. `release.sh --dry-run` passes. Postgres is built for arm64
+  place to host the DMG and the appcast. `release.sh --dry-run` passes. The app is built for arm64
   only; an Intel build needs `ARCH=x86_64` and a universal app.
   A development build is signed ad hoc, so macOS asks again for Keychain access after each rebuild.
 - Plaid Link was not tried in this shell (only in the spike); production Plaid.

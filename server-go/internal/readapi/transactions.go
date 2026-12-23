@@ -3,27 +3,24 @@ package readapi
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
-	"math/big"
 	"net/url"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/betty1116/moneyrill/server-go/internal/db"
+	"github.com/betty1116/moneyrill/server-go/internal/money"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 )
 
 // Effective values: the user's date and category win over the provider's.
-const txSelect = `SELECT t.id,t.account_id,a.name AS account_name,a.mask AS account_mask,a.institution,a.included AS account_included,a.kind AS account_kind,
-  coalesce(t.user_date,t.date)::text AS date,t.date::text AS provider_date,t.user_date::text AS user_date,
-  t.amount,t.currency,t.name,t.merchant_name,t.pending,t.notes,t.source,
-  coalesce(uc.id,rc.id,ac.id,un.id) AS category_id,coalesce(uc.name,rc.name,ac.name,un.name) AS category_name,
+const txSelect = `SELECT t.id,t.account_id,a.name AS account_name,a.mask AS account_mask,a.institution,a.included AS "account_included:bool",a.kind AS account_kind,
+  CAST(coalesce(t.user_date,t.date) AS text) AS date,CAST(t.date AS text) AS provider_date,CAST(t.user_date AS text) AS user_date,
+  t.amount,t.currency,t.name,t.merchant_name,t.pending AS "pending:bool",t.notes,t.source,
+  coalesce(uc.id,rc.id,ac.id,un.id) AS "category_id:id",coalesce(uc.name,rc.name,ac.name,un.name) AS category_name,
   coalesce(uc.emoji,rc.emoji,ac.emoji,un.emoji) AS category_emoji,coalesce(uc.group_name,rc.group_name,ac.group_name,un.group_name) AS category_group,
-  t.rule_id,
-  CASE WHEN uc.id IS NOT NULL THEN 'user' WHEN rc.id IS NOT NULL THEN 'rule' WHEN ac.id IS NOT NULL AND ac.key<>'uncategorized' THEN 'auto' ELSE 'none' END AS category_source,
-  (SELECT coalesce(json_agg(json_build_object('id',s.id,'amount',s.amount::text,'notes',s.notes,'date',s.date::text,'category_id',coalesce(sc.id,un.id),'category_name',coalesce(sc.name,un.name),'category_emoji',coalesce(sc.emoji,un.emoji),'category_group',coalesce(sc.group_name,un.group_name)) ORDER BY s.sort_order,s.id),'[]'::json)
-    FROM transaction_splits s LEFT JOIN categories sc ON sc.id=s.category_id WHERE s.transaction_id=t.id) AS splits
+  t.rule_id AS "rule_id:id",
+  CASE WHEN uc.id IS NOT NULL THEN 'user' WHEN rc.id IS NOT NULL THEN 'rule' WHEN ac.id IS NOT NULL AND ac.key<>'uncategorized' THEN 'auto' ELSE 'none' END AS category_source
   FROM transactions t JOIN accounts a ON a.id=t.account_id
   LEFT JOIN categories uc ON uc.id=t.category_id
   LEFT JOIN categories rc ON rc.id=t.rule_category_id
@@ -35,58 +32,43 @@ const (
 	effectiveCategory = "coalesce(uc.id,rc.id,ac.id,un.id)"
 )
 
-const actSelect = `SELECT i.id,i.account_id,a.name AS account_name,a.mask AS account_mask,a.institution,a.included AS account_included,a.kind AS account_kind,
-  i.date::text AS date,i.amount::text AS amount,i.currency,i.name,i.notes,i.type,i.subtype,
-  trim_scale(i.quantity)::text AS quantity,trim_scale(i.price)::text AS price,trim_scale(i.fees)::text AS fees,
-  c.id AS category_id,i.category_id AS user_category_id,i.rule_id,c.name AS category_name,c.emoji AS category_emoji,c.group_name AS category_group,
+const actSelect = `SELECT i.id,i.account_id,a.name AS account_name,a.mask AS account_mask,a.institution,a.included AS "account_included:bool",a.kind AS account_kind,
+  CAST(i.date AS text) AS date,i.amount,i.currency,i.name,i.notes,i.type,i.subtype,
+  i.quantity,i.price,i.fees,
+  c.id AS "category_id:id",i.category_id AS "user_category_id:id",i.rule_id AS "rule_id:id",c.name AS category_name,c.emoji AS category_emoji,c.group_name AS category_group,
   s.symbol AS security_symbol,s.name AS security_name
   FROM investment_transactions i JOIN accounts a ON a.id=i.account_id
   LEFT JOIN categories c ON c.id=coalesce(i.category_id,i.rule_category_id)
   LEFT JOIN securities s ON s.id=i.security_id`
 
-var likeEscape = regexp.MustCompile(`[\\%_]`)
-
-func likePattern(q string) string {
-	return "%" + likeEscape.ReplaceAllString(strings.TrimSpace(q), `\$0`) + "%"
-}
-
-type splitPart struct {
-	ID       json.Number
-	Amount   string
-	Notes    *string
-	Date     *string
-	CatID    *json.Number `json:"category_id"`
-	CatName  *string      `json:"category_name"`
-	CatEmoji *string      `json:"category_emoji"`
-	CatGroup *string      `json:"category_group"`
-}
-
-func (p *splitPart) UnmarshalJSON(b []byte) error {
-	var raw struct {
-		ID       json.Number  `json:"id"`
-		Amount   string       `json:"amount"`
-		Notes    *string      `json:"notes"`
-		Date     *string      `json:"date"`
-		CatID    *json.Number `json:"category_id"`
-		CatName  *string      `json:"category_name"`
-		CatEmoji *string      `json:"category_emoji"`
-		CatGroup *string      `json:"category_group"`
+// splitsOf are the parts of each split transaction, as the API returns them, by transaction id.
+func (a API) splitsOf(ctx context.Context, txns []pgjson.Row) (map[string][]pgjson.Row, error) {
+	out := map[string][]pgjson.Row{}
+	if len(txns) == 0 {
+		return out, nil
 	}
-	if err := json.Unmarshal(b, &raw); err != nil {
-		return err
+	ids := make([]string, len(txns))
+	for i, r := range txns {
+		ids[i] = r.Get("id").(string)
 	}
-	*p = splitPart(raw)
-	return nil
-}
-
-func ptr(s *string) any {
-	if s == nil {
-		return nil
+	w := &sqlArgs{}
+	rows, err := db.QueryJSON(ctx, a.DB, `SELECT s.transaction_id,s.id AS "id:id",s.amount,s.notes,CAST(s.date AS text) AS date,coalesce(sc.id,un.id) AS "category_id:id",
+  coalesce(sc.name,un.name) AS category_name,coalesce(sc.emoji,un.emoji) AS category_emoji,coalesce(sc.group_name,un.group_name) AS category_group
+  FROM transaction_splits s LEFT JOIN categories sc ON sc.id=s.category_id LEFT JOIN categories un ON un.key='uncategorized'
+  WHERE s.transaction_id IN `+listOf(w, ids)+` ORDER BY s.sort_order,s.id`, w.params...)
+	if err != nil {
+		return nil, err
 	}
-	return *s
+	for _, r := range rows {
+		c := category(r)
+		if c == nil {
+			c = obj("id", int64(0), "name", nil, "emoji", nil, "group", nil)
+		}
+		id := r.Get("transaction_id").(string)
+		out[id] = append(out[id], obj("id", bigintNum(r.Get("id")), "amount", r.Get("amount"), "notes", r.Get("notes"), "date", r.Get("date"), "category", c))
+	}
+	return out, nil
 }
-
-func jnum(n json.Number) int64 { v, _ := n.Int64(); return v }
 
 // bigintNum is Number(x) for a bigint column pgjson gave as a string; nil stays null.
 func bigintNum(v any) any {
@@ -104,51 +86,65 @@ func category(r pgjson.Row) any {
 	return obj("id", bigintNum(r.Get("category_id")), "name", r.Get("category_name"), "emoji", r.Get("category_emoji"), "group", r.Get("category_group"))
 }
 
-// txShape is shape() in server/services/transactions.ts.
-func txShape(r pgjson.Row) (pgjson.Row, error) {
+// txShape is a bank, card or manual transaction as the API returns it.
+func txShape(r pgjson.Row, parts []pgjson.Row) (pgjson.Row, error) {
 	var out pgjson.Row
 	for _, k := range r.Keys() {
 		switch k {
-		case "category_id", "category_name", "category_emoji", "category_group", "splits":
+		case "category_id", "category_name", "category_emoji", "category_group":
 		default:
 			out.Set(k, r.Get(k))
 		}
 	}
-	var parts []splitPart
-	if raw, ok := r.Get("splits").(json.RawMessage); ok {
-		if err := json.Unmarshal(raw, &parts); err != nil {
+	splits := make([]any, 0, len(parts))
+	var sum money.Dec
+	for _, p := range parts {
+		v, err := money.Parse(p.Get("amount").(string))
+		if err != nil {
 			return out, err
 		}
+		sum = sum.Add(v)
+		splits = append(splits, p)
 	}
-	splits := make([]any, 0, len(parts))
-	sum := new(big.Rat)
-	for _, p := range parts {
-		var cid any
-		if p.CatID != nil {
-			cid = jnum(*p.CatID)
-		} else {
-			cid = int64(0) // Number(null)
-		}
-		splits = append(splits, obj("id", jnum(p.ID), "amount", p.Amount, "notes", ptr(p.Notes), "date", ptr(p.Date),
-			"category", obj("id", cid, "name", ptr(p.CatName), "emoji", ptr(p.CatEmoji), "group", ptr(p.CatGroup))))
-		if v, ok := new(big.Rat).SetString(p.Amount); ok {
-			sum.Add(sum, v)
-		}
-	}
-	balanced := true
-	if len(parts) > 0 {
-		parent, _ := r.Get("amount").(string)
-		pv, ok := new(big.Rat).SetString(parent)
-		balanced = ok && sum.Cmp(pv) == 0
+	amount, err := money.Parse(r.Get("amount").(string))
+	if err != nil {
+		return out, err
 	}
 	out.Set("activity", "bank")
 	out.Set("splits", splits)
-	out.Set("split_balanced", balanced)
+	out.Set("split_balanced", len(parts) == 0 || sum.Equal(amount))
 	out.Set("category", category(r))
 	return out, nil
 }
 
-// actShape is shape() in server/services/investment-transactions.ts.
+func (a API) txShapes(ctx context.Context, rows []pgjson.Row) ([]pgjson.Row, error) {
+	splits, err := a.splitsOf(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pgjson.Row, len(rows))
+	for i, r := range rows {
+		if out[i], err = txShape(r, splits[r.Get("id").(string)]); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// trimmed is a stored decimal without its closing zeros: 5.000000000000 is 5.
+func trimmed(v any) any {
+	s, ok := v.(string)
+	if !ok {
+		return nil
+	}
+	d, err := money.Parse(s)
+	if err != nil {
+		return s
+	}
+	return d.String()
+}
+
+// actShape is a brokerage activity row as the API returns it.
 func actShape(r pgjson.Row) pgjson.Row {
 	source := "none"
 	if r.Get("user_category_id") != nil {
@@ -169,8 +165,8 @@ func actShape(r pgjson.Row) pgjson.Row {
 		"merchant_name", nil, "pending", false, "notes", r.Get("notes"), "source", "plaid",
 		"category", category(r), "category_source", source, "rule_id", bigintNum(r.Get("rule_id")),
 		"splits", []any{}, "split_balanced", true, "activity", "investment",
-		"investment", obj("type", r.Get("type"), "subtype", r.Get("subtype"), "quantity", r.Get("quantity"),
-			"price", r.Get("price"), "fees", r.Get("fees"), "security", sec),
+		"investment", obj("type", r.Get("type"), "subtype", r.Get("subtype"), "quantity", trimmed(r.Get("quantity")),
+			"price", trimmed(r.Get("price")), "fees", trimmed(r.Get("fees")), "security", sec),
 	)
 }
 
@@ -188,6 +184,15 @@ func (a *sqlArgs) add(sql string, value any) {
 func (a *sqlArgs) param(value any) string {
 	a.params = append(a.params, value)
 	return "$" + strconv.Itoa(len(a.params))
+}
+
+// listOf adds the values as parameters and returns "($1,$2,...)", for IN.
+func listOf[T any](a *sqlArgs, values []T) string {
+	names := make([]string, len(values))
+	for i, v := range values {
+		names[i] = a.param(v)
+	}
+	return "(" + strings.Join(names, ",") + ")"
 }
 
 type cursorKey struct{ date, id string }
@@ -218,8 +223,8 @@ func (a API) Transactions(ctx context.Context, query url.Values) (any, error) {
 	// A split transaction is in a date range when the transaction or any of its parts is.
 	inRange := func(op, value string) {
 		n := w.param(value)
-		part := `EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id AND coalesce(s.date,` + effectiveDate + `) ` + op + ` ` + n + `::date)`
-		w.where = append(w.where, `(`+effectiveDate+` `+op+` `+n+`::date OR `+part+`)`)
+		part := `EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id AND coalesce(s.date,` + effectiveDate + `) ` + op + ` ` + n + `)`
+		w.where = append(w.where, `(`+effectiveDate+` `+op+` `+n+` OR `+part+`)`)
 	}
 	if q.From != "" {
 		inRange(">=", q.From)
@@ -234,10 +239,10 @@ func (a API) Transactions(ctx context.Context, query url.Values) (any, error) {
 		w.add("t.account_id = ?", q.Account)
 	}
 	if len(q.Accounts) > 0 {
-		w.add("t.account_id = ANY(?::text[])", q.Accounts)
+		w.where = append(w.where, "t.account_id IN "+listOf(w, q.Accounts))
 	}
 	if q.Merchant != "" {
-		w.add("lower("+merchantSQL+") = lower(?)", q.Merchant)
+		w.where = append(w.where, db.Fold(a.DB, merchantSQL)+" = "+db.Fold(a.DB, w.param(q.Merchant)))
 	}
 	var categoryIDs []int64
 	if q.Category != 0 {
@@ -246,9 +251,9 @@ func (a API) Transactions(ctx context.Context, query url.Values) (any, error) {
 	categoryIDs = append(categoryIDs, q.Categories...)
 	if len(categoryIDs) > 0 {
 		// A split transaction belongs to every category its parts use; an unsplit one to its own.
-		n := w.param(categoryIDs)
-		w.where = append(w.where, `((`+effectiveCategory+` = ANY(`+n+`::bigint[]) AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id))
-        OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id AND coalesce(s.category_id,un.id)=ANY(`+n+`::bigint[])))`)
+		in := listOf(w, categoryIDs)
+		w.where = append(w.where, `((`+effectiveCategory+` IN `+in+` AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id))
+        OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id AND coalesce(s.category_id,un.id) IN `+in+`))`)
 	}
 	if q.Type != "" {
 		// Income or spending as the reports count it; pending transactions are not counted, so not listed either.
@@ -258,31 +263,29 @@ func (a API) Transactions(ctx context.Context, query url.Values) (any, error) {
         OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id AND `+lineKindSQL("coalesce(s.category_id,un.id)", "s.amount")+` = `+n+`))`)
 	}
 	if strings.TrimSpace(q.Q) != "" {
-		n := w.param(likePattern(q.Q))
-		w.where = append(w.where, `(t.name ILIKE `+n+` OR t.merchant_name ILIKE `+n+` OR t.notes ILIKE `+n+` OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id AND s.notes ILIKE `+n+`))`)
+		n := w.param(strings.TrimSpace(q.Q))
+		w.where = append(w.where, `(`+db.Contains(a.DB, "t.name", n)+` OR `+db.Contains(a.DB, "t.merchant_name", n)+` OR `+db.Contains(a.DB, "t.notes", n)+
+			` OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id AND `+db.Contains(a.DB, "s.notes", n)+`))`)
 	}
 	// The count a merchant's "View N transactions" link shows ignores paging.
 	unpaged := sqlArgs{where: append([]string{}, w.where...), params: append([]any{}, w.params...)}
+	byID := db.Pick(a.DB, `t.id COLLATE "C"`, "t.id") // in byte order
 	var cur *cursorKey
 	if q.Cursor != "" {
 		if cur, err = decodeCursor(q.Cursor); err != nil {
 			return nil, err
 		}
 		d, i := w.param(cur.date), w.param(cur.id)
-		w.where = append(w.where, `(`+effectiveDate+`, t.id COLLATE "C") < (`+d+`::date, `+i+` COLLATE "C")`)
+		w.where = append(w.where, `(`+effectiveDate+`, `+byID+`) < (`+d+`, `+i+`)`)
 	}
 	lim := w.param(q.Limit + 1)
-	bankRows, err := pgjson.Query(ctx, a.DB, txSelect+` WHERE `+strings.Join(w.where, " AND ")+` ORDER BY `+effectiveDate+` DESC, t.id COLLATE "C" DESC LIMIT `+lim, w.params...)
+	bankRows, err := db.QueryJSON(ctx, a.DB, txSelect+` WHERE `+strings.Join(w.where, " AND ")+` ORDER BY `+effectiveDate+` DESC, `+byID+` DESC LIMIT `+lim, w.params...)
 	if err != nil {
 		return nil, err
 	}
-	rows := make([]pgjson.Row, 0, len(bankRows))
-	for _, r := range bankRows {
-		s, err := txShape(r)
-		if err != nil {
-			return nil, err
-		}
-		rows = append(rows, s)
+	rows, err := a.txShapes(ctx, bankRows)
+	if err != nil {
+		return nil, err
 	}
 	// Brokerage activity sits in its own table; it has no merchant, and the Transactions page hides it by default.
 	if q.Investments != "hide" && q.Merchant == "" {
@@ -330,34 +333,35 @@ func (a API) Transactions(ctx context.Context, query url.Values) (any, error) {
 func (a API) activity(ctx context.Context, q TxQuery, categories []int64, cur *cursorKey) ([]pgjson.Row, error) {
 	w := &sqlArgs{where: []string{"i.removed_at IS NULL"}}
 	if q.From != "" {
-		w.add("i.date >= ?::date", q.From)
+		w.add("i.date >= ?", q.From)
 	}
 	if q.To != "" {
-		w.add("i.date <= ?::date", q.To)
+		w.add("i.date <= ?", q.To)
 	}
 	if q.Account != "" {
 		w.add("i.account_id = ?", q.Account)
 	}
 	if len(q.Accounts) > 0 {
-		w.add("i.account_id = ANY(?::text[])", q.Accounts)
+		w.where = append(w.where, "i.account_id IN "+listOf(w, q.Accounts))
 	}
 	// Your category, else a rule's: the one the row counts under.
 	const cat = "coalesce(i.category_id,i.rule_category_id)"
 	if len(categories) > 0 {
-		w.add(cat+" = ANY(?::bigint[])", categories)
+		w.where = append(w.where, cat+" IN "+listOf(w, categories))
 	}
 	if q.Type != "" {
 		w.add(cat+" IS NOT NULL AND i.currency='USD' AND "+lineKindSQL(cat, "i.amount")+" = ?", q.Type)
 	}
 	if strings.TrimSpace(q.Q) != "" {
-		w.add("(i.name ILIKE ? OR i.notes ILIKE ? OR s.symbol ILIKE ? OR s.name ILIKE ?)", likePattern(q.Q))
+		n := w.param(strings.TrimSpace(q.Q))
+		w.where = append(w.where, `(`+db.Contains(a.DB, "i.name", n)+` OR `+db.Contains(a.DB, "i.notes", n)+` OR `+db.Contains(a.DB, "s.symbol", n)+` OR `+db.Contains(a.DB, "s.name", n)+`)`)
 	}
 	if cur != nil {
 		d, i := w.param(cur.date), w.param(cur.id)
-		w.where = append(w.where, `(i.date, i.id) < (`+d+`::date, `+i+`)`)
+		w.where = append(w.where, `(i.date, i.id) < (`+d+`, `+i+`)`)
 	}
 	lim := w.param(q.Limit + 1)
-	rows, err := pgjson.Query(ctx, a.DB, actSelect+` WHERE `+strings.Join(w.where, " AND ")+` ORDER BY i.date DESC, i.id DESC LIMIT `+lim, w.params...)
+	rows, err := db.QueryJSON(ctx, a.DB, actSelect+` WHERE `+strings.Join(w.where, " AND ")+` ORDER BY i.date DESC, i.id DESC LIMIT `+lim, w.params...)
 	if err != nil {
 		return nil, err
 	}
@@ -370,17 +374,20 @@ func (a API) activity(ctx context.Context, q TxQuery, categories []int64, cur *c
 
 // OneTransaction is oneTransaction(): one shaped bank row, or nil when it does not exist (or is removed).
 func (a API) OneTransaction(ctx context.Context, id string) (pgjson.Row, error) {
-	rows, err := pgjson.Query(ctx, a.DB, txSelect+` WHERE t.id=$1 AND t.removed_at IS NULL`, id)
+	rows, err := db.QueryJSON(ctx, a.DB, txSelect+` WHERE t.id=$1 AND t.removed_at IS NULL`, id)
 	if err != nil || len(rows) == 0 {
 		return pgjson.Row{}, err
 	}
-	s, err := txShape(rows[0])
-	return s, err
+	out, err := a.txShapes(ctx, rows)
+	if err != nil {
+		return pgjson.Row{}, err
+	}
+	return out[0], nil
 }
 
 // OneActivity is oneActivity(): one shaped brokerage row, or false when there is none.
 func (a API) OneActivity(ctx context.Context, id string) (pgjson.Row, bool, error) {
-	rows, err := pgjson.Query(ctx, a.DB, actSelect+` WHERE i.id=$1 AND i.removed_at IS NULL`, id)
+	rows, err := db.QueryJSON(ctx, a.DB, actSelect+` WHERE i.id=$1 AND i.removed_at IS NULL`, id)
 	if err != nil || len(rows) == 0 {
 		return pgjson.Row{}, false, err
 	}

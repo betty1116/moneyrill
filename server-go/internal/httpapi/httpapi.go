@@ -1,5 +1,5 @@
-// Package httpapi is the HTTP surface. This first slice has the guards every /api request passes (Host, Origin,
-// cross-site, no-store, security headers) and GET /api/health; the other routes of server/routes/* follow.
+// Package httpapi is the HTTP surface. The guards every /api request passes (Host, Origin,
+// cross-site, no-store, security headers) and GET /api/health, and the routes.
 package httpapi
 
 import (
@@ -12,11 +12,10 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
 	"github.com/betty1116/moneyrill/server-go/internal/auth"
 	"github.com/betty1116/moneyrill/server-go/internal/config"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/hosts"
 	"github.com/betty1116/moneyrill/server-go/internal/overview"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
@@ -28,7 +27,7 @@ import (
 // Deps is what the routes use: sign-in, the database, and the built web UI (nil when not built).
 type Deps struct {
 	Auth *auth.Service
-	DB   *pgxpool.Pool
+	DB   *db.DB
 	UI   fs.FS
 }
 

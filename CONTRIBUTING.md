@@ -7,14 +7,15 @@ Contributions are welcome: bug fixes, tests, documentation, and features that fi
 ```sh
 git clone <your fork> && cd moneyrill
 npm ci                       # also installs the git hooks (format, lint, types and tests before every commit)
-npm run check                # the same checks CI runs
+npm run check                # format, lint, types and UI tests
+npm run test:go              # server tests (needs Go: https://go.dev/dl)
 ./scripts/setup.sh staging && ./scripts/deploy.sh staging   # demo data at http://localhost:3002
 ```
 
 1. Open an issue first for anything larger than a small fix, so we agree it fits.
 2. Branch from `main`, keep the pull request to one purpose, and add tests with the behaviour change.
 3. Never include real financial data, account numbers, tokens or keys in code, tests, screenshots or issues. Use obviously fake values (`Example Bank`, `1111`). `./scripts/scan-secrets.sh` checks for common mistakes.
-4. Database changes are new numbered, additive migrations in `server/db/migrations/`; never edit an applied one.
+4. Database changes are new numbered, additive migrations in `server-go/migrations/`; never edit an applied one.
 5. Open the pull request; CI must pass. The maintainer merges and releases.
 
 Everything below describes the maintainer's own flow (staging, pull request, merge gate, release). You do not need it to contribute, but it explains what happens after you open a pull request.
@@ -42,8 +43,8 @@ Check what others (other sessions, other machines) already put on main: `git log
 ## 2. Change, test, commit
 
 - Add or update tests with the behaviour change. Database changes are new numbered migrations in
-  `server/db/migrations/`, additive only (never edit an applied one).
-- `npm run check` runs everything (format, lint, types, server tests, UI tests). The pre-commit hook runs it.
+  `server-go/migrations/`, additive only (never edit an applied one).
+- `npm run check` runs the UI checks (format, lint, types, UI tests) and the pre-commit hook runs it. For a server change also run `./scripts/integration.sh`: the Go tests and the API test on a disposable PostgreSQL (needs Go and Docker).
 - Update `README.md` / `TODO.md` / `docs/` when behaviour, commands or limits change. For a new feature or a big change, keep **all** the docs in sync in the same pull request, above all the feature's spec in `docs/specs/` (see [Keeping the docs in sync](docs/specs/README.md#keeping-the-docs-in-sync)).
 
 ## 3. Try it on staging (fake data)
@@ -64,14 +65,14 @@ Click through what you changed. Staging never holds real data and never touches 
 ```
 
 The **local gate** is `./scripts/ship.sh --stage-only` on the pushed, clean branch: format, lint, types, unit and UI
-tests, the migrations on an empty database and the API integration test on a disposable PostgreSQL
+tests, the server tests on an empty database and the API integration test on a disposable PostgreSQL
 (`./scripts/integration.sh`), the staging deploy (which builds the image and runs the tests inside it) and the staging
 smoke test. When all of it passes, `ship.sh` records that exact commit as verified in `.releases/history.log`, and
 `merge-pr.sh` then merges it without waiting for a GitHub runner. A new push needs a new run, because the gate is per
 commit. `merge-pr.sh` never merges a commit whose CI has failed, and a commit that has not passed the local gate needs a
 green CI instead.
 
-CI (`.github/workflows/ci.yml`, one `check` job: format, lint, types, tests, build, migrations, API integration)
+CI (`.github/workflows/ci.yml`, one `check` job: format, lint, types, UI and server tests, build, API integration)
 keeps running on every pull request and on `main`; its result is the second opinion, and `ship.sh --promote-only`
 refuses a commit whose CI has failed. Merges are squashed, one commit per pull request.
 

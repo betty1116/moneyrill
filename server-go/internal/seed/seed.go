@@ -1,23 +1,20 @@
 // Package seed makes the made-up demo data of staging and the Mac app's demo mode: six simulated accounts with 550
 // days of balances and holdings, 90 days of transactions, 22 months of report history and three months of brokerage
-// activity. It is a port of server/db/seed.ts, deterministic (the only inputs are today's date and two fixed
+// activity. It is deterministic (the only inputs are today's date and two fixed
 // pseudo-random seeds) and never runs in production. Each part runs once, recorded in the settings table.
 package seed
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math"
 	"math/big"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/ledger"
+	"github.com/betty1116/moneyrill/server-go/internal/money"
 )
-
-const lock = 931875
 
 // toFixed is JavaScript's Number.prototype.toFixed: exact decimal value, ties away from zero (strconv rounds ties to even).
 func toFixed(v float64, digits int) string {
@@ -43,6 +40,14 @@ func toFixed(v float64, digits int) string {
 	return s
 }
 
+// fixed is the exact decimal toFixed prints.
+func fixed(v float64, digits int) money.Dec {
+	d, _ := money.Parse(toFixed(v, digits)) // always a number
+	return d
+}
+
+func cents(v float64) money.Dec { return fixed(v, 2) }
+
 // jsRound is Math.round: half rounds toward +infinity.
 func jsRound(x float64) float64 { return math.Floor(x + 0.5) }
 
@@ -59,39 +64,24 @@ func (g *lcg) next() float64 {
 func day(t time.Time) string { return t.UTC().Format("2006-01-02") }
 
 // Run does every seed that has not run yet. A no-op when the database already has them.
-func Run(ctx context.Context, pool pgxBeginner, now time.Time) error {
-	for _, step := range []func(context.Context, pgx.Tx, time.Time) error{accounts, transactions, reportHistory, investmentActivity} {
-		tx, err := pool.Begin(ctx)
+func Run(ctx context.Context, d *db.DB, now time.Time) error {
+	for _, step := range []func(context.Context, *db.Tx, time.Time) error{accounts, transactions, reportHistory, investmentActivity} {
+		err := d.Tx(ctx, func(tx *db.Tx) error {
+			if err := tx.Lock(ctx, db.LockSeed); err != nil {
+				return err
+			}
+			return step(ctx, tx, now)
+		})
 		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, fmt.Sprintf("SELECT pg_advisory_xact_lock(%d)", lock)); err != nil {
-			_ = tx.Rollback(ctx)
-			return err
-		}
-		if err := step(ctx, tx, now); err != nil {
-			_ = tx.Rollback(ctx)
-			return err
-		}
-		if err := tx.Commit(ctx); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-type pgxBeginner interface {
-	Begin(ctx context.Context) (pgx.Tx, error)
-}
-
-func exists(ctx context.Context, tx pgx.Tx, sql string) bool {
+func exists(ctx context.Context, tx *db.Tx, sql string) bool {
 	var one int
 	return tx.QueryRow(ctx, sql).Scan(&one) == nil
-}
-
-func jsonArg(v any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
 }
 
 type demoAccount struct {
@@ -123,7 +113,7 @@ var demoSecurities = []demoSecurity{
 }
 
 // accounts is seed(): the demo accounts and securities with 550 days of balances, holdings and benchmark levels.
-func accounts(ctx context.Context, tx pgx.Tx, now time.Time) error {
+func accounts(ctx context.Context, tx *db.Tx, now time.Time) error {
 	if exists(ctx, tx, "SELECT 1 FROM settings WHERE key='seeded'") {
 		return nil
 	}
@@ -139,31 +129,7 @@ func accounts(ctx context.Context, tx pgx.Tx, now time.Time) error {
 	}
 	today := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(), 12, 0, 0, 0, time.UTC)
 	const n = 550
-	type balance struct {
-		AccountID string `json:"account_id"`
-		Date      string `json:"date"`
-		Current   string `json:"current_balance"`
-		Prov      string `json:"provenance"`
-	}
-	type holding struct {
-		AccountID  string `json:"account_id"`
-		SecurityID string `json:"security_id"`
-		Date       string `json:"date"`
-		Quantity   string `json:"quantity"`
-		Price      string `json:"price"`
-		Value      string `json:"value"`
-		CostBasis  string `json:"cost_basis"`
-		Prov       string `json:"provenance"`
-	}
-	type bench struct {
-		Symbol string `json:"symbol"`
-		Date   string `json:"date"`
-		Level  string `json:"level"`
-		Prov   string `json:"provenance"`
-	}
-	var balances []balance
-	var holdings []holding
-	var benches []bench
+	var balances, holdings, benches [][]any
 	for i := 0; i <= n; i++ {
 		d := day(today.AddDate(0, 0, -n+i))
 		fi, fn := float64(i), float64(n)
@@ -179,7 +145,7 @@ func accounts(ctx context.Context, tx pgx.Tx, now time.Time) error {
 				factor = (0.7 + (0.6*float64((i+k*8)%30))/30) / (0.7 + (0.6*float64((n+k*8)%30))/30)
 			}
 			value := a.end * factor
-			balances = append(balances, balance{a.id, d, toFixed(value, 2), "simulated"})
+			balances = append(balances, []any{a.id, d, money.Amount(cents(value)), "simulated"})
 			if a.kind == "investment" {
 				weights := []float64{0.54, 0.24, 0.17, 0, 0, 0.05}
 				if k == 0 {
@@ -199,7 +165,7 @@ func accounts(ctx context.Context, tx pgx.Tx, now time.Time) error {
 					if j == 5 {
 						cost = v
 					}
-					holdings = append(holdings, holding{a.id, sec.id, d, toFixed(v/price, 8), toFixed(price, 6), toFixed(v, 2), toFixed(cost, 2), "simulated"})
+					holdings = append(holdings, []any{a.id, sec.id, d, money.Quantity(fixed(v/price, 8)), money.Amount(fixed(price, 6)), money.Amount(cents(v)), money.Amount(cents(cost)), "simulated"})
 				}
 			}
 		}
@@ -208,16 +174,16 @@ func accounts(ctx context.Context, tx pgx.Tx, now time.Time) error {
 			if j == 2 {
 				slope, wave = 0.04, 0.005
 			}
-			benches = append(benches, bench{symbol, d, toFixed(100*(1+slope*t+wave*math.Sin(fi/float64(20+j*5))), 8), "simulated"})
+			benches = append(benches, []any{symbol, d, money.Level(fixed(100*(1+slope*t+wave*math.Sin(fi/float64(20+j*5))), 8)), "simulated"})
 		}
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO balance_snapshots(account_id,date,current_balance,provenance) SELECT account_id,date,current_balance,provenance FROM jsonb_to_recordset($1::jsonb) AS x(account_id text,date date,current_balance numeric,provenance text)`, jsonArg(balances)); err != nil {
+	if err := db.Insert(ctx, tx, "balance_snapshots(account_id,date,current_balance,provenance)", balances); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO holding_snapshots SELECT account_id,security_id,date,quantity,price,value,cost_basis,provenance FROM jsonb_to_recordset($1::jsonb) AS x(account_id text,security_id text,date date,quantity numeric,price numeric,value numeric,cost_basis numeric,provenance text)`, jsonArg(holdings)); err != nil {
+	if err := db.Insert(ctx, tx, "holding_snapshots(account_id,security_id,date,quantity,price,value,cost_basis,provenance)", holdings); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO benchmark_observations SELECT symbol,date,level,provenance FROM jsonb_to_recordset($1::jsonb) AS x(symbol text,date date,level numeric,provenance text)`, jsonArg(benches)); err != nil {
+	if err := db.Insert(ctx, tx, "benchmark_observations(symbol,date,level,provenance)", benches); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO settings VALUES('seeded','true')`); err != nil {
@@ -228,33 +194,38 @@ func accounts(ctx context.Context, tx pgx.Tx, now time.Time) error {
 
 // demoTx is one made-up transaction. Amounts follow the provider sign: positive = money out.
 type demoTx struct {
-	ID       string  `json:"id"`
-	Account  string  `json:"account_id"`
-	Date     string  `json:"date"`
-	Amount   float64 `json:"amount"`
-	Name     string  `json:"name"`
-	Merchant *string `json:"merchant"`
-	Pending  bool    `json:"pending"`
-	PC       *string `json:"pc"`
-	PD       *string `json:"pd"`
-	Key      string  `json:"key"`
+	ID       string
+	Account  string
+	Date     string
+	Amount   float64
+	Name     string
+	Merchant *string
+	Pending  bool
+	PC       *string
+	PD       *string
+	Key      string
 }
 
 func sp(s string) *string { return &s }
 
 // transactions is seedTransactions(): about 120 rows over the last 90 days, once.
-func transactions(ctx context.Context, tx pgx.Tx, now time.Time) error {
+func transactions(ctx context.Context, tx *db.Tx, now time.Time) error {
 	if exists(ctx, tx, "SELECT 1 FROM settings WHERE key='seeded_transactions'") || !exists(ctx, tx, "SELECT 1 FROM accounts WHERE id='demo-checking'") {
 		return nil
 	}
-	rows := demoTransactions(now)
-	if _, err := tx.Exec(ctx, `INSERT INTO transactions(id,account_id,source,date,amount,name,merchant_name,pending,provider_category,provider_category_detailed,auto_category_key,provenance)
-       SELECT id,account_id,'plaid',date,amount,name,merchant,pending,pc,pd,key,'simulated'
-       FROM jsonb_to_recordset($1::jsonb) AS x(id text,account_id text,date date,amount numeric,name text,merchant text,pending boolean,pc text,pd text,key text)`, jsonArg(rows)); err != nil {
+	if err := insertTransactions(ctx, tx, demoTransactions(now)); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO settings VALUES('seeded_transactions','true')`)
 	return err
+}
+
+func insertTransactions(ctx context.Context, tx *db.Tx, rows []demoTx) error {
+	out := make([][]any, len(rows))
+	for i, r := range rows {
+		out[i] = []any{r.ID, r.Account, "plaid", r.Date, money.Amount(money.Float(r.Amount)), r.Name, r.Merchant, r.Pending, r.PC, r.PD, r.Key, "simulated"}
+	}
+	return db.Insert(ctx, tx, "transactions(id,account_id,source,date,amount,name,merchant_name,pending,provider_category,provider_category_detailed,auto_category_key,provenance)", out)
 }
 
 func demoTransactions(now time.Time) []demoTx {
@@ -301,30 +272,28 @@ func demoTransactions(now time.Time) []demoTx {
 }
 
 type demoSplit struct {
-	Txn    string  `json:"txn"`
-	Amount float64 `json:"amount"`
-	Key    string  `json:"key"`
-	Notes  string  `json:"notes"`
-	Ord    int     `json:"ord"`
-	Date   *string `json:"date"`
+	Txn    string
+	Amount float64
+	Key    string
+	Notes  string
+	Ord    int
+	Date   *string
 }
 
 // reportHistory is seedReportHistory(): 22 months of history before the 90-day rows, once.
-func reportHistory(ctx context.Context, tx pgx.Tx, now time.Time) error {
+func reportHistory(ctx context.Context, tx *db.Tx, now time.Time) error {
 	if exists(ctx, tx, "SELECT 1 FROM settings WHERE key='seeded_report_history'") || !exists(ctx, tx, "SELECT 1 FROM accounts WHERE id='demo-checking'") {
 		return nil
 	}
 	rows, splits := demoHistory(now)
-	if _, err := tx.Exec(ctx, `INSERT INTO transactions(id,account_id,source,date,amount,name,merchant_name,pending,provider_category,provider_category_detailed,auto_category_key,provenance)
-       SELECT id,account_id,'plaid',date,amount,name,merchant,false,pc,pd,key,'simulated'
-       FROM jsonb_to_recordset($1::jsonb) AS x(id text,account_id text,date date,amount numeric,name text,merchant text,pc text,pd text,key text)`, jsonArg(rows)); err != nil {
+	if err := insertTransactions(ctx, tx, rows); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO transaction_splits(transaction_id,amount,category_id,notes,sort_order,date)
-       SELECT x.txn,x.amount,c.id,x.notes,x.ord,x.date
-       FROM jsonb_to_recordset($1::jsonb) AS x(txn text,amount numeric,key text,notes text,ord int,date date)
-       JOIN categories c ON c.key=x.key`, jsonArg(splits)); err != nil {
-		return err
+	for _, p := range splits {
+		if _, err := tx.Exec(ctx, `INSERT INTO transaction_splits(transaction_id,amount,category_id,notes,sort_order,date)
+       SELECT $1,$2,id,$3,$4,$5 FROM categories WHERE key=$6`, p.Txn, money.Amount(money.Float(p.Amount)), p.Notes, p.Ord, p.Date, p.Key); err != nil {
+			return err
+		}
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO settings VALUES('seeded_report_history','true')`)
 	return err
@@ -410,29 +379,38 @@ func demoHistory(now time.Time) ([]demoTx, []demoSplit) {
 }
 
 type demoActivityRow struct {
-	ID       string   `json:"id"`
-	Account  string   `json:"account_id"`
-	Security *string  `json:"security_id"`
-	Date     string   `json:"date"`
-	Name     string   `json:"name"`
-	Type     string   `json:"type"`
-	Subtype  string   `json:"subtype"`
-	Amount   float64  `json:"amount"`
-	Quantity float64  `json:"quantity"`
-	Price    *float64 `json:"price"`
-	Fees     *float64 `json:"fees"`
+	ID       string
+	Account  string
+	Security *string
+	Date     string
+	Name     string
+	Type     string
+	Subtype  string
+	Amount   float64
+	Quantity float64
+	Price    *float64
+	Fees     *float64
 }
 
 func fp(v float64) *float64 { return &v }
 
 // investmentActivity is seedInvestmentActivity(): three months of brokerage activity, once.
-func investmentActivity(ctx context.Context, tx pgx.Tx, now time.Time) error {
+func investmentActivity(ctx context.Context, tx *db.Tx, now time.Time) error {
 	if exists(ctx, tx, "SELECT 1 FROM settings WHERE key='seeded_investment_activity'") || !exists(ctx, tx, "SELECT 1 FROM accounts WHERE id='demo-broker'") {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO investment_transactions(id,account_id,provider_id,security_id,date,name,type,subtype,amount,quantity,price,fees,provenance)
-       SELECT id,account_id,id,security_id,date,name,type,subtype,amount,quantity,price,fees,'simulated'
-       FROM jsonb_to_recordset($1::jsonb) AS x(id text,account_id text,security_id text,date date,name text,type text,subtype text,amount numeric,quantity numeric,price numeric,fees numeric)`, jsonArg(demoActivity(now))); err != nil {
+	var rows [][]any
+	optional := func(v *float64) any {
+		if v == nil {
+			return nil
+		}
+		return money.Amount(money.Float(*v))
+	}
+	for _, r := range demoActivity(now) {
+		rows = append(rows, []any{r.ID, r.Account, r.ID, r.Security, r.Date, r.Name, r.Type, r.Subtype,
+			money.Amount(money.Float(r.Amount)), money.Quantity(money.Float(r.Quantity)), optional(r.Price), optional(r.Fees), "simulated"})
+	}
+	if err := db.Insert(ctx, tx, "investment_transactions(id,account_id,provider_id,security_id,date,name,type,subtype,amount,quantity,price,fees,provenance)", rows); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO settings VALUES('seeded_investment_activity','true')`)

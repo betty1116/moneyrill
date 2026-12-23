@@ -11,15 +11,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/tokencrypto"
 )
 
 // ImportOptions moves an installation into this one from one of its encrypted backups (the Docker version's
 // scripts/backup.sh, or the Mac app's own). The server must not be running while it works.
 type ImportOptions struct {
-	File        string // the .dump.enc
+	File        string // the .db.enc (SQLite) or .dump.enc (PostgreSQL), as this installation
 	BackupKey   string // the key that encrypted it (secrets/backup.key in Docker)
 	TokenKey    string // its token key (secrets/token.key or production.key): opens its bank connections. "" for a backup of the Mac app, which carries a copy locked with the backup key
 	DatabaseURL string // this installation's database, which must be empty
@@ -60,6 +59,59 @@ func dbName(raw string) (string, error) {
 	return name, nil
 }
 
+// count checks that q is an undamaged Moneyrill database and says what is in it.
+func count(ctx context.Context, q *db.DB, sum *ImportSummary) error {
+	if db.Pick(q, "", "sqlite") != "" {
+		if err := q.Check(ctx); err != nil {
+			return err
+		}
+	}
+	var err error
+	if sum.Environment, err = readSetting(ctx, q, "environment"); err != nil || sum.Environment == "" {
+		return errors.New("this backup has no Moneyrill environment: it is not a Moneyrill database")
+	}
+	sum.Counts = map[string]int64{}
+	for _, t := range countedTables {
+		var n int64
+		if err := q.QueryRow(ctx, "SELECT count(*) FROM "+db.Ident(t)).Scan(&n); err != nil {
+			return err
+		}
+		sum.Counts[t] = n
+	}
+	return nil
+}
+
+// inspect checks what came in: the same kind of installation, and a token key that opens its bank connections.
+func inspect(ctx context.Context, q *db.DB, o ImportOptions, sum *ImportSummary) error {
+	if err := count(ctx, q, sum); err != nil {
+		return err
+	}
+	if sum.Environment != o.PlaidEnv {
+		return fmt.Errorf("this backup is from a %s installation and this one is %s: they never mix", sum.Environment, o.PlaidEnv)
+	}
+	tokenKey := o.TokenKey
+	if tokenKey == "" {
+		sealed, err := readKeyCopy(ctx, q)
+		if err != nil {
+			return err
+		}
+		k, err := openKeys(o.BackupKey, sealed)
+		if err != nil {
+			return errors.New("this backup carries no copy of its bank key: enter the bank key of the installation it came from too")
+		}
+		tokenKey, sum.Keys = k.TokenKey, &k
+	}
+	opened, all, err := connectionsOpened(ctx, q, tokenKey)
+	if err != nil {
+		return err
+	}
+	sum.TokensOpened, sum.Connections = int64(opened), int64(all)
+	if sum.TokensOpened < sum.Connections {
+		return fmt.Errorf("the token key opens %d of the %d bank connections in this backup: use the key of the installation the backup came from", sum.TokensOpened, sum.Connections)
+	}
+	return nil
+}
+
 // Import restores the backup into a scratch database, checks it, and only then puts it in place of the empty one.
 func Import(ctx context.Context, o ImportOptions) (ImportSummary, error) {
 	var sum ImportSummary
@@ -70,6 +122,9 @@ func Import(ctx context.Context, o ImportOptions) (ImportSummary, error) {
 		if _, err := tokencrypto.ParseKey(o.TokenKey, "the token key"); err != nil {
 			return sum, err
 		}
+	}
+	if path, ok := db.SQLitePath(o.DatabaseURL); ok {
+		return importSQLite(ctx, o, path)
 	}
 	target, err := dbName(o.DatabaseURL)
 	if err != nil {
@@ -83,12 +138,12 @@ func Import(ctx context.Context, o ImportOptions) (ImportSummary, error) {
 	if err := mustBeEmpty(ctx, o.DatabaseURL); err != nil {
 		return sum, err
 	}
-	admin, err := pgx.Connect(ctx, adminURL)
+	admin, err := db.Open(ctx, adminURL)
 	if err != nil {
 		return sum, err
 	}
-	defer admin.Close(ctx)
-	quoted := pgx.Identifier{scratch}.Sanitize()
+	defer admin.Close()
+	quoted := db.Ident(scratch)
 	if _, err := admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoted); err != nil {
 		return sum, err
 	}
@@ -118,7 +173,7 @@ func Import(ctx context.Context, o ImportOptions) (ImportSummary, error) {
 	if err := restore.Start(); err != nil {
 		return sum, err
 	}
-	derr := DecryptDump(in, f, o.BackupKey)
+	derr := decryptAs(in, f, o.BackupKey, postgresBackup)
 	in.Close()
 	rerr := restore.Wait()
 	if derr != nil {
@@ -129,47 +184,13 @@ func Import(ctx context.Context, o ImportOptions) (ImportSummary, error) {
 	}
 
 	// 3. Check what came in: the same kind of installation, and a token key that opens its bank connections.
-	db, err := pgx.Connect(ctx, scratchURL)
+	restored, err := db.Open(ctx, scratchURL)
 	if err != nil {
 		return sum, err
 	}
 	err = func() error {
-		defer db.Close(ctx)
-		if err := db.QueryRow(ctx, "SELECT value #>> '{}' FROM settings WHERE key='environment'").Scan(&sum.Environment); err != nil {
-			return errors.New("this backup has no Moneyrill environment: it is not a Moneyrill database")
-		}
-		if sum.Environment != o.PlaidEnv {
-			return fmt.Errorf("this backup is from a %s installation and this one is %s: they never mix", sum.Environment, o.PlaidEnv)
-		}
-		sum.Counts = map[string]int64{}
-		for _, t := range countedTables {
-			var n int64
-			if err := db.QueryRow(ctx, "SELECT count(*) FROM "+pgx.Identifier{t}.Sanitize()).Scan(&n); err != nil {
-				return err
-			}
-			sum.Counts[t] = n
-		}
-		tokenKey := o.TokenKey
-		if tokenKey == "" {
-			sealed, err := readKeyCopy(ctx, db)
-			if err != nil {
-				return err
-			}
-			k, err := openKeys(o.BackupKey, sealed)
-			if err != nil {
-				return errors.New("this backup carries no copy of its bank key: enter the bank key of the installation it came from too")
-			}
-			tokenKey, sum.Keys = k.TokenKey, &k
-		}
-		opened, all, err := connectionsOpened(ctx, db, tokenKey)
-		if err != nil {
-			return err
-		}
-		sum.TokensOpened, sum.Connections = int64(opened), int64(all)
-		if sum.TokensOpened < sum.Connections {
-			return fmt.Errorf("the token key opens %d of the %d bank connections in this backup: use the key of the installation the backup came from", sum.TokensOpened, sum.Connections)
-		}
-		return nil
+		defer restored.Close()
+		return inspect(ctx, restored, o, &sum)
 	}()
 	if err != nil {
 		return sum, err
@@ -179,10 +200,10 @@ func Import(ctx context.Context, o ImportOptions) (ImportSummary, error) {
 	if err := mustBeEmpty(ctx, o.DatabaseURL); err != nil { // nothing may have arrived meanwhile
 		return sum, err
 	}
-	if _, err := admin.Exec(ctx, "DROP DATABASE "+pgx.Identifier{target}.Sanitize()); err != nil {
+	if _, err := admin.Exec(ctx, "DROP DATABASE "+db.Ident(target)); err != nil {
 		return sum, fmt.Errorf("could not replace the empty database (is the server still running?): %w", err)
 	}
-	if _, err := admin.Exec(ctx, "ALTER DATABASE "+quoted+" RENAME TO "+pgx.Identifier{target}.Sanitize()); err != nil {
+	if _, err := admin.Exec(ctx, "ALTER DATABASE "+quoted+" RENAME TO "+db.Ident(target)); err != nil {
 		return sum, err
 	}
 	keep = true
@@ -191,17 +212,16 @@ func Import(ctx context.Context, o ImportOptions) (ImportSummary, error) {
 
 // mustBeEmpty refuses a database that holds accounts, transactions or bank connections.
 func mustBeEmpty(ctx context.Context, databaseURL string) error {
-	db, err := pgx.Connect(ctx, databaseURL)
+	q, err := db.Open(ctx, databaseURL)
 	if err != nil {
 		return err
 	}
-	defer db.Close(ctx)
-	var exists bool
-	if err := db.QueryRow(ctx, "SELECT to_regclass('public.accounts') IS NOT NULL").Scan(&exists); err != nil || !exists {
+	defer q.Close()
+	if exists, err := db.TableExists(ctx, q, "accounts"); err != nil || !exists {
 		return err // never migrated: empty
 	}
 	var n int64
-	if err := db.QueryRow(ctx, "SELECT (SELECT count(*) FROM accounts)+(SELECT count(*) FROM transactions)+(SELECT count(*) FROM connections)").Scan(&n); err != nil {
+	if err := q.QueryRow(ctx, "SELECT (SELECT count(*) FROM accounts)+(SELECT count(*) FROM transactions)+(SELECT count(*) FROM connections)").Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {

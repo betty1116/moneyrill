@@ -9,7 +9,7 @@ import { cashFlowReport, categoryReport, stubApi } from './fixture.ts';
 
 let calls: { url: string; method: string; body: any }[] = [];
 function serve(reports: { cashFlow?: any; categories?: any } = {}) {
-  vi.stubGlobal('fetch', vi.fn(stubApi(calls, [], undefined, reports)));
+  vi.stubGlobal('fetch', vi.fn(stubApi(calls, [], reports)));
 }
 beforeEach(() => {
   localStorage.clear();

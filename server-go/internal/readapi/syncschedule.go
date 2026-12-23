@@ -16,7 +16,7 @@ import (
 var hourSteps = []int{1, 2, 3, 4, 6, 8, 12}
 var timeRe = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 
-// Schedule is server/lib/sync-schedule.ts SyncSchedule. Frequency is empty when the deployment's cron has a shape the
+// Schedule is when syncs run. Frequency is empty when the deployment's cron has a shape the
 // Settings page cannot show.
 type Schedule struct {
 	Enabled   bool
@@ -137,8 +137,8 @@ func pad(s string) string {
 	return s
 }
 
-// CronSchedule is cronSchedule(): the schedule a cron expression stands for, or false for a shape Settings cannot show.
-// The result has Frequency, Every, Weekday, Day and Time set (the same defaults as the Node base object).
+// CronSchedule is the schedule a cron expression stands for, or false for a shape Settings cannot show.
+// The result has Frequency, Every, Weekday, Day and Time set.
 func CronSchedule(cron string) (Schedule, bool) {
 	f := strings.Fields(cron)
 	if len(f) != 5 || f[3] != "*" {
@@ -192,7 +192,7 @@ func (a API) SyncSchedule(ctx context.Context) (any, error) {
 			saved = &s
 		}
 	}
-	// The fallback's keys come out in the order the Node object literal builds them.
+	// The fallback's keys keep this order.
 	var fb pgjson.Row
 	fb.Set("enabled", true)
 	if c, ok := CronSchedule(a.Cfg.SyncCron); ok {

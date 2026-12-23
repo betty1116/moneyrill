@@ -145,7 +145,7 @@ export function CashFlowReport({
             : scope.from || scope.to
               ? 'No income or spending in this date range. Choose another range (Clear shows all time).'
               : production
-                ? 'No transactions yet. Reports appear after a bank or card account syncs, or after the Monarch import.'
+                ? 'No transactions yet. Reports appear after a bank or card account syncs.'
                 : 'No transactions yet. Load the sandbox samples in Settings, then sync.'}
         </p>
       </ReportCard>

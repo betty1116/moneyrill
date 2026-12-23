@@ -1,6 +1,7 @@
 // Package backup makes the Mac app's daily encrypted database backups. The file format is the one scripts/backup.sh
 // writes (`openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt`, the key file's text as the password), done here in Go so
-// the app needs no OpenSSL, and so a backup from Docker restores into the Mac app and the reverse.
+// the app needs no OpenSSL, and so a backup from Docker restores into the Mac app and the reverse. Inside is a pg_dump archive (.dump.enc), or the
+// SQLite database file itself (.db.enc).
 package backup
 
 import (
@@ -11,6 +12,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"io"
+	"strings"
 )
 
 const (
@@ -140,14 +142,36 @@ func Decrypt(out io.Writer, in io.Reader, password string) error {
 	return err
 }
 
-// DecryptDump is Decrypt for a pg_dump archive: the plain text must start with "PGDMP", which catches a wrong key at
-// once, before anything is written (the padding check alone lets about one wrong key in 16 through).
+// kind is what a backup holds, known by how its plain text starts.
+type kind struct{ start, what string }
+
+var (
+	postgresBackup = kind{"PGDMP", "PostgreSQL"}
+	sqliteBackup   = kind{"SQLite format 3\x00", "SQLite"}
+)
+
+// DecryptDump is Decrypt for a database backup: the plain text must start as a pg_dump archive or a SQLite file does,
+// which catches a wrong key at once, before anything is written (the padding check alone lets about one wrong key in
+// 16 through).
 func DecryptDump(out io.Writer, in io.Reader, password string) error {
-	return Decrypt(&dumpStart{w: out}, in, password)
+	return decryptAs(out, in, password, postgresBackup, sqliteBackup)
+}
+
+// decryptAs is DecryptDump for the given kinds only.
+func decryptAs(out io.Writer, in io.Reader, password string, want ...kind) error {
+	d := &dumpStart{w: out, want: want}
+	if err := Decrypt(d, in, password); err != nil {
+		return err
+	}
+	if !d.ok { // ended before it could be recognised
+		return ErrBadKey
+	}
+	return nil
 }
 
 type dumpStart struct {
 	w    io.Writer
+	want []kind
 	head []byte
 	ok   bool
 }
@@ -157,15 +181,26 @@ func (d *dumpStart) Write(p []byte) (int, error) {
 		return d.w.Write(p)
 	}
 	d.head = append(d.head, p...)
-	if len(d.head) < 5 {
+	starts := func(k kind) bool { return strings.HasPrefix(string(d.head), k.start) }
+	for _, k := range d.want {
+		if starts(k) {
+			d.ok = true
+			if _, err := d.w.Write(d.head); err != nil {
+				return 0, err
+			}
+			return len(p), nil
+		}
+	}
+	if len(d.head) < len(sqliteBackup.start) {
 		return len(p), nil
 	}
-	if string(d.head[:5]) != "PGDMP" {
-		return 0, ErrBadKey
+	for _, k := range []kind{postgresBackup, sqliteBackup} {
+		if starts(k) {
+			if k == postgresBackup {
+				return 0, errors.New("this backup is of a PostgreSQL installation: update that Moneyrill to a version with SQLite, then make a new backup there")
+			}
+			return 0, errors.New("this backup is of a " + k.what + " installation, and this one uses " + d.want[0].what)
+		}
 	}
-	d.ok = true
-	if _, err := d.w.Write(d.head); err != nil {
-		return 0, err
-	}
-	return len(p), nil
+	return 0, ErrBadKey
 }

@@ -4,19 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	neturl "net/url"
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	moneyrill "github.com/betty1116/moneyrill"
 	"github.com/betty1116/moneyrill/server-go/internal/config"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
+	"github.com/betty1116/moneyrill/server-go/internal/db/dbtest"
 	"github.com/betty1116/moneyrill/server-go/internal/migrate"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 )
 
-// Cases ported from tests/sync-schedule.test.ts.
 func TestScheduleCron(t *testing.T) {
 	at := Schedule{Every: 1, Weekday: 1, Day: 1, Time: "13:00"}
 	with := func(f func(*Schedule)) Schedule { s := at; f(&s); return s }
@@ -96,22 +93,14 @@ func TestSavedScheduleNeedsARealChoice(t *testing.T) {
 	}
 }
 
-// Needs TEST_DATABASE_URL: every read route runs against an empty migrated database and returns valid JSON.
-func TestRoutesOnAnEmptyDatabase(t *testing.T) {
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL not set")
-	}
+// Every read route runs against an empty migrated database and returns valid JSON.
+func TestRoutesOnAnEmptyDatabase(t *testing.T) { dbtest.Each(t, routesOnAnEmptyDatabase) }
+
+func routesOnAnEmptyDatabase(t *testing.T, pool *db.DB) {
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
+	if err := migrate.Run(ctx, pool, "sandbox", false); err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
-	if err := migrate.Run(ctx, pool, moneyrill.Migrations, "server/db/migrations", "sandbox", false); err != nil {
-		t.Fatal(err)
-	}
-	pool.Exec(ctx, "DELETE FROM settings WHERE key IN ('sync_schedule','cash_flows_from')") //nolint:errcheck
 	cfg, _ := config.Load(func(string) string { return "" })
 	a := API{DB: pool, Cfg: cfg}
 	for name, fn := range map[string]func(context.Context) (any, error){

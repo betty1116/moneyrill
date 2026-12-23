@@ -1,5 +1,5 @@
-// Package tokencrypto encrypts the Plaid access tokens stored in the database. Format, shared with
-// server/services/token-crypto.ts: base64( iv[12] | gcm tag[16] | ciphertext ), AES-256-GCM, key = 64 hex characters.
+// Package tokencrypto encrypts the Plaid access tokens stored in the database. The format is
+// fixed, or saved connections stop working: base64( iv[12] | gcm tag[16] | ciphertext ), AES-256-GCM, key = 64 hex characters.
 package tokencrypto
 
 import (
@@ -41,11 +41,11 @@ func Load(keyHex, path string) ([]byte, error) {
 	return KeyFromFile(path)
 }
 
-// ParseKey checks 64 hex characters (openssl rand -hex 32).
+// ParseKey checks 64 hex characters (openssl rand -hex 32). where names the key in the error.
 func ParseKey(text, where string) ([]byte, error) {
 	text = strings.TrimSpace(text)
 	if !keyShape.MatchString(text) {
-		return nil, fmt.Errorf("The token key %s must be 64 hex characters (openssl rand -hex 32).", where)
+		return nil, fmt.Errorf("%s must be 64 hex characters (openssl rand -hex 32).", where)
 	}
 	return hex.DecodeString(text)
 }
@@ -80,7 +80,7 @@ func Encrypt(key []byte, value string) (string, error) {
 // ErrWrongKey: the value was encrypted with another key (or is damaged), so it cannot be read again.
 var ErrWrongKey = errors.New("cannot decrypt: wrong key or damaged value")
 
-// Decrypt reverses Encrypt, and anything the Node server wrote.
+// Decrypt reverses Encrypt.
 func Decrypt(key []byte, value string) (string, error) {
 	b, err := base64.StdEncoding.DecodeString(value)
 	if err != nil || len(b) < 28 {

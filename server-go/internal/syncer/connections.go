@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
-	"github.com/jackc/pgx/v5"
+	"slices"
 
 	"github.com/betty1116/moneyrill/server-go/internal/apierr"
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 	"github.com/betty1116/moneyrill/server-go/internal/plaid"
 	"github.com/betty1116/moneyrill/server-go/internal/tokencrypto"
@@ -43,7 +43,7 @@ func (s *Service) updateMetadata(ctx context.Context, id, token string, item *pl
 			name = &n
 		} // best effort: the connection is already saved
 	}
-	_, err := s.DB.Exec(ctx, `UPDATE connections SET institution=coalesce($1,institution),consent_expires_at=$2 WHERE id=$3`, name, nonEmpty(item.ConsentExpirationTime), id)
+	_, err := s.DB.Exec(ctx, `UPDATE connections SET institution=coalesce($1,institution),consent_expires_at=$2 WHERE id=$3`, name, instant(item.ConsentExpirationTime), id)
 	return err
 }
 
@@ -123,7 +123,7 @@ func (s *Service) CreateLink(ctx context.Context, body any) (any, error) {
 	if connectionID != "" {
 		var enc string
 		err := s.DB.QueryRow(ctx, `SELECT token FROM connections WHERE id=$1 AND environment=$2 AND disconnected_at IS NULL`, connectionID, s.Cfg.PlaidEnv).Scan(&enc)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, db.ErrNoRows) {
 			return nil, apierr.Bad("Active connection not found")
 		}
 		if err != nil {
@@ -168,19 +168,15 @@ func (s *Service) CreateLink(ctx context.Context, body any) (any, error) {
 
 // Disconnect is POST /api/connections/:id/disconnect. Saved balances and history stay.
 func (s *Service) Disconnect(ctx context.Context, id string) (any, error) {
-	lock, err := s.DB.Acquire(ctx)
+	unlock, err := s.DB.Lock(ctx, db.LockSync)
 	if err != nil {
 		return nil, err
 	}
-	defer lock.Release()
-	if _, err := lock.Exec(ctx, `SELECT pg_advisory_lock($1)`, syncLock); err != nil {
-		return nil, err
-	}
-	defer func() { _, _ = lock.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, syncLock) }()
+	defer unlock()
 	var enc string
 	var disconnected bool
 	err = s.DB.QueryRow(ctx, `SELECT token, disconnected_at IS NOT NULL FROM connections WHERE id=$1 AND environment=$2`, id, s.Cfg.PlaidEnv).Scan(&enc, &disconnected)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, db.ErrNoRows) {
 		return nil, apierr.Bad("Connection not found")
 	}
 	if err != nil {
@@ -226,12 +222,11 @@ func (s *Service) SandboxSamples(ctx context.Context) (SyncResult, error) {
 		return SyncResult{}, apierr.New(403, "Sandbox samples are disabled in production")
 	}
 	for _, products := range [][]string{{"transactions"}, {"investments"}} {
-		j, _ := json.Marshal(products)
-		var n int
-		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM connections WHERE products @> $1::jsonb AND disconnected_at IS NULL`, string(j)).Scan(&n); err != nil {
+		connections, err := s.activeConnections(ctx)
+		if err != nil {
 			return SyncResult{}, err
 		}
-		if n > 0 {
+		if slices.ContainsFunc(connections, func(c connection) bool { return c.has(products[0]) }) {
 			continue
 		}
 		public, err := s.Plaid.SandboxPublicToken(ctx, "ins_109508", products)

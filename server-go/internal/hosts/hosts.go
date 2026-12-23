@@ -1,5 +1,5 @@
 // Package hosts decides which Host headers and Origins the API accepts: local only, unless LAN mode or a Tailscale
-// name is switched on. Port of server/lib/hosts.ts.
+// name is switched on.
 package hosts
 
 import (

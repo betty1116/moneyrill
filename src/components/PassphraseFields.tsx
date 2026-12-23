@@ -1,7 +1,7 @@
 import { Field } from './ui/form.tsx';
 import { Input } from './ui/input.tsx';
 
-// Same minimum as the server (server/auth/passphrase.ts); the server checks it again.
+// Same minimum as the server (server-go/internal/passphrase); the server checks it again.
 export const MIN_PASSPHRASE_LENGTH = 12;
 
 /** A new passphrase is good to send once it is long enough and typed twice the same. */

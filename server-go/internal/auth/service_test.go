@@ -2,7 +2,6 @@ package auth
 
 import "testing"
 
-// Cases ported from tests/auth.test.ts.
 func TestCookies(t *testing.T) {
 	if got := ReadCookie("a=1; sw_session=abc%20d; b=2", "sw_session"); got != "abc d" {
 		t.Fatal(got)

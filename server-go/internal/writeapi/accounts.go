@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/ledger"
+	"github.com/betty1116/moneyrill/server-go/internal/money"
 )
 
 func uuid4() string {
@@ -46,14 +46,18 @@ func (a API) CreateAccount(ctx context.Context, body any) (any, error) {
 	if institution == "" {
 		institution = "Manual account"
 	}
+	balance, err := stored(o["balance"], money.Amount, msg)
+	if err != nil {
+		return nil, err
+	}
 	id := uuid4()
-	err := a.Tx(ctx, func(tx pgx.Tx) error {
+	err = a.Tx(ctx, func(tx *db.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO accounts(id,name,institution,kind,currency,source,last_synced) VALUES($1,$2,$3,$4,'USD','manual',now())`,
 			id, strings.TrimSpace(name), institution, kind); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO balance_snapshots(account_id,date,current_balance,provenance) VALUES($1,CURRENT_DATE,$2,'manual')`,
-			id, jsString(o["balance"])); err != nil {
+			id, balance); err != nil {
 			return err
 		}
 		return ledger.Recompute(ctx, tx)
@@ -66,10 +70,10 @@ func (a API) CreateAccount(ctx context.Context, body any) (any, error) {
 
 // UpdateAccount is PATCH /api/accounts/:id: include or exclude an account, or set a manual account's balance.
 func (a API) UpdateAccount(ctx context.Context, id string, body any) (any, error) {
-	err := a.Tx(ctx, func(tx pgx.Tx) error {
+	err := a.Tx(ctx, func(tx *db.Tx) error {
 		var source string
 		err := tx.QueryRow(ctx, `SELECT source FROM accounts WHERE id=$1`, id).Scan(&source)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, db.ErrNoRows) {
 			return bad("Account not found")
 		}
 		if err != nil {
@@ -91,8 +95,12 @@ func (a API) UpdateAccount(ctx context.Context, id string, body any) (any, error
 			if !requiredAmount(bal) {
 				return bad("Balance must be a number")
 			}
+			balance, err := stored(bal, money.Amount, "Balance must be a number")
+			if err != nil {
+				return err
+			}
 			if _, err := tx.Exec(ctx, `INSERT INTO balance_snapshots(account_id,date,current_balance,provenance) VALUES($1,CURRENT_DATE,$2,'manual') ON CONFLICT(account_id,date) DO UPDATE SET current_balance=excluded.current_balance,observed_at=now()`,
-				id, jsString(bal)); err != nil {
+				id, balance); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx, `UPDATE accounts SET last_synced=now() WHERE id=$1`, id); err != nil {
@@ -118,7 +126,10 @@ func (a API) SetManualHoldings(ctx context.Context, accountID string, body any) 
 	if !ok || len(list) > 100 {
 		return nil, bad(msg)
 	}
-	type holding struct{ symbol, name, class, qty, price string }
+	type holding struct {
+		symbol, name, class string
+		qty, price          any
+	}
 	var hs []holding
 	for _, e := range list {
 		h, ok := asObj(e)
@@ -132,13 +143,18 @@ func (a API) SetManualHoldings(ctx context.Context, accountID string, body any) 
 		if !ok1 || utf16Len(sym) > 12 || !ok2 || !ok3 || !holdingNumber(h["quantity"], false) || !holdingNumber(h["price"], true) {
 			return nil, bad(msg)
 		}
-		hs = append(hs, holding{sym, name, class, jsString(h["quantity"]), jsString(h["price"])})
+		qty, err1 := stored(h["quantity"], money.Amount, msg)
+		price, err2 := stored(h["price"], money.Amount, msg)
+		if err1 != nil || err2 != nil {
+			return nil, bad(msg)
+		}
+		hs = append(hs, holding{sym, name, class, qty, price})
 	}
-	err := a.Tx(ctx, func(tx pgx.Tx) error {
+	err := a.Tx(ctx, func(tx *db.Tx) error {
 		var kind, source string
 		var holdingsAsOf *string
-		err := tx.QueryRow(ctx, `SELECT kind,source,holdings_as_of::text FROM accounts WHERE id=$1 FOR UPDATE`, accountID).Scan(&kind, &source, &holdingsAsOf)
-		if errors.Is(err, pgx.ErrNoRows) {
+		err := tx.QueryRow(ctx, `SELECT kind,source,CAST(holdings_as_of AS text) FROM accounts WHERE id=$1`+db.Pick(tx, " FOR UPDATE", ""), accountID).Scan(&kind, &source, &holdingsAsOf)
+		if errors.Is(err, db.ErrNoRows) {
 			return bad("Account not found")
 		}
 		if err != nil {
@@ -148,7 +164,7 @@ func (a API) SetManualHoldings(ctx context.Context, accountID string, body any) 
 		if kind == "investment" && !editable {
 			var n int
 			if err := tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM holding_snapshots WHERE account_id=$1
-       AND date=COALESCE($2::date,(SELECT max(date) FROM holding_snapshots WHERE account_id=$1)) LIMIT 1) x`, accountID, holdingsAsOf).Scan(&n); err != nil {
+       AND date=COALESCE($2,(SELECT max(date) FROM holding_snapshots WHERE account_id=$1)) LIMIT 1) x`, accountID, holdingsAsOf).Scan(&n); err != nil {
 				return err
 			}
 			editable = n == 0

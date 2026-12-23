@@ -1,19 +1,24 @@
 package readapi
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"math/big"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/betty1116/moneyrill/server-go/internal/db"
+	"github.com/betty1116/moneyrill/server-go/internal/money"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 )
 
 const invalidReport = BadRequest("Invalid report filter: use real dates, with the start not after the end")
 
-// ReportQuery is reportQuery in server/lib/schemas.ts.
+// ReportQuery is the query string of the report routes.
 type ReportQuery struct {
 	From, To, Merchant, Interval, Type, BreakdownFrom, BreakdownTo, Today string
 	Accounts                                                              []string
@@ -97,7 +102,7 @@ func ParseReportQuery(v url.Values) (ReportQuery, error) {
 	return q, nil
 }
 
-// --- period arithmetic (server/lib/reports.ts) ---
+// --- period arithmetic ---
 
 func parts(v string) (y, m, d int) {
 	y, _ = strconv.Atoi(v[:4])
@@ -236,109 +241,178 @@ func shareOf(amount, total string) float64 {
 	return toDP1(new(big.Rat).Mul(new(big.Rat).Quo(rat(amount), t), big.NewRat(100, 1)))
 }
 
-// --- queries ---
+// --- the lines a report adds up ---
 
-type typed struct {
-	sql    string
-	params []any
-}
+type reportCategory struct{ name, emoji, group, key, typ string }
 
-func baseSQL(q ReportQuery) typed {
-	w := &sqlArgs{}
-	var where []string
-	if len(q.Accounts) > 0 {
-		where = append(where, "l.account_id = ANY("+w.param(q.Accounts)+"::text[])")
-	}
-	if len(q.Categories) > 0 {
-		where = append(where, "l.category_id = ANY("+w.param(q.Categories)+"::bigint[])")
-	}
-	if q.Merchant != "" {
-		where = append(where, "lower(l.merchant) = lower("+w.param(q.Merchant)+")")
-	}
-	extra := ""
-	for _, c := range where {
-		extra += " AND " + c
-	}
-	sql := `WITH lines AS (` + linesSQL + `),
-    typed AS (
-      SELECT l.txn_id,l.date,l.category_id,l.merchant,c.name,c.emoji,g.name AS group_name,k.kind,
-        CASE k.kind WHEN 'income' THEN -l.amount ELSE l.amount END AS value
-      FROM lines l
-      JOIN categories c ON c.id=l.category_id
-      JOIN category_groups g ON g.id=c.group_id
-      CROSS JOIN LATERAL (SELECT ` + lineKindSQL("l.category_id", "l.amount") + ` AS kind) k
-      WHERE k.kind IN ('income','expense') ` + extra + `
-    )`
-	return typed{sql, w.params}
-}
+type categoryMap map[int64]reportCategory
 
-func rangeSQL(params *[]any, from, to string) string {
-	out := []string{"true"}
-	if from != "" {
-		*params = append(*params, from)
-		out = append(out, "date >= $"+strconv.Itoa(len(*params))+"::date")
-	}
-	if to != "" {
-		*params = append(*params, to)
-		out = append(out, "date <= $"+strconv.Itoa(len(*params))+"::date")
-	}
-	return strings.Join(out, " AND ")
-}
-
-type totalsRes struct {
-	income, expenses, net string
-	first, last           *string
-}
-
-func (t totalsRes) row() pgjson.Row {
-	return obj("income", t.income, "expenses", t.expenses, "net", t.net, "savings_rate", savingsRate(t.income, t.net))
-}
-
-func (a API) totals(ctx context.Context, q ReportQuery, from, to string) (totalsRes, error) {
-	b := baseSQL(q)
-	params := append([]any{}, b.params...)
-	cond := rangeSQL(&params, from, to)
-	rows, err := pgjson.Query(ctx, a.DB, b.sql+` SELECT
-         round(coalesce(sum(value) FILTER (WHERE kind='income'),0),2)::text AS income,
-         round(coalesce(sum(value) FILTER (WHERE kind='expense'),0),2)::text AS expenses,
-         round(coalesce(sum(value) FILTER (WHERE kind='income'),0) - coalesce(sum(value) FILTER (WHERE kind='expense'),0),2)::text AS net,
-         min(date)::text AS first_date, max(date)::text AS last_date
-       FROM typed WHERE `+cond, params...)
-	if err != nil {
-		return totalsRes{}, err
-	}
-	r := rows[0]
-	str := func(k string) *string {
-		if s, ok := r.Get(k).(string); ok {
-			return &s
-		}
-		return nil
-	}
-	return totalsRes{r.Get("income").(string), r.Get("expenses").(string), r.Get("net").(string), str("first_date"), str("last_date")}, nil
-}
-
-func (a API) slices(ctx context.Context, q ReportQuery, kind, from, to string) (pgjson.Rows, error) {
-	b := baseSQL(q)
-	params := append([]any{}, b.params...)
-	cond := rangeSQL(&params, from, to)
-	rows, err := pgjson.Query(ctx, a.DB, b.sql+` SELECT category_id,name,emoji,group_name,round(sum(value),2)::text AS amount
-       FROM typed WHERE kind='`+kind+`' AND `+cond+`
-       GROUP BY category_id,name,emoji,group_name ORDER BY sum(value) DESC,name`, params...)
+func (a API) reportCategories(ctx context.Context) (categoryMap, error) {
+	rows, err := a.DB.Query(ctx, `SELECT c.id,c.name,c.emoji,g.name,coalesce(c.key,''),g.type FROM categories c JOIN category_groups g ON g.id=c.group_id`)
 	if err != nil {
 		return nil, err
 	}
-	total := new(big.Rat)
-	for _, r := range rows {
-		total.Add(total, rat(r.Get("amount").(string)))
+	defer rows.Close()
+	out := categoryMap{}
+	for rows.Next() {
+		var id int64
+		var c reportCategory
+		if err := rows.Scan(&id, &c.name, &c.emoji, &c.group, &c.key, &c.typ); err != nil {
+			return nil, err
+		}
+		out[id] = c
 	}
-	ts := total.FloatString(2)
+	return out, rows.Err()
+}
+
+// kind is lineKindSQL in Go; "" for a line without a category.
+func (m categoryMap) kind(id *int64, amount money.Dec) string {
+	if id == nil {
+		return ""
+	}
+	c := m[*id]
+	if c.key == "uncategorized" {
+		if amount.IsNegative() {
+			return "income"
+		}
+		return "expense"
+	}
+	return c.typ
+}
+
+// line is one amount that counts: income and spending are both positive (a refund is negative spending).
+type line struct {
+	txn, date string
+	category  int64
+	kind      string
+	value     money.Dec
+}
+
+type lineSet struct {
+	lines      []line // by date
+	categories categoryMap
+}
+
+// reportLines are the income and spending lines that pass the filters, from one day to another ("" is open).
+func (a API) reportLines(ctx context.Context, q ReportQuery, from, to string) (*lineSet, error) {
+	cats, err := a.reportCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	w := &sqlArgs{where: []string{"l.category_id IS NOT NULL"}}
+	if len(q.Accounts) > 0 {
+		w.where = append(w.where, "l.account_id IN "+listOf(w, q.Accounts))
+	}
+	if len(q.Categories) > 0 {
+		w.where = append(w.where, "l.category_id IN "+listOf(w, q.Categories))
+	}
+	if q.Merchant != "" {
+		w.where = append(w.where, db.Fold(a.DB, "l.merchant")+"="+db.Fold(a.DB, w.param(q.Merchant)))
+	}
+	if from != "" {
+		w.add("l.date >= ?", from)
+	}
+	if to != "" {
+		w.add("l.date <= ?", to)
+	}
+	rows, err := a.DB.Query(ctx, `WITH lines AS (`+linesSQL+`) SELECT l.txn_id,CAST(l.date AS text),l.category_id,CAST(l.amount AS text) FROM lines l
+       WHERE `+strings.Join(w.where, " AND ")+` ORDER BY l.date`, w.params...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	set := &lineSet{categories: cats}
+	for rows.Next() {
+		var l line
+		var amount string
+		if err := rows.Scan(&l.txn, &l.date, &l.category, &amount); err != nil {
+			return nil, err
+		}
+		if l.value, err = money.Parse(amount); err != nil {
+			return nil, err
+		}
+		switch l.kind = cats.kind(&l.category, l.value); l.kind {
+		case "income":
+			l.value = l.value.Neg()
+		case "expense":
+		default:
+			continue
+		}
+		set.lines = append(set.lines, l)
+	}
+	return set, rows.Err()
+}
+
+// span is the first and last day with a line, nil when there is none.
+func (s *lineSet) span() (first, last *string) {
+	if len(s.lines) == 0 {
+		return nil, nil
+	}
+	return &s.lines[0].date, &s.lines[len(s.lines)-1].date
+}
+
+type sums struct{ income, expenses money.Dec }
+
+func (t *sums) add(l line) {
+	if l.kind == "income" {
+		t.income = t.income.Add(l.value)
+	} else {
+		t.expenses = t.expenses.Add(l.value)
+	}
+}
+
+func (t sums) series() seriesRow {
+	return seriesRow{t.income.StringFixed(2), t.expenses.StringFixed(2), t.income.Sub(t.expenses).StringFixed(2)}
+}
+
+func (s *lineSet) totals() pgjson.Row {
+	var t sums
+	for _, l := range s.lines {
+		t.add(l)
+	}
+	r := t.series()
+	return obj("income", r.income, "expenses", r.expenses, "net", r.net, "savings_rate", savingsRate(r.income, r.net))
+}
+
+func (s *lineSet) periods(interval string) map[string]seriesRow {
+	all := map[string]*sums{}
+	for _, l := range s.lines {
+		start := periodStart(l.date, interval)
+		if all[start] == nil {
+			all[start] = &sums{}
+		}
+		all[start].add(l)
+	}
+	out := map[string]seriesRow{}
+	for start, t := range all {
+		out[start] = t.series()
+	}
+	return out
+}
+
+// slices are the categories of one kind, the largest first, with their share of the total.
+func (s *lineSet) slices(kind string) pgjson.Rows {
+	byCategory := map[int64]money.Dec{}
+	for _, l := range s.lines {
+		if l.kind == kind {
+			byCategory[l.category] = byCategory[l.category].Add(l.value)
+		}
+	}
+	ids := slices.Collect(maps.Keys(byCategory))
+	slices.SortFunc(ids, func(a, b int64) int {
+		return cmp.Or(byCategory[b].Cmp(byCategory[a]), cmp.Compare(s.categories[a].name, s.categories[b].name))
+	})
+	var total money.Dec
+	for _, id := range ids {
+		total = total.Add(byCategory[id].Round(2))
+	}
 	out := pgjson.Rows{}
-	for _, r := range rows {
-		out = append(out, obj(
-			"category", obj("id", bigintNum(r.Get("category_id")), "name", r.Get("name"), "emoji", r.Get("emoji"), "group", r.Get("group_name")),
-			"amount", r.Get("amount"), "share", shareOf(r.Get("amount").(string), ts)))
+	for _, id := range ids {
+		c, amount := s.categories[id], byCategory[id].StringFixed(2)
+		out = append(out, obj("category", obj("id", id, "name", c.name, "emoji", c.emoji, "group", c.group),
+			"amount", amount, "share", shareOf(amount, total.StringFixed(2))))
 	}
-	return out, nil
+	return out
 }
 
 func strOrNil(p *string) any {
@@ -361,32 +435,18 @@ func (a API) ReportCashFlow(ctx context.Context, query url.Values) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	whole, err := a.totals(ctx, q, q.From, q.To)
+	whole, err := a.reportLines(ctx, q, q.From, q.To)
 	if err != nil {
 		return nil, err
 	}
-	b := baseSQL(q)
-	params := append([]any{}, b.params...)
-	cond := rangeSQL(&params, q.From, q.To)
-	bucket, err := pgjson.Query(ctx, a.DB, b.sql+` SELECT date_trunc('`+q.Interval+`',date)::date::text AS start,
-       round(coalesce(sum(value) FILTER (WHERE kind='income'),0),2)::text AS income,
-       round(coalesce(sum(value) FILTER (WHERE kind='expense'),0),2)::text AS expenses,
-       round(coalesce(sum(value) FILTER (WHERE kind='income'),0) - coalesce(sum(value) FILTER (WHERE kind='expense'),0),2)::text AS net
-     FROM typed WHERE `+cond+` GROUP BY 1 ORDER BY 1`, params...)
-	if err != nil {
-		return nil, err
-	}
-	byStart := map[string]seriesRow{}
-	for _, r := range bucket {
-		byStart[r.Get("start").(string)] = seriesRow{r.Get("income").(string), r.Get("expenses").(string), r.Get("net").(string)}
-	}
+	first, lastLine := whole.span()
 	from := q.From
-	if from == "" && whole.first != nil {
-		from = *whole.first
+	if from == "" && first != nil {
+		from = *first
 	}
 	last := ""
-	if whole.last != nil {
-		last = *whole.last
+	if lastLine != nil {
+		last = *lastLine
 	}
 	lastDay := last
 	if last != "" && q.Today != "" && q.Today > last {
@@ -398,7 +458,7 @@ func (a API) ReportCashFlow(ctx context.Context, query url.Values) (any, error) 
 	}
 	series := []any{}
 	if from != "" && to != "" {
-		series = fillPeriods(byStart, from, to, q.Interval, q.From != "")
+		series = fillPeriods(whole.periods(q.Interval), from, to, q.Interval, q.From != "")
 	}
 	bFrom, bTo := q.BreakdownFrom, q.BreakdownTo
 	if bFrom == "" {
@@ -407,38 +467,29 @@ func (a API) ReportCashFlow(ctx context.Context, query url.Values) (any, error) 
 	if bTo == "" {
 		bTo = q.To
 	}
-	narrowed := bFrom != q.From || bTo != q.To
 	var skipped int64
 	if err := a.DB.QueryRow(ctx, "SELECT count(*) AS n FROM transactions WHERE removed_at IS NULL AND currency<>'USD'").Scan(&skipped); err != nil {
 		return nil, err
 	}
-	bt := whole
-	if narrowed {
-		if bt, err = a.totals(ctx, q, bFrom, bTo); err != nil {
+	chosen := whole
+	if bFrom != q.From || bTo != q.To {
+		if chosen, err = a.reportLines(ctx, q, bFrom, bTo); err != nil {
 			return nil, err
 		}
 	}
-	income, err := a.slices(ctx, q, "income", bFrom, bTo)
-	if err != nil {
-		return nil, err
-	}
-	expenses, err := a.slices(ctx, q, "expense", bFrom, bTo)
-	if err != nil {
-		return nil, err
-	}
 	var bf, bto any = orNil(bFrom), orNil(bTo)
 	if bFrom == "" {
-		bf = strOrNil(whole.first)
+		bf = strOrNil(first)
 	}
 	if bTo == "" {
-		bto = strOrNil(whole.last)
+		bto = strOrNil(lastLine)
 	}
 	return obj(
 		"range", obj("from", orNil(q.From), "to", orNil(q.To)),
-		"totals", whole.row(),
+		"totals", whole.totals(),
 		"series", series,
-		"breakdown", obj("from", bf, "to", bto, "totals", bt.row(), "income", income, "expenses", expenses),
-		"first_date", strOrNil(whole.first), "last_date", strOrNil(whole.last),
+		"breakdown", obj("from", bf, "to", bto, "totals", chosen.totals(), "income", chosen.slices("income"), "expenses", chosen.slices("expense")),
+		"first_date", strOrNil(first), "last_date", strOrNil(lastLine),
 		"skipped_non_usd", skipped,
 	), nil
 }
@@ -449,29 +500,26 @@ func (a API) ReportCategories(ctx context.Context, query url.Values) (any, error
 	if err != nil {
 		return nil, err
 	}
-	b := baseSQL(q)
-	params := append(append([]any{}, b.params...), q.Type)
-	kind := "$" + strconv.Itoa(len(params))
-	cond := rangeSQL(&params, q.From, q.To)
-	rows, err := pgjson.Query(ctx, a.DB, b.sql+` SELECT count(DISTINCT txn_id)::int AS count,
-         round(coalesce(sum(value),0),2)::text AS total,
-         round(coalesce(max(value),0),2)::text AS largest,
-         min(date)::text AS first_date, max(date)::text AS last_date
-       FROM typed WHERE kind=`+kind+` AND `+cond, params...)
+	set, err := a.reportLines(ctx, q, q.From, q.To)
 	if err != nil {
 		return nil, err
 	}
-	r := rows[0]
-	list, err := a.slices(ctx, q, q.Type, q.From, q.To)
-	if err != nil {
-		return nil, err
+	set.lines = slices.DeleteFunc(set.lines, func(l line) bool { return l.kind != q.Type })
+	var total, largest money.Dec
+	txns := map[string]bool{}
+	for i, l := range set.lines {
+		total = total.Add(l.value)
+		if i == 0 || l.value.GreaterThan(largest) {
+			largest = l.value
+		}
+		txns[l.txn] = true
 	}
-	count := r.Get("count").(int64)
 	average := "0.00"
-	if count > 0 {
-		average = new(big.Rat).Quo(rat(r.Get("total").(string)), new(big.Rat).SetInt64(count)).FloatString(2)
+	if len(txns) > 0 {
+		average = new(big.Rat).Quo(rat(total.StringFixed(2)), big.NewRat(int64(len(txns)), 1)).FloatString(2)
 	}
-	return obj("type", q.Type, "total", r.Get("total"), "slices", list,
-		"summary", obj("count", count, "largest", r.Get("largest"), "average", average,
-			"first_date", r.Get("first_date"), "last_date", r.Get("last_date"))), nil
+	first, last := set.span()
+	return obj("type", q.Type, "total", total.StringFixed(2), "slices", set.slices(q.Type),
+		"summary", obj("count", len(txns), "largest", largest.StringFixed(2), "average", average,
+			"first_date", strOrNil(first), "last_date", strOrNil(last))), nil
 }

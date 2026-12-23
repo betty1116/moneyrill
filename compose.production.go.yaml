@@ -1,9 +1,0 @@
-# Production with the Go server image (Dockerfile.goserver), on top of compose.production.yaml. scripts/deploy.sh adds
-# it when the image carries the label org.moneyrill.server=go. Only what differs: a healthcheck without Node and the
-# worker's command.
-services:
-  app:
-    healthcheck:
-      test: [CMD, /moneyrill-server, healthcheck]
-  worker:
-    command: [worker]

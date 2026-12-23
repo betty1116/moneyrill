@@ -66,7 +66,7 @@ targets:
     entitlements:
       path: Moneyrill/Moneyrill.entitlements
       properties:
-        com.apple.security.app-sandbox: false # starts its own database and server, so it cannot be sandboxed (Developer ID, not the App Store)
+        com.apple.security.app-sandbox: false # starts its own server, so it cannot be sandboxed (Developer ID, not the App Store)
         com.apple.security.network.client: true
     settings:
       base:
@@ -76,7 +76,4 @@ targets:
     preBuildScripts:
       - name: Build the Go server into the app
         script: '"$SRCROOT/scripts/build-server.sh"'
-        basedOnDependencyAnalysis: false
-      - name: Bundle PostgreSQL into the app
-        script: '"$SRCROOT/scripts/bundle-postgres.sh"'
         basedOnDependencyAnalysis: false

@@ -1,12 +1,13 @@
-// Package migrate applies the numbered SQL migrations (server/db/migrations), exactly as server/db/migrate.ts does:
-// same schema_migrations table, same sha256 checksums, same advisory lock, same environment checks. A database
-// migrated by the Node server is recognised as up to date, and the other way round.
+// Package migrate applies the numbered SQL migrations (server-go/migrations, or migrations-sqlite for SQLite): the
+// schema_migrations table with sha256 checksums, an advisory lock, and the environment checks. A database migrated by
+// the earlier Node server is recognised as up to date, and that server accepts one migrated here (rollback).
 package migrate
 
 import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,10 +16,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
+	moneyrill "github.com/betty1116/moneyrill"
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 )
 
 var pattern = regexp.MustCompile(`^(\d{3})_[a-z0-9_]+\.sql$`)
@@ -50,9 +50,10 @@ func Checksum(sql string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Run applies pending migrations from dir inside one transaction, then confirms the database belongs to
+// Run applies the pending migrations of d's engine inside one transaction, then confirms the database belongs to
 // plaidEnv ("sandbox" or "production"). Applied migrations are never re-run, and editing one is refused.
-func Run(ctx context.Context, pool *pgxpool.Pool, files fs.FS, dir, plaidEnv string, production bool) (err error) {
+func Run(ctx context.Context, d *db.DB, plaidEnv string, production bool) error {
+	files, dir := moneyrill.Migrations, db.Pick(d, "server-go/migrations", "server-go/migrations-sqlite")
 	entries, err := fs.ReadDir(files, dir)
 	if err != nil {
 		return err
@@ -65,20 +66,17 @@ func Run(ctx context.Context, pool *pgxpool.Pool, files fs.FS, dir, plaidEnv str
 	if err != nil {
 		return err
 	}
-	tx, err := pool.Begin(ctx)
-	if err != nil {
+	return d.Tx(ctx, func(tx *db.Tx) error { return run(ctx, tx, files, dir, ordered, plaidEnv, production) })
+}
+
+func run(ctx context.Context, tx *db.Tx, files fs.FS, dir string, ordered []string, plaidEnv string, production bool) error {
+	if err := tx.Lock(ctx, db.LockMigrate); err != nil {
 		return err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback(ctx)
-		}
-	}()
-	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(931879)"); err != nil {
-		return err
-	}
-	if _, err = tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
-      version text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
+	if _, err := tx.Exec(ctx, db.Pick(tx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+      version text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`, `CREATE TABLE IF NOT EXISTS schema_migrations (
+      version TEXT NOT NULL PRIMARY KEY, checksum TEXT NOT NULL,
+      applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000Z','now'))) STRICT`)); err != nil {
 		return err
 	}
 	applied := map[string]string{}
@@ -110,7 +108,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, files fs.FS, dir, plaidEnv str
 			}
 			continue
 		}
-		// No arguments: simple protocol, so a file may hold many statements (and $$ bodies).
+		// No arguments, so a file may hold many statements (and $$ bodies).
 		if _, err = tx.Exec(ctx, sql); err != nil {
 			return fmt.Errorf("migration %s: %w", name, err)
 		}
@@ -119,13 +117,12 @@ func Run(ctx context.Context, pool *pgxpool.Pool, files fs.FS, dir, plaidEnv str
 		}
 		applog.Info("db.migration_applied", applog.Fields{"version": name})
 	}
-	var saved *string
-	switch e := tx.QueryRow(ctx, "SELECT value #>> '{}' FROM settings WHERE key='environment'").Scan(&saved); {
-	case errors.Is(e, pgx.ErrNoRows):
-	case e != nil:
-		return e
+	environment, _ := json.Marshal(plaidEnv)
+	saved := string(environment)
+	if err := tx.QueryRow(ctx, "SELECT CAST(value AS text) FROM settings WHERE key='environment'").Scan(&saved); err != nil && !errors.Is(err, db.ErrNoRows) {
+		return err
 	}
-	if saved != nil && *saved != plaidEnv {
+	if saved != string(environment) {
 		return errors.New("Database belongs to a different environment; refusing to start")
 	}
 	var mixed, demo bool
@@ -140,8 +137,6 @@ func Run(ctx context.Context, pool *pgxpool.Pool, files fs.FS, dir, plaidEnv str
 	if mixed || demo {
 		return errors.New("Database contains data from a different environment; refusing to start")
 	}
-	if _, err = tx.Exec(ctx, "INSERT INTO settings(key,value) VALUES('environment', to_jsonb($1::text)) ON CONFLICT DO NOTHING", plaidEnv); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	_, err = tx.Exec(ctx, "INSERT INTO settings(key,value) VALUES('environment', $1) ON CONFLICT DO NOTHING", string(environment))
+	return err
 }

@@ -11,7 +11,6 @@ on:
       - ios/**
       - macos/**
       - server-go/**
-      - server/db/migrations/**
       - src/**
       - public/**
       - index.html
@@ -45,10 +44,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: actions/cache@v6
-        with:
-          path: ~/Library/Caches/Moneyrill
-          key: postgres-${{ runner.arch }}-${{ hashFiles('macos/scripts/build-postgres.sh') }}
       - run: npm ci
       - run: brew install --quiet xcodegen
       # Builds it, checks every signature, starts it once on throwaway data and makes the DMG.
@@ -92,10 +87,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: actions/cache@v6
-        with:
-          path: ~/Library/Caches/Moneyrill
-          key: postgres-${{ runner.arch }}-${{ hashFiles('macos/scripts/build-postgres.sh') }}
       - run: npm ci
       - run: brew install --quiet xcodegen
       - name: Signing certificate and notarization key

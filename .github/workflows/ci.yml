@@ -43,30 +43,32 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Go server, first slice (vet, tests, migrations on an empty database)
+      - name: Server tests (vet, tests, migrations on an empty database)
         env:
-          TEST_DATABASE_URL: postgres://moneyrill:ci-only@localhost:5432/gotest
+          TEST_DATABASE_URL: postgres://moneyrill:ci-only@localhost:5432/gotest?sslmode=disable
         run: |
           psql -h localhost -U moneyrill -d moneyrill -c 'CREATE DATABASE gotest'
           npm run test:go
-      - name: Migrations on an empty database
+      - name: API integration test (disposable databases, PostgreSQL and SQLite)
         env:
-          DATABASE_URL: postgres://moneyrill:ci-only@localhost:5432/migtest
-        run: |
-          psql -h localhost -U moneyrill -d moneyrill -c 'CREATE DATABASE migtest'
-          npx tsx tests/migrations-db.ts
-      - name: API integration test (disposable database)
-        env:
-          DATABASE_URL: postgres://moneyrill:ci-only@localhost:5432/moneyrill
+          DATABASE_URL: postgres://moneyrill:ci-only@localhost:5432/moneyrill?sslmode=disable
           APP_ENV: staging
           PLAID_ENV: sandbox
+          MARKET_DATA: 'off'
         run: |
-          npm start > server.log 2>&1 &
+          go build -o "$RUNNER_TEMP/server" ./server-go/cmd/moneyrill-server
+          go build -tags itest -o "$RUNNER_TEMP/itest-helper" ./server-go/cmd/itest-helper
+          export TOKEN_KEY="$(openssl rand -hex 32)"
+          "$RUNNER_TEMP/server" > server.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:3002/api/health >/dev/null && break; sleep 1; done
-          npm run test:integration
+          ITEST_HELPER="$RUNNER_TEMP/itest-helper" npx tsx tests/integration.ts
+          export DATABASE_URL="sqlite:$RUNNER_TEMP/itest.db" PORT=3004 PUBLIC_ORIGIN=http://localhost:3004
+          "$RUNNER_TEMP/server" > server-sqlite.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:3004/api/health >/dev/null && break; sleep 1; done
+          TEST_BASE_URL=http://localhost:3004 ITEST_HELPER="$RUNNER_TEMP/itest-helper" npx tsx tests/integration.ts
       - name: Show server log on failure
         if: failure()
-        run: tail -n 50 server.log || true
+        run: tail -n 50 server.log server-sqlite.log || true
 
   secrets:
     name: Secret scan

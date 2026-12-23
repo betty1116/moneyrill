@@ -1,6 +1,5 @@
 // Package syncer talks to Plaid and Yahoo Finance and writes what they return: connections (link, exchange, disconnect),
-// the sync of balances, holdings, bank and card transactions and brokerage activity, market data, and the schedule
-// (server/services/{sync,connections,transactions,investment-transactions,prices,benchmarks}.ts, server/worker.ts).
+// the sync of balances, holdings, bank and card transactions and brokerage activity, market data, and the schedule.
 package syncer
 
 import (
@@ -11,13 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/betty1116/moneyrill/server-go/internal/apierr"
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
 	"github.com/betty1116/moneyrill/server-go/internal/config"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/ledger"
+	"github.com/betty1116/moneyrill/server-go/internal/money"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 	"github.com/betty1116/moneyrill/server-go/internal/plaid"
 	"github.com/betty1116/moneyrill/server-go/internal/tokencrypto"
@@ -25,19 +23,17 @@ import (
 
 // Service is everything a sync needs.
 type Service struct {
-	DB       *pgxpool.Pool
+	DB       *db.DB
 	Cfg      *config.Config
 	Plaid    *plaid.Client
 	HTTP     *http.Client // Yahoo Finance
 	YahooURL string       // https://query1.finance.yahoo.com unless a test sets it
 }
 
-func New(db *pgxpool.Pool, cfg *config.Config) *Service {
+func New(db *db.DB, cfg *config.Config) *Service {
 	return &Service{DB: db, Cfg: cfg, Plaid: plaid.New(cfg.PlaidEnv, cfg.PlaidClientID, cfg.PlaidSecret),
 		HTTP: &http.Client{Timeout: 20 * time.Second}, YahooURL: "https://query1.finance.yahoo.com"}
 }
-
-const syncLock = 931877
 
 func (s *Service) provenance() string { return "plaid_" + s.Cfg.PlaidEnv }
 
@@ -71,7 +67,7 @@ func (s *Service) assertTokenEnvironment(token, kind string) error {
 	return nil
 }
 
-// apiErr turns a Plaid failure into what the Node server answers: 400 with Plaid's error code (or the message).
+// apiErr turns a Plaid failure into the answer: a 400 with Plaid's error code (or the message).
 func apiErr(err error) error {
 	var pe *plaid.Error
 	if errors.As(err, &pe) {
@@ -107,7 +103,7 @@ func (c connection) has(product string) bool {
 }
 
 func (s *Service) activeConnections(ctx context.Context) ([]connection, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id,institution,token,products::text FROM connections WHERE environment=$1 AND disconnected_at IS NULL`, s.Cfg.PlaidEnv)
+	rows, err := s.DB.Query(ctx, `SELECT id,institution,token,CAST(products AS text) FROM connections WHERE environment=$1 AND disconnected_at IS NULL`, s.Cfg.PlaidEnv)
 	if err != nil {
 		return nil, err
 	}
@@ -147,34 +143,21 @@ func (r SyncResult) Row() pgjson.Row {
 }
 
 // Tx runs fn in a transaction.
-func (s *Service) Tx(ctx context.Context, fn func(tx pgx.Tx) error) error {
-	tx, err := s.DB.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	if err := fn(tx); err != nil {
-		_ = tx.Rollback(ctx)
-		return err
-	}
-	return tx.Commit(ctx)
+func (s *Service) Tx(ctx context.Context, fn func(tx *db.Tx) error) error {
+	return s.DB.Tx(ctx, fn)
 }
 
 // SyncAll pulls every active connection, then the market data. Only one runs at a time (an advisory lock): a second
 // call answers "busy". A connection that fails is recorded on it and the others still sync.
 func (s *Service) SyncAll(ctx context.Context) (SyncResult, error) {
-	lock, err := s.DB.Acquire(ctx)
+	unlock, ok, err := s.DB.TryLock(ctx, db.LockSync)
 	if err != nil {
 		return SyncResult{}, err
 	}
-	defer lock.Release()
-	var got bool
-	if err := lock.QueryRow(ctx, `SELECT pg_try_advisory_lock($1) AS ok`, syncLock).Scan(&got); err != nil {
-		return SyncResult{}, err
-	}
-	if !got {
+	if !ok {
 		return SyncResult{"busy", "A sync is already running"}, nil
 	}
-	defer func() { _, _ = lock.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, syncLock) }()
+	defer unlock()
 	var run int64
 	if err := s.DB.QueryRow(ctx, `INSERT INTO sync_runs(status) VALUES('running') RETURNING id`).Scan(&run); err != nil {
 		return SyncResult{}, err
@@ -187,7 +170,6 @@ func (s *Service) SyncAll(ctx context.Context) (SyncResult, error) {
 	var failures []string
 	// Without Plaid keys there is no bank syncing at all: no call to Plaid, and the connections keep their state. A
 	// copy of an installation (moved into the Mac app while the original still syncs) must never touch its banks.
-	// (Node calls Plaid anyway and marks every connection with Plaid's refusal.)
 	if !s.Cfg.HasKeys && len(connections) > 0 {
 		applog.Warn("sync.no_plaid_keys", applog.Fields{"connections": len(connections)})
 		failures = append(failures, "PLAID_KEYS_MISSING")
@@ -264,7 +246,7 @@ func (s *Service) syncConnection(ctx context.Context, c connection, failures *[]
 		}
 	}
 	rematched := map[string]string{}
-	err = s.Tx(ctx, func(tx pgx.Tx) error { return s.saveBalances(ctx, tx, c, accounts, h, rematched) })
+	err = s.Tx(ctx, func(tx *db.Tx) error { return s.saveBalances(ctx, tx, c, accounts, h, rematched) })
 	if err != nil {
 		return err
 	}
@@ -281,10 +263,10 @@ func (s *Service) syncConnection(ctx context.Context, c connection, failures *[]
 	return nil
 }
 
-func (s *Service) saveBalances(ctx context.Context, tx pgx.Tx, c connection, accounts []plaid.Account, h *plaid.Holdings, rematched map[string]string) error {
+func (s *Service) saveBalances(ctx context.Context, tx *db.Tx, c connection, accounts []plaid.Account, h *plaid.Holdings, rematched map[string]string) error {
 	today := time.Now().UTC().Format("2006-01-02")
 	// An account removed and added back in Link comes back with a new Plaid id: keep the saved account.
-	rows, err := tx.Query(ctx, `SELECT id,provider_id,name,mask,kind,currency,to_char(last_synced AT TIME ZONE 'UTC','YYYY-MM-DD') FROM accounts WHERE connection_id=$1`, c.ID)
+	rows, err := tx.Query(ctx, `SELECT id,provider_id,name,mask,kind,currency,last_synced FROM accounts WHERE connection_id=$1`, c.ID)
 	if err != nil {
 		return err
 	}
@@ -293,14 +275,14 @@ func (s *Service) saveBalances(ctx context.Context, tx pgx.Tx, c connection, acc
 	lastSynced := map[string]string{}
 	for rows.Next() {
 		var k knownAccount
-		var synced *string
+		var synced *time.Time
 		if err := rows.Scan(&k.ID, &k.ProviderID, &k.Name, &k.Mask, &k.Kind, &k.Currency, &synced); err != nil {
 			return err
 		}
 		saved = append(saved, k)
 		localID[k.ProviderID] = k.ID
 		if synced != nil {
-			lastSynced[k.ID] = *synced
+			lastSynced[k.ID] = synced.UTC().Format(time.DateOnly)
 		}
 	}
 	rows.Close()
@@ -337,11 +319,11 @@ func (s *Service) saveBalances(ctx context.Context, tx pgx.Tx, c connection, acc
 		}
 		id := idOf(a.AccountID)
 		if _, err := tx.Exec(ctx, `INSERT INTO accounts(id,connection_id,provider_id,name,institution,kind,currency,mask,source,last_synced,provider_as_of) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now(),$10) ON CONFLICT(id) DO UPDATE SET name=excluded.name,currency=excluded.currency,provider_as_of=excluded.provider_as_of,last_synced=now(),included=CASE WHEN accounts.last_error='ACCOUNT_NOT_RETURNED' THEN true ELSE accounts.included END,last_error=NULL`,
-			id, c.ID, a.AccountID, a.Name, c.Institution, kind, currencyOf(a), a.Mask, prov, a.Balances.LastUpdatedDatetime); err != nil {
+			id, c.ID, a.AccountID, a.Name, c.Institution, kind, currencyOf(a), a.Mask, prov, instant(a.Balances.LastUpdatedDatetime)); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO balance_snapshots(account_id,date,current_balance,provenance) VALUES($1,$2,$3,$4) ON CONFLICT(account_id,date) DO UPDATE SET current_balance=excluded.current_balance,holdings_adjustment=0,observed_at=now()`,
-			id, today, a.Balances.Current, prov); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO balance_snapshots(account_id,date,current_balance,provenance) VALUES($1,$2,$3,$4) ON CONFLICT(account_id,date) DO UPDATE SET current_balance=excluded.current_balance,holdings_adjustment='0.00000000',observed_at=now()`,
+			id, today, storedFloat(a.Balances.Current, money.Amount), prov); err != nil {
 			return err
 		}
 	}
@@ -365,7 +347,8 @@ func (s *Service) saveBalances(ctx context.Context, tx pgx.Tx, c connection, acc
 		}
 		for _, x := range h.Holdings {
 			if _, err := tx.Exec(ctx, `INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,cost_basis,provenance) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(account_id,security_id,date) DO UPDATE SET quantity=excluded.quantity,price=excluded.price,value=excluded.value,cost_basis=excluded.cost_basis`,
-				idOf(x.AccountID), c.ID+":"+x.SecurityID, today, x.Quantity, x.InstitutionPrice, x.InstitutionValue, x.CostBasis, prov); err != nil {
+				idOf(x.AccountID), c.ID+":"+x.SecurityID, today, storedFloat(x.Quantity, money.Quantity),
+				storedFloat(x.InstitutionPrice, money.Amount), storedFloat(x.InstitutionValue, money.Amount), storedFloat(x.CostBasis, money.Amount), prov); err != nil {
 				return err
 			}
 		}
@@ -376,7 +359,7 @@ func (s *Service) saveBalances(ctx context.Context, tx pgx.Tx, c connection, acc
 	for _, a := range accounts {
 		ids = append(ids, a.AccountID)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE accounts SET included=false,last_error=$1 WHERE connection_id=$2 AND NOT(provider_id=ANY($3::text[])) AND last_error IS DISTINCT FROM $1`,
+	if _, err := tx.Exec(ctx, `UPDATE accounts SET included=false,last_error=$1 WHERE connection_id=$2 AND last_error IS DISTINCT FROM $1 AND NOT(`+db.In(tx, "provider_id", "$3")+`)`,
 		"ACCOUNT_NOT_RETURNED", c.ID, ids); err != nil {
 		return err
 	}

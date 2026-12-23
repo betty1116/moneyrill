@@ -9,11 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	moneyrill "github.com/betty1116/moneyrill"
 	"github.com/betty1116/moneyrill/server-go/internal/backup"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
+	"github.com/betty1116/moneyrill/server-go/internal/db/dbtest"
 	"github.com/betty1116/moneyrill/server-go/internal/migrate"
 	"github.com/betty1116/moneyrill/server-go/internal/seed"
 	"github.com/betty1116/moneyrill/server-go/internal/tokencrypto"
@@ -28,11 +26,11 @@ func TestImportMovesAnInstallation(t *testing.T) {
 	}
 	ctx := context.Background()
 	dbURL := func(name string) string { return strings.Replace(base, "/postgres?", "/"+name+"?", 1) }
-	admin, err := pgx.Connect(ctx, base)
+	admin, err := db.Open(ctx, base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close(ctx)
+	defer admin.Close()
 	for _, db := range []string{"import_src", "import_dst", "import_dst_import"} {
 		admin.Exec(ctx, "DROP DATABASE IF EXISTS "+db)
 	}
@@ -45,17 +43,8 @@ func TestImportMovesAnInstallation(t *testing.T) {
 	}()
 
 	// The source installation: migrated, seeded, one bank connection under its token key.
-	pool := func(u string) *pgxpool.Pool {
-		c, _ := pgxpool.ParseConfig(u)
-		c.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
-		p, err := pgxpool.NewWithConfig(ctx, c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
-	src := pool(dbURL("import_src"))
-	if err := migrate.Run(ctx, src, moneyrill.Migrations, "server/db/migrations", "sandbox", false); err != nil {
+	src := dbtest.OpenURL(t, dbURL("import_src"))
+	if err := migrate.Run(ctx, src, "sandbox", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := seed.Run(ctx, src, time.Now()); err != nil {
@@ -81,13 +70,15 @@ func TestImportMovesAnInstallation(t *testing.T) {
 	opts := backup.ImportOptions{File: file, BackupKey: backupKey, TokenKey: tokenKeyHex, DatabaseURL: dbURL("import_dst"), PGBin: bin, PlaidEnv: "sandbox"}
 
 	empty := func() bool {
-		c, err := pgx.Connect(ctx, dbURL("import_dst"))
+		c, err := db.Open(ctx, dbURL("import_dst"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer c.Close(ctx)
-		var exists bool
-		c.QueryRow(ctx, "SELECT to_regclass('public.accounts') IS NOT NULL").Scan(&exists)
+		defer c.Close()
+		exists, err := db.TableExists(ctx, c, "accounts")
+		if err != nil {
+			t.Fatal(err)
+		}
 		return !exists
 	}
 	refused := func(name string, o backup.ImportOptions, says string) {
@@ -118,7 +109,7 @@ func TestImportMovesAnInstallation(t *testing.T) {
 	if sum.Counts["transactions"] != want || sum.Connections != 1 || sum.TokensOpened != 1 || sum.Environment != "sandbox" {
 		t.Fatalf("summary: %+v (want %d transactions)", sum, want)
 	}
-	dst := pool(dbURL("import_dst"))
+	dst := dbtest.OpenURL(t, dbURL("import_dst"))
 	defer dst.Close()
 	var got int64
 	dst.QueryRow(ctx, "SELECT count(*) FROM transactions").Scan(&got)
@@ -126,7 +117,7 @@ func TestImportMovesAnInstallation(t *testing.T) {
 		t.Fatalf("imported %d transactions, want %d", got, want)
 	}
 	// The server starts on it (same environment), and a second import is refused: it never merges.
-	if err := migrate.Run(ctx, dst, moneyrill.Migrations, "server/db/migrations", "sandbox", false); err != nil {
+	if err := migrate.Run(ctx, dst, "sandbox", false); err != nil {
 		t.Fatalf("the server would not start on the imported database: %v", err)
 	}
 	if _, err := backup.Import(ctx, opts); err == nil || !strings.Contains(err.Error(), "already has data") {
@@ -142,11 +133,11 @@ func TestTheRecoveryKeyBringsTheKeysBack(t *testing.T) {
 	}
 	ctx := context.Background()
 	dbURL := func(name string) string { return strings.Replace(base, "/postgres?", "/"+name+"?", 1) }
-	admin, err := pgx.Connect(ctx, base)
+	admin, err := db.Open(ctx, base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close(ctx)
+	defer admin.Close()
 	drop := func() {
 		for _, db := range []string{"keys_src", "keys_dst", "keys_dst_import"} {
 			admin.Exec(ctx, "DROP DATABASE IF EXISTS "+db)
@@ -162,13 +153,8 @@ func TestTheRecoveryKeyBringsTheKeysBack(t *testing.T) {
 	if s, err := backup.Status(ctx, src); err != nil || s != (backup.KeyStatus{}) {
 		t.Fatalf("empty: %+v %v", s, err)
 	}
-	c, _ := pgxpool.ParseConfig(src)
-	c.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
-	pool, err := pgxpool.NewWithConfig(ctx, c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := migrate.Run(ctx, pool, moneyrill.Migrations, "server/db/migrations", "sandbox", false); err != nil {
+	pool := dbtest.OpenURL(t, src)
+	if err := migrate.Run(ctx, pool, "sandbox", false); err != nil {
 		t.Fatal(err)
 	}
 	bankKey, recovery, other := strings.Repeat("5a", 32), strings.Repeat("c3", 32), strings.Repeat("11", 32)

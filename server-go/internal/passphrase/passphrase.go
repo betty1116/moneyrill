@@ -1,5 +1,5 @@
-// Package passphrase hashes and checks the sign-in passphrase. Same record as server/auth/passphrase.ts, so a
-// passphrase created by the Node server keeps working: scrypt N=2^15 r=8 p=1, 64-byte key, 16-byte salt, NFKC.
+// Package passphrase hashes and checks the sign-in passphrase. The record format is
+// fixed, or a passphrase already created stops working: scrypt N=2^15 r=8 p=1, 64-byte key, 16-byte salt, NFKC.
 package passphrase
 
 import (
@@ -34,7 +34,7 @@ func derive(pass string, salt []byte, n, r, p int) ([]byte, error) {
 }
 
 func Hash(pass string) (*Record, error) {
-	// Node counts UTF-16 units; for the 12-character minimum the difference only matters for astral characters.
+	// Counts characters, not bytes.
 	if utf8.RuneCountInString(pass) < MinLength {
 		return nil, fmt.Errorf("Use at least %d characters", MinLength)
 	}

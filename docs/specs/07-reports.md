@@ -6,7 +6,7 @@ the transactions: **Cash flow**, **Spending** and **Income**, a page per categor
 **Date** and one shared **Filters** control. **No database table is added.** The investment return also reads these
 lines ([05](05-investments.md#cash-flows-get-apiinvestmentscash-flows)).
 
-## What counts (the one rule set; `server/lib/reports.ts`)
+## What counts (the one rule set; `server-go/internal/readapi`)
 
 Every report is built from **report lines** (`LINES_SQL`):
 
@@ -116,19 +116,19 @@ downloads contain real values like the other exports (cells that start like a fo
 
 ## Acceptance checks
 
-- Counting (`tests/reports.test.ts`, integration): transfers never counted; Uncategorized by direction; refunds lower
+- Counting (`server-go/internal/readapi`, integration): transfers never counted; Uncategorized by direction; refunds lower
   spending and a negative category is dropped from the donut; a split transaction counts as its parts on their own dates
   and categories and never twice; pending, removed and non-USD lines left out (non-USD counted as skipped); the owner's date
   and category win; the account filter scopes the lines (no `included` filter today, see above).
 - Periods: boundaries for day, month, quarter, year (leap years, year ends); `fillPeriods` zero-fills, caps at 600 and marks
   partial periods correctly with and without an explicit start; the savings rate is null without income and rounds to one
-  decimal; shares round to one decimal and are 0 on a non-positive total (`tests/reports.test.ts`).
+  decimal; shares round to one decimal and are 0 on a non-positive total (`server-go/internal/readapi`).
 - Cash flow API: with no `to` the series runs to `today` when later than the last transaction; `breakdownFrom/To` narrow only
   the breakdown; invalid or reversed dates are refused; amounts are strings with two decimals.
 - Dates (`tests/report-dates.test.ts`, `tests/calendar.test.ts`): every preset and "Last N", the N limits, end of month
   arithmetic, a stored spec that does not validate falls back to all time, reports default to This year.
 - Addresses (`tests/routes.test.ts`): every route round-trips through `parseReport`/`reportUrl`; the default range is the absence
   of `range`; bad ids, periods and names fall back; the remembered URL is reused only when it parses.
-- Legend (`tests/reports.test.ts`): 11 + Everything else, nothing drawn for non-positive amounts, colours cycle through 12.
+- Legend (`tests/ui/reports.test.tsx`): 11 + Everything else, nothing drawn for non-positive amounts, colours cycle through 12.
 - UI (`tests/ui/reports.test.tsx`, `tests/ui/private.test.tsx`): the three pills share one date and filter; breakdown period
   and "Whole range"; category and merchant pages and their switches; Show all; CSV cells; Private mode hides amounts and axes.

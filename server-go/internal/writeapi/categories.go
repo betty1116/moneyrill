@@ -6,18 +6,30 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/betty1116/moneyrill/server-go/internal/apierr"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 )
 
 func notFound(what string) error { return apierr.New(404, what+" not found") }
 
-// duplicate turns a unique violation into the message the Node server gives; anything else is returned as it is.
+// duplicate turns a unique violation into a message for the user; anything else is returned as it is.
 func duplicate(what string, err error) error {
-	var pe *pgconn.PgError
-	if errors.As(err, &pe) && pe.Code == "23505" {
+	if db.IsUnique(err) {
+		return bad("A " + what + " with that name already exists")
+	}
+	return err
+}
+
+// oneName refuses the name just written to a row when another row has it but for case. The unique index sees that
+// only for A to Z in SQLite; this sees it in any alphabet. A group's name is unique in its type.
+func oneName(ctx context.Context, tx *db.Tx, table string, id int64) error {
+	what, same := "category", ""
+	if table == "category_groups" {
+		what, same = "group", " AND o.type=n.type"
+	}
+	var n int
+	err := tx.QueryRow(ctx, `SELECT count(*) FROM `+table+` n JOIN `+table+` o ON o.id<>n.id AND `+db.Fold(tx, "o.name")+`=`+db.Fold(tx, "n.name")+same+` WHERE n.id=$1`, id).Scan(&n)
+	if err == nil && n > 0 {
 		return bad("A " + what + " with that name already exists")
 	}
 	return err
@@ -38,7 +50,7 @@ func IDParam(s string) (int64, error) {
 func (a API) groupName(ctx context.Context, id int64) (string, error) {
 	var name string
 	err := a.DB.QueryRow(ctx, `SELECT name FROM category_groups WHERE id=$1`, id).Scan(&name)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, db.ErrNoRows) {
 		return "", bad("Unknown group")
 	}
 	return name, err
@@ -73,9 +85,15 @@ func (a API) CreateCategory(ctx context.Context, body any) (any, error) {
 		return nil, err
 	}
 	var id int64
-	err = a.DB.QueryRow(ctx, `INSERT INTO categories(name,group_name,group_id,emoji,sort_order)
+	err = a.Tx(ctx, func(tx *db.Tx) error {
+		err := tx.QueryRow(ctx, `INSERT INTO categories(name,group_name,group_id,emoji,sort_order)
          VALUES($1,$2,$3,$4,(SELECT coalesce(max(sort_order),0)+1 FROM categories WHERE group_id=$3)) RETURNING id`,
-		name, group, gid, emoji).Scan(&id)
+			name, group, gid, emoji).Scan(&id)
+		if err != nil {
+			return err
+		}
+		return oneName(ctx, tx, "categories", id)
+	})
 	if err != nil {
 		return nil, duplicate("category", err)
 	}
@@ -121,12 +139,18 @@ func (a API) UpdateCategory(ctx context.Context, id int64, body any) (any, error
 		set("group_id", gid)
 		set("group_name", group)
 	}
-	tag, err := a.DB.Exec(ctx, `UPDATE categories SET `+strings.Join(sets, ",")+` WHERE id=$1`, params...)
+	err := a.Tx(ctx, func(tx *db.Tx) error {
+		n, err := tx.Exec(ctx, `UPDATE categories SET `+strings.Join(sets, ",")+` WHERE id=$1`, params...)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return notFound("Category")
+		}
+		return oneName(ctx, tx, "categories", id)
+	})
 	if err != nil {
 		return nil, duplicate("category", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return nil, notFound("Category")
 	}
 	return obj2("ok", true), nil
 }
@@ -135,7 +159,7 @@ func (a API) UpdateCategory(ctx context.Context, id int64, body any) (any, error
 func (a API) DeleteCategory(ctx context.Context, id int64) (any, error) {
 	var key *string
 	err := a.DB.QueryRow(ctx, `SELECT key FROM categories WHERE id=$1`, id).Scan(&key)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, db.ErrNoRows) {
 		return nil, notFound("Category")
 	}
 	if err != nil {
@@ -145,7 +169,7 @@ func (a API) DeleteCategory(ctx context.Context, id int64) (any, error) {
 		return nil, bad("Uncategorized is the fallback and cannot be deleted")
 	}
 	var used int
-	if err := a.DB.QueryRow(ctx, `SELECT count(*)::int AS n FROM rules WHERE category_id=$1`, id).Scan(&used); err != nil {
+	if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM rules WHERE category_id=$1`, id).Scan(&used); err != nil {
 		return nil, err
 	}
 	if used > 0 {
@@ -174,8 +198,14 @@ func (a API) CreateGroup(ctx context.Context, body any) (any, error) {
 		return nil, bad(msg)
 	}
 	var id int64
-	err := a.DB.QueryRow(ctx, `INSERT INTO category_groups(type,name,sort_order)
+	err := a.Tx(ctx, func(tx *db.Tx) error {
+		err := tx.QueryRow(ctx, `INSERT INTO category_groups(type,name,sort_order)
          VALUES($1,$2,(SELECT coalesce(max(sort_order),0)+10 FROM category_groups WHERE type=$1)) RETURNING id`, typ, name).Scan(&id)
+		if err != nil {
+			return err
+		}
+		return oneName(ctx, tx, "category_groups", id)
+	})
 	if err != nil {
 		return nil, duplicate("group", err)
 	}
@@ -193,13 +223,16 @@ func (a API) UpdateGroup(ctx context.Context, id int64, body any) (any, error) {
 	if !ok {
 		return nil, bad(msg)
 	}
-	err := a.Tx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE category_groups SET name=$2 WHERE id=$1`, id, name)
+	err := a.Tx(ctx, func(tx *db.Tx) error {
+		n, err := tx.Exec(ctx, `UPDATE category_groups SET name=$2 WHERE id=$1`, id, name)
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
+		if n == 0 {
 			return notFound("Group")
+		}
+		if err := oneName(ctx, tx, "category_groups", id); err != nil {
+			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE categories SET group_name=$2 WHERE group_id=$1`, id, name)
 		return err

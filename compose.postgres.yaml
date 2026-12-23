@@ -1,0 +1,60 @@
+# An installation from before SQLite: PostgreSQL, the app and a separate worker, for staging and production alike. Only
+# scripts/postgres.sh uses it, to back such an installation up, to move it (scripts/move-to-sqlite.sh) and to go back to it.
+# Delete it, with those scripts, once no installation needs PostgreSQL.
+name: ${INSTANCE_NAME:-moneyrill}-${PG_ENVIRONMENT:?Use scripts/postgres.sh}
+services:
+  db:
+    restart: unless-stopped
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${INSTANCE_NAME:-moneyrill}
+      POSTGRES_USER: ${INSTANCE_NAME:-moneyrill}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 3s
+      retries: 20
+  app:
+    restart: unless-stopped
+    image: ${APP_IMAGE:?Use scripts/postgres.sh}
+    ports: ['127.0.0.1:${PG_PORT}:3002']
+    env_file: ${PG_ENV_FILE}
+    environment:
+      DATABASE_URL: postgres://${INSTANCE_NAME:-moneyrill}:${POSTGRES_PASSWORD}@db:5432/${INSTANCE_NAME:-moneyrill}
+      APP_ENV: ${PG_ENVIRONMENT}
+      PLAID_ENV: ${PG_PLAID_ENV}
+      PUBLIC_ORIGIN: http://localhost:${PG_PORT}
+      KEY_FILE: /run/secrets/token_key
+      PORT: 3002
+      ALLOW_LAN: ${ALLOW_LAN:-false}
+      TAILSCALE_HOST: ${TAILSCALE_HOST:-}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+    secrets: [token_key]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, /moneyrill-server, healthcheck]
+      interval: 10s
+      retries: 10
+  worker:
+    restart: unless-stopped
+    image: ${APP_IMAGE:?Use scripts/postgres.sh}
+    pull_policy: never
+    command: [worker]
+    env_file: ${PG_ENV_FILE}
+    environment:
+      DATABASE_URL: postgres://${INSTANCE_NAME:-moneyrill}:${POSTGRES_PASSWORD}@db:5432/${INSTANCE_NAME:-moneyrill}
+      APP_ENV: ${PG_ENVIRONMENT}
+      PLAID_ENV: ${PG_PLAID_ENV}
+      PUBLIC_ORIGIN: http://localhost:${PG_PORT}
+      KEY_FILE: /run/secrets/token_key
+    secrets: [token_key]
+    depends_on:
+      app: { condition: service_healthy }
+volumes:
+  database:
+secrets:
+  token_key:
+    file: ${PG_TOKEN_KEY_FILE}

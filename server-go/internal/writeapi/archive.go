@@ -3,11 +3,14 @@ package writeapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
+	"strings"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/ledger"
+	"github.com/betty1116/moneyrill/server-go/internal/money"
+	"github.com/betty1116/moneyrill/server-go/internal/readapi"
 )
 
 func isTestMarker(v any) bool { return v == "simulated" || v == "plaid_sandbox" }
@@ -62,6 +65,13 @@ func asRows(v any) ([]any, bool) {
 
 func optionalAmount(v any) bool { return v == nil || finiteLike(v) }
 
+// archiveDay reads the date of an archive: the export writes a day as its midnight, 2026-01-02T00:00:00.000Z.
+func archiveDay(v any) (string, bool) {
+	s, _ := v.(string)
+	day, _, _ := strings.Cut(s, "T")
+	return day, readapi.IsoDate(day)
+}
+
 func str(v any) (string, bool) { s, ok := v.(string); return s, ok }
 
 // ImportArchive is POST /api/import: a Moneyrill version 1 archive; importing the same one again changes nothing.
@@ -107,7 +117,7 @@ func (a API) ImportArchive(ctx context.Context, body any) (any, error) {
 		}
 		return o, nil
 	}
-	err := a.Tx(ctx, func(tx pgx.Tx) error {
+	err := a.Tx(ctx, func(tx *db.Tx) error {
 		for _, x := range accountsRaw {
 			const msg = "Invalid account record"
 			o, err := rec(x, msg)
@@ -142,7 +152,7 @@ func (a API) ImportArchive(ctx context.Context, body any) (any, error) {
 			if !ok1 || !ok2 || !ok3 {
 				return bad(msg)
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO securities VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING`,
+			if _, err := tx.Exec(ctx, `INSERT INTO securities(id,symbol,name,asset_class) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING`,
 				securityMap[id], o["symbol"], o["name"], o["asset_class"]); err != nil {
 				return err
 			}
@@ -154,16 +164,20 @@ func (a API) ImportArchive(ctx context.Context, body any) (any, error) {
 				return err
 			}
 			acct, ok1 := str(o["account_id"])
-			date, ok2 := str(o["date"])
-			if !ok1 || !ok2 || date == "" || !optionalAmount(o["current_balance"]) || accountMap[acct] == "" {
+			date, ok2 := archiveDay(o["date"])
+			if !ok1 || !ok2 || !optionalAmount(o["current_balance"]) || accountMap[acct] == "" {
 				return bad(msg)
 			}
 			prov := "imported"
 			if o["provenance"] == "simulated" {
 				prov = "simulated"
 			}
+			balance, err := stored(o["current_balance"], money.Amount, msg)
+			if err != nil {
+				return err
+			}
 			if _, err := tx.Exec(ctx, `INSERT INTO balance_snapshots(account_id,date,current_balance,provenance) VALUES($1,$2,$3,$4) ON CONFLICT(account_id,date) DO NOTHING`,
-				accountMap[acct], date, o["current_balance"], prov); err != nil {
+				accountMap[acct], date, balance, prov); err != nil {
 				return err
 			}
 		}
@@ -175,8 +189,8 @@ func (a API) ImportArchive(ctx context.Context, body any) (any, error) {
 			}
 			acct, ok1 := str(o["account_id"])
 			sec, ok2 := str(o["security_id"])
-			date, ok3 := str(o["date"])
-			if !ok1 || !ok2 || !ok3 || date == "" || !optionalAmount(o["quantity"]) || !optionalAmount(o["price"]) ||
+			date, ok3 := archiveDay(o["date"])
+			if !ok1 || !ok2 || !ok3 || !optionalAmount(o["quantity"]) || !optionalAmount(o["price"]) ||
 				!optionalAmount(o["value"]) || !optionalAmount(o["cost_basis"]) {
 				return bad(msg)
 			}
@@ -187,8 +201,15 @@ func (a API) ImportArchive(ctx context.Context, body any) (any, error) {
 			if o["provenance"] == "simulated" {
 				prov = "simulated"
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO holding_snapshots VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
-				accountMap[acct], securityMap[sec], date, o["quantity"], o["price"], o["value"], o["cost_basis"], prov); err != nil {
+			qty, err1 := stored(o["quantity"], money.Quantity, msg)
+			price, err2 := stored(o["price"], money.Amount, msg)
+			value, err3 := stored(o["value"], money.Amount, msg)
+			cost, err4 := stored(o["cost_basis"], money.Amount, msg)
+			if err := errors.Join(err1, err2, err3, err4); err != nil {
+				return bad(msg)
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO holding_snapshots(account_id,security_id,date,quantity,price,value,cost_basis,provenance) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
+				accountMap[acct], securityMap[sec], date, qty, price, value, cost, prov); err != nil {
 				return err
 			}
 		}
@@ -199,13 +220,17 @@ func (a API) ImportArchive(ctx context.Context, body any) (any, error) {
 				return err
 			}
 			sym, ok1 := str(o["symbol"])
-			date, ok2 := str(o["date"])
+			date, ok2 := archiveDay(o["date"])
 			_, ok3 := str(o["provenance"])
-			if !ok1 || !ok2 || date == "" || !ok3 || !finiteLike(o["level"]) {
+			if !ok1 || !ok2 || !ok3 || !finiteLike(o["level"]) {
 				return bad(msg)
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO benchmark_observations VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
-				sym, date, o["level"], o["provenance"]); err != nil {
+			level, err := stored(o["level"], money.Level, msg)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO benchmark_observations(symbol,date,level,provenance) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+				sym, date, level, o["provenance"]); err != nil {
 				return err
 			}
 		}

@@ -3,7 +3,7 @@
 Part of the [specification](README.md). Read [00 · Principles](00-principles.md), [01 · Data contract](01-data-contract.md),
 [03 · Connections and sync](03-connections-and-sync.md) and [04 · Accounts and net worth](04-accounts-and-net-worth.md)
 first. This spec covers bank and card transactions: how they are downloaded, stored and edited, categories, splits,
-transactions you add yourself, the one-off Monarch import, the Transactions page and the category settings. Reports
+transactions you add yourself, the Transactions page and the category settings. Reports
 read the same rows ([07](07-reports.md)).
 
 ## Principles specific to transactions
@@ -23,20 +23,20 @@ read the same rows ([07](07-reports.md)).
 
 `transactions` (`004_transactions`, extended by later migrations):
 
-| Column                                            | Meaning                                                                                                         |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `id` text                                         | `<connection id>:<Plaid transaction_id>`; `manual:<uuid>`; `monarch:<Monarch id>`                               |
-| `account_id`                                      | → `accounts`, cascade delete                                                                                    |
-| `provider_id`, `source`, `external_id`            | Plaid id; `plaid`, `manual` or `monarch`; the id in the source system (unique per source, for re-import dedupe) |
-| `date`, `authorized_date`                         | the provider's posted date, and the authorised date when given                                                  |
-| `amount numeric(24,8)`, `currency`                | provider sign; `USD` default                                                                                    |
-| `name`, `merchant_name`                           | the statement text, and the merchant when known                                                                 |
-| `pending`, `pending_transaction_id`               | pending state; the pending row a posted one replaces                                                            |
-| `provider_category`, `provider_category_detailed` | Plaid `personal_finance_category` primary and detailed                                                          |
-| `auto_category_key`                               | the `categories.key` derived from them (below), stored so it can be filtered in SQL                             |
-| `provenance`                                      | `plaid_<env>`, `manual`, `monarch_import`, `simulated`                                                          |
-| `removed_at`                                      | Plaid removed it: hidden, edits kept, comes back if it reappears                                                |
-| `user_date`, `category_id`, `notes`               | **the owner's edits** (null = use the provider's / automatic)                                                   |
+| Column                                            | Meaning                                                                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `id` text                                         | `<connection id>:<Plaid transaction_id>`; `manual:<uuid>`; `monarch:<id>` (from the CSV import of earlier versions) |
+| `account_id`                                      | → `accounts`, cascade delete                                                                                        |
+| `provider_id`, `source`, `external_id`            | Plaid id; `plaid`, `manual` or `monarch`; the id in the source system (unique per source, for re-import dedupe)     |
+| `date`, `authorized_date`                         | the provider's posted date, and the authorised date when given                                                      |
+| `amount numeric(24,8)`, `currency`                | provider sign; `USD` default                                                                                        |
+| `name`, `merchant_name`                           | the statement text, and the merchant when known                                                                     |
+| `pending`, `pending_transaction_id`               | pending state; the pending row a posted one replaces                                                                |
+| `provider_category`, `provider_category_detailed` | Plaid `personal_finance_category` primary and detailed                                                              |
+| `auto_category_key`                               | the `categories.key` derived from them (below), stored so it can be filtered in SQL                                 |
+| `provenance`                                      | `plaid_<env>`, `manual`, `monarch_import`, `simulated`                                                              |
+| `removed_at`                                      | Plaid removed it: hidden, edits kept, comes back if it reappears                                                    |
+| `user_date`, `category_id`, `notes`               | **the owner's edits** (null = use the provider's / automatic)                                                       |
 
 The **effective date** is `coalesce(user_date, date)`; the **effective category** is the owner's choice, else a
 rule's result (`rule_category_id`, see [Rules](#rules)), else the automatic one, else Uncategorized. `connections.transactions_cursor` holds the Plaid sync cursor. Index on the
@@ -70,7 +70,7 @@ After a connection's balances are committed, for connections with bank or card a
 5. A failure returns `TRANSACTIONS_<code>` (never touches balances). `PRODUCTS_NOT_SUPPORTED`,
    `ADDITIONAL_CONSENT_REQUIRED`, `PRODUCT_NOT_READY` and `NO_ACCOUNTS` mean "nothing to give yet": quiet, not a failure.
 
-### Automatic categories (`mapProviderCategory`, `server/lib/transactions.ts`)
+### Automatic categories (`server-go/internal/syncer`)
 
 Order: (1) a statement matching `/\b(automatic payment|autopay|payment - thank|payment thank)/i` →
 `credit_card_payment` (card payments often arrive labelled as income or a transfer); (2) Plaid's **detailed** category
@@ -105,8 +105,8 @@ rows synced earlier; it never touches the owner's own choices.
   Business Income, RSU, ESPP, 401k contribution, HSA, Dividends & Capital Gains), Transfers (Transfer, Credit Card
   Payment), and expense groups Gifts & Donations, Auto & Transport, Housing, Food & Dining, Shopping, Bills &
   Utilities, Travel & Lifestyle, Health, Other (with the categories the table above names, plus Uncategorized,
-  Groceries, Restaurants & Bars, and so on; see migrations `004`, `005`, `008`). The income categories for money
-  entered by hand are named like Monarch's so a Monarch import reuses them. Names are unique ignoring case.
+  Groceries, Restaurants & Bars, and so on; see migrations `004`, `005`, `008`). Names are unique
+  ignoring case.
 - **Groups** belong to one type: `income`, `expense` or `transfer`. A type decides how Reports count a category.
 - `GET /api/categories` → `{groups, categories}` in display order (income, expense, transfer; then group order, then
   category order), each category with its group, type, key and `transaction_count`: an unsplit transaction counts once,
@@ -138,7 +138,7 @@ edit, then a rule, then the automatic category, then Uncategorized**. `category_
   ("Not counted", so a `categories` condition matches only what an earlier rule set). A rule's category makes it count
   like the owner's own ([Brokerage activity](#brokerage-activity)); the owner's own still wins.
 - **Order.** Rules run top to bottom; each sees the category the ones above left (so a `categories` condition can chain),
-  and the **last match wins**. Pure code: `server/lib/rules.ts` (`matchesConditions`, `resolveRules`).
+  and the **last match wins**. Pure code: `server-go/internal/rules` (`Matches`, `Resolve`).
 - **Never touched by a rule:** a transaction with the owner's own category, a split one (each part has its own category)
   or one added by hand. A rule never overwrites a choice of yours.
 - **When rules run:** (1) on every sync, for the rows the sync saved (bank and card transactions, and brokerage
@@ -206,31 +206,6 @@ week or month. If the bank later changes the amount the split is flagged "Amount
 until adjusted; when a pending transaction posts its split moves if the amount is unchanged. Splitting is off in
 Private mode.
 
-## Monarch import (one-off; `POST /api/transactions/import-monarch` `{csv, commit}`)
-
-For bank and card accounts only (Monarch's 401(k)s, IRA, HSA, brokerage and Apple accounts are listed and skipped).
-**Sync Plaid first.** Nothing is saved until the owner confirms the summary; `commit: false` is a dry run.
-
-- **Parse** (`parseMonarchCsv`, RFC 4180 with quoted fields, CRLF and a BOM): columns `Date, Merchant, Category,
-Account, Original Statement, Notes, Amount, Id` are required (else "This does not look like a Monarch export"); at
-  most 20,000 rows; a row with a bad date, amount, missing id (≤ 100 characters) or account, or a wrong cell count is
-  counted by **line number only** and never reported in content. **Monarch's sign is the opposite of Plaid's**: the
-  amount is negated on read. The CSV text is never logged.
-- **Accounts** are matched by the **last four digits** in Monarch's account name (`Rewards Card (...1111)` → the bank
-  or card account whose mask is 1111), never by name. An account with no digits, no matching local account, or two
-  local accounts ending alike is skipped and shown with the reason.
-- **Plaid keeps everything, Monarch fills in**, per account: a Monarch row dated before Plaid's first transaction
-  (minus 3 days) is **added** (marked imported, `monarch_import`); inside that window it is matched one-to-one to a
-  Plaid row with the same amount and a date within 3 days, and a match only **donates its category and notes where the
-  owner has not set their own**; an unmatched row inside the window is left out to avoid duplicates. Future-dated and
-  unreadable rows are skipped. A pending row is never filled in.
-- **Categories**: names are matched to the owner's ignoring case; unknown ones are created in a group **Imported from
-  Monarch** (under Income if every row was money in, else Expenses).
-- **Safe to repeat**: each row keeps its Monarch id (`monarch:<id>`, unique per source), so importing the same or a
-  newer export again adds only new rows. The summary (counts and a per-account table, never the transactions) is shown
-  before committing. The commit is **one database transaction**, refused while a sync runs (takes the sync lock;
-  "A sync is running. Try the import again in a minute."), rows inserted in batches of 1,000.
-
 ## Transactions page (`/transactions`)
 
 Mockups: [`docs/design/zen/`](../design/zen/) (Transactions, Transaction detail). The content is the contract:
@@ -272,7 +247,7 @@ no merchant, no automatic category), and no money query may count it by accident
 - **Download** (`syncInvestmentTransactions`, after `syncTransactions` in the sync): only for connections with the
   `investments` product and a tracked `investment` account. Plaid has no cursor here, so it reads a date window, two
   years the first time, the last 30 days afterwards, 500 per page (`total_investment_transactions`). Pure planning in
-  `server/lib/investment-transactions.ts` (`planInvestmentChanges`): ids and security ids prefixed with the connection,
+  `server-go/internal/syncer`: ids and security ids prefixed with the connection,
   currency fallbacks, rows of untracked accounts skipped and counted, and saved rows inside a **completely read** window
   that Plaid no longer returns are removed (they come back if sent again). Securities are saved with the holdings' asset
   classes. Saved in one database transaction; provider columns only, **never the owner's category or notes**. Quiet
@@ -306,13 +281,13 @@ price, fees, security: {symbol, name} | null}`, `category_source` `user` or `non
 ## Acceptance checks
 
 - Category mapping: every row of the table above, the card-payment regex beating a provider "income", detailed before
-  primary, unknown → `uncategorized`; the start-up remap changes only automatic categories (`tests/transactions.test.ts`).
+  primary, unknown → `uncategorized`; the start-up remap changes only automatic categories (`server-go/internal/syncer`).
 - `planTransactionChanges`: tracked-account filtering and skips, id prefixing, pending → posted carry-over, a row
-  both modified and removed ends removed unless re-added, name fallbacks (`tests/transactions.test.ts`).
+  both modified and removed ends removed unless re-added, name fallbacks (`server-go/internal/syncer`).
 - Re-sent rows: paired only one-to-one on account, date, amount and name; never pending, already-saved, or rows dated on
-  or after the previous sync; unpaired rows are new (`tests/resent-transactions.test.ts`).
+  or after the previous sync; unpaired rows are new (`server-go/internal/syncer`).
 - Splits: sign rules, exact sum, 2-20 parts, zero parts refused, even split cents, part dates, balance flag
-  (`tests/splits.test.ts`, `tests/transactions.test.ts`).
+  (`tests/splits.test.ts`, `server-go/internal/writeapi`).
 - Sync invariants (integration): the cursor and data are saved together; a transactions failure leaves balances; user
   date, category, notes and splits survive a sync, a pending → posted change and a removal followed by a re-add; a
   pending row cannot be edited (409); only manual transactions can be deleted or have amount, name or account changed.
@@ -324,23 +299,19 @@ price, fees, security: {symbol, name} | null}`, `category_source` `user` or `non
   counts a typed-in copy as skipped because you added it; applying categorises it as `rule` and it counts in Reports;
   your own category wins; a sync gives new brokerage rows their rule result; deleting with revert puts them back to
   "Not counted"; the footer wording for every skip reason; the account list offers investment accounts.
-- Rules (`tests/rules.test.ts`, `tests/rules-ui.test.ts`, integration): case-insensitive text matching with any value, amount
+- Rules (`server-go/internal/rules`, `tests/rules-ui.test.ts`, integration): case-insensitive text matching with any value, amount
   direction and size with the bank sign, every condition required and an empty rule matching nothing, order with the last
   match winning and chained categories, bodies refused; a preview writes nothing; applying changes exactly what was
   previewed; your own category beats a rule and clearing it brings the rule back; sync gives new rows their rule result
   and a row that stops matching loses it; reorder needs every id; a rule's category cannot be deleted; deleting with
   revert puts rows back to automatic.
-- Monarch (`tests/monarch.test.ts`, integration): CSV edge cases (quotes, CRLF, BOM, unreadable lines by number only), sign
-  flip, last-four matching with skips and reasons, the before-window / inside-window rules, one-to-one matching within 3
-  days, edits never overwritten, unknown categories created in the Imported group, a repeat import adds nothing, the
-  dry run writes nothing, commit refused during a sync.
-- Brokerage activity (`tests/investment-transactions.test.ts`, integration, `tests/ui/transactions.test.tsx`,
+- Brokerage activity (`server-go/internal/syncer`, `tests/investment-transactions.test.ts`, integration, `tests/ui/transactions.test.tsx`,
   `tests/ui/headings.test.tsx`): ids, sign, currency and name fallbacks, untracked accounts skipped, removals only
   inside a completely read window, labels; uncategorised activity changes no report, cash flow or category count;
   categorised, a dividend adds exactly its amount to Reports income and nothing to the cash flows; a manual transaction
   on an investment account counts whether or not the list hides it; `investments=hide` hides both, the default lists
   both; paging across both kinds returns every row once; only category and notes can be edited; a sync keeps them; a
   deleted category leaves the row not counted; the switch is off by default and leaves day totals and the sentence alone.
-- UI (`tests/ui/transactions.test.tsx`, `tests/ui/monarch.test.tsx`, `tests/ui/private.test.tsx`): day cards and totals,
+- UI (`tests/ui/transactions.test.tsx`, `tests/ui/private.test.tsx`): day cards and totals,
   filters (and the phone fold), the detail in its three placements, editing, split editor, add transaction, Manual tag,
   Private mode masking and disabling.

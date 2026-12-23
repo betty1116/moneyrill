@@ -13,8 +13,6 @@ case "$environment" in
  production)
   if [ ! -f .env.production ]; then
    cp .env.production.example .env.production
-   password="$(openssl rand -hex 24)"
-   printf '\nPOSTGRES_PASSWORD=%s\n' "$password" >> .env.production
   fi
   if [ ! -s secrets/production.key ]; then openssl rand -hex 32 > secrets/production.key; fi
   printf '%s\n' 'Production config ready. Add Production keys to .env.production; keep this file and key private.'

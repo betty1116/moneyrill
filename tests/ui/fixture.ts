@@ -210,48 +210,6 @@ export const refund = txn('t5', '2026-10-01', '-30.00', 'REFUND STORE', {
   merchant_name: 'Refund Store',
 });
 
-export const monarchSummary = (over: any = {}) => ({
-  committed: false,
-  accounts: [
-    {
-      label: 'Rewards Card (...1111)',
-      rows: 120,
-      matched: 'Rewards Card (…1111) · Example Bank',
-      skipped: null,
-      toImport: 90,
-      toMerge: 20,
-      keptYours: 3,
-      leftOut: 5,
-      alreadyImported: 2,
-    },
-    {
-      label: 'Apple Card',
-      rows: 30,
-      matched: null,
-      skipped: 'No account number in its name (not a bank or card account here)',
-      toImport: 0,
-      toMerge: 0,
-      keptYours: 0,
-      leftOut: 0,
-      alreadyImported: 0,
-    },
-  ],
-  newCategories: [{ name: 'RSU', rows: 4, income: true }],
-  futureRows: 1,
-  unreadableRows: 2,
-  unreadableLines: [7, 9],
-  totals: {
-    rows: 150,
-    notBankOrCard: 30,
-    toImport: 90,
-    toMerge: 20,
-    keptYours: 3,
-    leftOut: 5,
-    alreadyImported: 2,
-  },
-  ...over,
-});
-
 // Made-up reports: three months, income from one paycheck category, spending in two categories.
 const slice = (id: number, amount: string, share: number) => ({ category: cat(id), amount, share });
 const period = (start: string, end: string, income: string, expenses: string, net: string) => ({
@@ -303,15 +261,6 @@ export const categoryReport = (type: 'income' | 'expense', over: any = {}) => ({
 export function stubApi(
   calls: { url: string; method: string; body: any }[] = [],
   extra: any[] = [],
-  monarch: (body: any) => { status: number; json: any } = (b) => ({
-    status: 200,
-    json: b.commit
-      ? {
-          ...monarchSummary({ committed: true }),
-          applied: { imported: 90, merged: 20, categoriesCreated: 1 },
-        }
-      : monarchSummary(),
-  }),
   reports: { cashFlow?: any; categories?: any } = {},
 ) {
   const all = () => [...transactionList, ...extra];
@@ -353,10 +302,6 @@ export function stubApi(
     }
     if (method === 'DELETE' && /^\/api\/transactions\/[^/]+$/.test(url))
       return { ok: true, status: 200, json: async () => ({ ok: true }) };
-    if (url === '/api/transactions/import-monarch') {
-      const r = monarch(body);
-      return { ok: r.status < 400, status: r.status, json: async () => r.json };
-    }
     if (url.startsWith('/api/reports/cash-flow'))
       return reply(reports.cashFlow ?? cashFlowReport());
     if (url.startsWith('/api/reports/categories'))

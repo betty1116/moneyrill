@@ -15,13 +15,13 @@ import (
 	"github.com/betty1116/moneyrill/server-go/internal/config"
 )
 
-// open is what needs no session: the same list as server/routes/auth.ts.
+// open is what needs no session.
 var open = map[string]bool{
 	"/api/health": true, "/api/auth/status": true, "/api/auth/login": true,
 	"/api/auth/setup": true, "/api/auth/logout": true,
 }
 
-// fail answers an error the way server/app.ts does: {"error": message} and the error's status (400 by default).
+// fail answers an error as {"error": message} and the error's status (400 by default).
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var ae *auth.Error
 	status, msg := 400, err.Error()

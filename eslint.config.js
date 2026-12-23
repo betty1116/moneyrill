@@ -25,7 +25,7 @@ export default tseslint.config(
     rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'warn' },
   },
   {
-    files: ['server/**/*.ts', 'tests/**/*.ts', '*.ts', '*.js'],
+    files: ['tests/**/*.ts', '*.ts', '*.js'],
     languageOptions: { globals: globals.node },
   },
   {

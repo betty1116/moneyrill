@@ -1,5 +1,8 @@
 # A macOS app with the server built in
 
+> **Changed 2026-12-22:** the app no longer carries PostgreSQL. It keeps its data in one SQLite file
+> ([sqlite-storage.md](sqlite-storage.md)); what this plan says about a bundled Postgres is history.
+
 Status: **decided and being built** (updated 2026-12-18). The owner chose the Go server (same API, still runs in Docker)
 and a SwiftUI Mac shell around the existing web UI, with the server and database inside the app, usable as the server
 for the iOS app. Progress is in [Where it stands](#where-it-stands). The spikes ran in a scratch folder on made-up

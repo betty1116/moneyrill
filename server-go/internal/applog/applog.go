@@ -1,4 +1,4 @@
-// Package applog writes one JSON line per event, like server/lib/log.ts.
+// Package applog writes one JSON line per event.
 // Never pass tokens, balances or other financial data.
 package applog
 

@@ -1,4 +1,4 @@
-// Mirrors src/types.ts and the overview query in server/db/queries.ts.
+// Mirrors src/types.ts and the overview query in server-go/internal/overview.
 
 public enum AccountKind: String, OpenEnum { case cash, credit, investment, loan, unknown }
 

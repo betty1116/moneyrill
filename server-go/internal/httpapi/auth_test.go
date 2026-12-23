@@ -14,7 +14,6 @@ import (
 	"github.com/betty1116/moneyrill/server-go/internal/passphrase"
 )
 
-// Cases ported from tests/auth.test.ts.
 const pass = "correct horse battery staple"
 
 type env struct {

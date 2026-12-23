@@ -4,7 +4,26 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Removed
+
+- **The Monarch CSV import** (Settings → Data, `POST /api/transactions/import-monarch`). Transactions it brought in earlier stay, with their categories and notes.
+
+- **The Node server** (`server/`, its image and its dependencies: fastify, zod, pg-boss, the Plaid SDK). The Go server is the only one; the migrations moved to `server-go/migrations/`, unchanged. Its tests are ported to Go. An installation can go back to a Node image (`scripts/move-to-sqlite.sh --back`). `examples/compose.image*.yaml` now need image 0.0.3 or later; for an older image use the file from its tag. The one-off `server/adopt-item.ts` (adopt a Plaid Item from another app) is gone too.
+
+### Changed
+
+- **Docker keeps the data in one SQLite file**, in one container: no PostgreSQL and no separate worker. An existing installation is moved once, when you say so (`MOVE_TO_SQLITE=1`), with every value compared and the old data kept; read "From PostgreSQL to SQLite" in `docs/development/OPERATIONS.md`. Backups are now `.db.enc`. `POSTGRES_PASSWORD` is not used any more. A forgotten passphrase is reset with `moneyrill-server forget-passphrase`.
+- **The Mac app keeps its data in one SQLite file** and no longer carries PostgreSQL. `macos/scripts/convert-data.sh` brings the data of an earlier version along and leaves the original as it is.
+- **Rule preview** lists what would change newest first (before: in no fixed order).
+- **An amount that is blank, unreadable or has more than 16 digits** is refused with a message (before: "Request failed"). An imported archive's dates must be `YYYY-MM-DD` or that day's midnight, as the export writes them.
+
+### Fixed
+
+- **Go server: automatic categories are brought up to date at start-up**, as the Node server did. Before: a transaction saved under an older category mapping kept its old automatic category. After: it is remapped on start; categories you chose never change.
+
 ### Added
+
+- **From Docker straight into the Mac app**: `scripts/docker-to-mac.sh` turns a backup of a PostgreSQL installation into one the Mac app's Move in takes, with every value compared, and says what the Mac app's earlier data has that the backup lacks.
 
 - **Mac app: one recovery key** (the former backup key) brings back the backups and the bank connections. The app keeps a copy of its bank key locked with it, in the database and so in every backup, and asks for the recovery key when the Keychain items are gone instead of silently making new ones. Moving in from another Mac needs only that key.
 
@@ -16,7 +35,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - **The Mac app can sign in to Tailscale itself** (built-in `tsnet` in the Go server, token-gated control routes, a Settings panel with a QR code), keeps the server running from a menu-bar item, and has keep-awake and open-at-login settings. The Go sync schedule catches up a sync it missed while the Mac slept or the app was closed. PostgreSQL is bundled into the app.
 
-- **The Go server seeds the same demo data as the Node server** (staging only, `SEED_DEMO=false` turns it off) and `./scripts/integration-go.sh` runs the API integration test against it on a disposable database.
+- **The Go server seeds the same demo data as the Node server** (staging only, `SEED_DEMO=false` turns it off) and `./scripts/integration.sh` runs the API integration test against it on a disposable database.
 
 - **Daily encrypted backups in the Mac app**: made by the Go server (`internal/backup`) in the `scripts/backup.sh` format, verified by reading them back, 14 kept, with Back up now and the key in Settings; `moneyrill-server decrypt-backup` restores one. The app also restarts its server and database if they stop.
 
@@ -26,11 +45,11 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - **Move another installation into the Mac app** (Settings → Move in, `moneyrill-server import-backup`): from an encrypted backup of the Docker version, into an empty installation only, after checking the environment and that the token key opens every bank connection. Settings is now in tabs.
 
-- **A Docker image of the Go server** (`Dockerfile.goserver`, 44.6 MB, run with `compose.yaml` + `compose.go.yaml`): passes the smoke test with the demo seed and live Yahoo downloads. `scripts/api-snapshot.py --passphrase-stdin` now signs in and prints only hashes.
+- **A Docker image of the Go server** (44.6 MB): passes the smoke test with the demo seed and live Yahoo downloads. `scripts/api-snapshot.py --passphrase-stdin` now signs in and prints only hashes.
 
 - **`scripts/rehearse-go.sh`**: the Go server rehearsed against the Node server on a restored copy of production (throwaway database, no Plaid keys, hashes and names only). `api-snapshot.py` now also covers every page of transactions and the reports, reads header names in any case (Node sends them in lower case) and leaves the build's commit out.
 
-- **The Go server is the backend**: `deploy.sh staging` and `ship.sh` build and test the Go image (`Dockerfile.goserver`) by default (`SERVER=node` for the Node image); the image's `org.moneyrill.server=go` label makes production, rollback and the migrations rehearsal run it the Go way (`compose.production.go.yaml`, `moneyrill-server rehearsal-check`).
+- **The Go server is the backend**: `deploy.sh staging` and `ship.sh` build and test the Go image; the migrations rehearsal runs the image's own `moneyrill-server rehearsal-check`.
 
 - **A native Mac window**: a SwiftUI sidebar whose sections are the iPhone app's screens (shared code, `MoneyrillKit`), with Connect/Reconnect a bank in an in-app Plaid Link sheet served by a new `/plaid/link` page of the Go server.
 
@@ -40,7 +59,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Removed
 
-- **Import from Monarch in the Mac and iPhone apps**. The web app still has it.
+- **Import from Monarch in the Mac and iPhone apps**.
 
 ### Fixed
 

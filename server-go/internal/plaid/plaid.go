@@ -1,5 +1,4 @@
-// Package plaid is the few Plaid API calls Moneyrill makes, over plain HTTPS and JSON (no SDK): the same requests the
-// Node server's plaid client sends.
+// Package plaid is the few Plaid API calls Moneyrill makes, over plain HTTPS and JSON (no SDK).
 package plaid
 
 import (

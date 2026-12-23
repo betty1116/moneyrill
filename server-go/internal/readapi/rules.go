@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 )
 
@@ -32,7 +33,8 @@ func (a API) OneRule(ctx context.Context, id int64) (any, bool, error) {
 
 // RuleRows are the shaped rules in order.
 func (a API) RuleRows(ctx context.Context) (pgjson.Rows, error) {
-	rows, err := pgjson.Query(ctx, a.DB, `SELECT r.*,c.name AS category_name,c.emoji AS category_emoji FROM rules r
+	rows, err := db.QueryJSON(ctx, a.DB, `SELECT r.id AS "id:id",r.sort_order AS "sort_order:int",r.conditions AS "conditions:json",r.category_id AS "category_id:id",
+       r.last_applied_at AS "last_applied_at:time",r.last_applied_count AS "last_applied_count:int",c.name AS category_name,c.emoji AS category_emoji FROM rules r
        JOIN categories c ON c.id=r.category_id ORDER BY r.sort_order,r.id`)
 	if err != nil {
 		return nil, err

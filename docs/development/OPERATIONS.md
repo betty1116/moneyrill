@@ -2,7 +2,9 @@
 
 Environments, configuration, sign-in, backups and releases. For an overview and the quick start, see the [README](../../README.md).
 
-**Installation name.** `INSTANCE_NAME` in `.env` and `.env.production` (default `moneyrill`) names the Docker Compose projects (`<name>-staging`, `<name>-production`), their database volumes, the PostgreSQL user and database, and the backup job's launchd label (`com.<name>.backup`). Choose it once: changing it later points the installation at a new, empty database (the old one stays in its volume), so `deploy.sh` refuses when the computer already has a database volume under another name.
+**Installation name.** `INSTANCE_NAME` in `.env` and `.env.production` (default `moneyrill`) names the Docker Compose projects (`<name>-staging`, `<name>-production`), their data volumes, and the backup job's launchd label (`com.<name>.backup`). Choose it once: changing it later points the installation at a new, empty database (the old one stays in its volume), so `deploy.sh` refuses when the computer already has a data volume under another name.
+
+**One container, one file.** Each environment is one container, `app`: the API, the web UI and the sync schedule. Its data is one SQLite file, `/data/moneyrill.db`, on the volume `<name>-<environment>_data`. An installation from before SQLite (PostgreSQL and a separate worker) is moved once, when you say so: [From PostgreSQL to SQLite](#from-postgresql-to-sqlite).
 
 ## Separate environments
 
@@ -13,12 +15,12 @@ Environments, configuration, sign-in, backups and releases. For an overview and 
 | Configuration   | .env                                                 | .env.production                            |
 | Plaid           | Sandbox                                              | Production                                 |
 | Encryption key  | secrets/token.key                                    | secrets/production.key                     |
-| Database volume | `<name>-staging_database`                            | `<name>-production_database`               |
+| Data volume     | `<name>-staging_data`                                | `<name>-production_data`                   |
 | Initial data    | Simulated history, optional fake Sandbox connections | Empty; real connected/manual accounts only |
 
 Both may run simultaneously, each on its own port: `STAGING_PORT` (default 3002) and `PRODUCTION_PORT` (default 3003). Set either in `.env`, or in `.env.production` to override it; `deploy.sh` refuses the same port for both, and the app inside the container always listens on 3002. Production has a single account view with no dataset dropdown or sample generator. Staging lets you choose demo history or connected/manual test accounts. Production has no synthetic benchmarks; it compares against real S&P 500 (SPY) and Nasdaq-100 (QQQ) history.
 
-A database stores its environment identity. Pointing a production app at a staging database (or vice versa) fails before startup. Production rejects Sandbox tokens, sample-generation requests and staging archives, including mislabeled archives containing simulated records. No environment copies data into the other. The database port is not exposed; the app is bound to loopback for a local single-user deployment.
+A database stores its environment identity. Pointing a production app at a staging database (or vice versa) fails before startup. Production rejects Sandbox tokens, sample-generation requests and staging archives, including mislabeled archives containing simulated records. No environment copies data into the other. There is no database server and so no database port; the app is bound to loopback for a local single-user deployment.
 
 ## First setup
 
@@ -28,11 +30,9 @@ A database stores its environment identity. Pointing a production app at a stagi
 ./scripts/deploy.sh staging
 ```
 
-The backend is the Go server (`server-go/`): `deploy.sh staging` builds `Dockerfile.goserver` and runs it with
-`compose.go.yaml` (production with `compose.production.go.yaml`), chosen by the image's `org.moneyrill.server=go`
-label, so a promote or a rollback runs each image the right way. `SERVER=node ./scripts/ship.sh --stage-only` still
-builds and tests the Node image while it is kept. For a Go image, `rehearse-migrations.sh` runs the image's own
-`rehearsal-check` (the port of `tests/rehearsal-check.ts`).
+The backend is the Go server (`server-go/`): one static binary, built by `Dockerfile` with the UI and the
+migrations inside. It has no shell; the scripts run its own commands (`make-backup`, `check-database`, `rehearsal-check`)
+in the container.
 
 For production:
 
@@ -41,28 +41,30 @@ For production:
 # Put Production PLAID_CLIENT_ID and PLAID_SECRET in .env.production.
 ```
 
-Setup generates a separate database password and key without replacing existing files. Preserve the password/key when reusing the database volume. Never put Production credentials in `.env` or commit credentials. `.env.example` and `.env.production.example` are the safe templates.
+Setup generates a separate token key without replacing an existing one. Preserve the key with the data volume: it opens the bank connections. Never put Production credentials in `.env` or commit credentials. `.env.example` and `.env.production.example` are the safe templates.
 
 ## Run the published image
 
-Each release tag (`v0.0.2`) publishes an image to `ghcr.io/betty1116/moneyrill` for amd64 and arm64 (tags `0.0.2`, `0.0` and `latest`). To try Moneyrill without cloning the source, use [`examples/compose.image.yaml`](../../examples/compose.image.yaml): it starts the app, the worker and PostgreSQL from that image with the demo setup (simulated data, Plaid Sandbox, loopback only).
+Each release tag (`v0.0.2`) publishes an image to `ghcr.io/betty1116/moneyrill` for amd64 and arm64 (tags `0.0.2`, `0.0` and `latest`). To try Moneyrill without cloning the source, use [`examples/compose.image.yaml`](../../examples/compose.image.yaml): it starts the app from that image with the demo setup (simulated data, Plaid Sandbox, loopback only).
 
 ```sh
 mkdir moneyrill && cd moneyrill
 curl -fsSLO https://raw.githubusercontent.com/betty1116/moneyrill/main/examples/compose.image.yaml
 openssl rand -hex 32 > token.key && chmod 600 token.key       # keep it: it encrypts the bank tokens
 # Linux or NAS: the container runs as user 1000, so also run: sudo chown 1000:1000 token.key
-MONEYRILL_VERSION=0.0.2 docker compose -f compose.image.yaml up -d
+MONEYRILL_VERSION=0.0.3 docker compose -f compose.image.yaml up -d
 open http://localhost:3002                                    # Linux: xdg-open
 ```
 
-**The key file must be readable by the container.** The app runs as user 1000 (`node`) and reads the key through a bind mount that keeps the file's owner and mode, so on Linux a `600` file owned by root is unreadable and every connection shows `SYNC_FAILED` with "Cannot read the token key". Make user 1000 the owner (`sudo chown 1000:1000 production.key`, keeping `chmod 600`) and restart the app and worker. On macOS (Docker Desktop, OrbStack) `chmod 600` alone is enough, and `chown 1000` would lock you out of your own file. Copying a key to another computer (`scp`, a USB drive) can reset its owner, so set it again there.
+**The key file must be readable by the container.** The app runs as user 1000 and reads the key through a bind mount that keeps the file's owner and mode, so on Linux a `600` file owned by root is unreadable and every connection shows `SYNC_FAILED` with "Cannot read the token key". Make user 1000 the owner (`sudo chown 1000:1000 production.key`, keeping `chmod 600`) and restart the app. On macOS (Docker Desktop, OrbStack) `chmod 600` alone is enough, and `chown 1000` would lock you out of your own file. Copying a key to another computer (`scp`, a USB drive) can reset its owner, so set it again there.
+
+The example files on `main` need image 0.0.3 or later (SQLite). Coming from 0.0.2 or older, [move your data first](#with-the-published-image). For 0.0.2 or older itself, download the file from that version's tag (`.../moneyrill/v0.0.2/examples/...`), also when you go back to it.
 
 Pin the version you tested; to upgrade, set a newer `MONEYRILL_VERSION` and run `up -d` again (migrations are additive and run on start; take a backup first). Sandbox keys go in `PLAID_CLIENT_ID` and `PLAID_SECRET` in the environment or a `.env` file next to the compose file. `docker compose -f compose.image.yaml down` stops it; add `-v` to delete the data. For another port, set `STAGING_PORT` in the environment or in a `.env` next to the compose file.
 
 ### With real accounts
 
-[`examples/compose.image.production.yaml`](../../examples/compose.image.production.yaml) is the same stack for real data: production mode, Plaid Production, a required database password and its own key, on http://localhost:3003 (loopback only). Use a separate folder, and never reuse the demo's volume.
+[`examples/compose.image.production.yaml`](../../examples/compose.image.production.yaml) is the same stack for real data: production mode, Plaid Production and its own key, on http://localhost:3003 (loopback only). Use a separate folder, and never reuse the demo's volume.
 
 ```sh
 mkdir moneyrill-production && cd moneyrill-production
@@ -72,9 +74,8 @@ openssl rand -hex 32 > production.key
 umask 077 && cat > .env.production <<ENV
 PLAID_CLIENT_ID=<your Production client id>
 PLAID_SECRET=<your Production secret>
-POSTGRES_PASSWORD=$(openssl rand -hex 24)
 ENV
-MONEYRILL_VERSION=0.0.2 docker compose --env-file .env.production -f compose.image.production.yaml up -d
+MONEYRILL_VERSION=0.0.3 docker compose --env-file .env.production -f compose.image.production.yaml up -d
 ```
 
 Then open http://localhost:3003 (or your `PRODUCTION_PORT` from `.env.production`) and **create the sign-in passphrase right away** (see [Sign-in](#sign-in-passphrase)): until one exists, whoever opens the page first can choose it.
@@ -85,34 +86,33 @@ Keep `.env.production` and `production.key` private and back them up with your d
 
 To move to another computer (a NAS, say) or recover one, you need all of these; the database alone is not enough:
 
-- **The database**, as a dump.
-- **`production.key`**: it decrypts the bank tokens inside the dump.
+- **The database**, as an encrypted backup (`.db.enc`).
+- **`production.key`**: it decrypts the bank tokens inside it.
 - **`.env.production`**: your Plaid keys and `INSTANCE_NAME`.
-- **`backup.key`**, if the dump was made by `backup.sh` (it encrypts the dump).
+- **`backup.key`**: it encrypts the backup.
 
 **Back up** on the old computer:
 
 ```sh
-./scripts/backup.sh production    # source checkout: backups/encrypted/production-*.dump.enc (keys are in secrets/)
-# image install: an unencrypted dump, so keep it private
-docker compose --env-file .env.production -f compose.image.production.yaml exec -T db \
-  sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > moneyrill.dump
+./scripts/backup.sh production    # source checkout: backups/encrypted/production-*.db.enc (keys are in secrets/)
+# image install: once, make a backup key; then a backup, also while the app runs
+[ -s backup.key ] || (umask 077 && openssl rand -hex 32 > backup.key)
+docker compose --env-file .env.production -f compose.image.production.yaml exec -T app \
+  /moneyrill-server make-backup < backup.key > moneyrill.db.enc
 ```
 
-Carry the dump and the files above over a private channel (`scp`, a USB drive), keep the keys apart from the dump, and delete the copies afterwards.
+Carry the backup and the files above over a private channel (`scp`, a USB drive), keep the keys apart from the backup, and delete the copies afterwards.
 
-**Restore** on the new computer, in a new folder holding the example compose file, `production.key` and `.env.production` (a **new** `POSTGRES_PASSWORD` is fine, `INSTANCE_NAME` can be anything; add `BIND_ADDRESS=<its private LAN address>` and `ALLOW_LAN=true` to reach it from other devices, never `0.0.0.0`):
+**Restore** on the new computer, in a new folder holding the example compose file, `production.key` and `.env.production` (`INSTANCE_NAME` can be anything; add `BIND_ADDRESS=<its private LAN address>` and `ALLOW_LAN=true` to reach it from other devices, never `0.0.0.0`), before the app has any data:
 
 ```sh
-export MONEYRILL_VERSION=0.0.2       # at least the version that made the dump
-c="docker compose --env-file .env.production -f compose.image.production.yaml"
-$c up -d db                           # the app has not run, so the database is empty
-$c logs --tail 5 db                   # first start only: wait for "init process complete", then "ready to accept connections" (a slow disk takes longer)
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass file:backup.key -in production-….dump.enc \
-  | $c exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner'
-#  an image-install dump instead:  $c exec -T db sh -c '…same pg_restore…' < moneyrill.dump
-$c up -d                              # migrations run on start
+export MONEYRILL_VERSION=0.0.3       # at least the version that made the backup
+c() { docker compose --env-file .env.production -f compose.image.production.yaml "$@"; }
+BACKUP_KEY="$(cat backup.key)" c run --rm -T -e BACKUP_KEY app import-backup - < moneyrill.db.enc
+c up -d
 ```
+
+`import-backup` checks the backup, that `production.key` opens every bank connection in it, and that the installation is still empty; only then does it put the database in place. It prints row counts. In a source checkout use `./scripts/setup.sh production`, put your keys in `secrets/`, and run the same command with `APP_IMAGE=<image> docker compose --env-file .env.production -f compose.production.yaml`.
 
 Sign in with your old passphrase and compare accounts and balances with the old computer. Then stop the old stack (`docker compose -p <name>-production down`, never `-v`) and keep its volume and the dump until the new one has run a few days and been backed up itself. Existing Plaid connections keep syncing; to connect or reconnect an account, open the app at `localhost` on the machine that runs it (Plaid Link needs `localhost` or HTTPS).
 
@@ -121,14 +121,14 @@ Sign in with your old passphrase and compare accounts and balances with the old 
 Releases are tags (`v0.0.3`) that publish `ghcr.io/betty1116/moneyrill:0.0.3` and `:0.0`. Nothing updates automatically and nothing announces a release: watch the GitHub releases and read the [CHANGELOG](../../CHANGELOG.md) first.
 
 1. **Back up** ([above](#back-up-and-restore-everything-migration)); this setup has no rehearsal.
-2. **Set the new version and run `up -d`**; there is no need to run `down` first. Compose recreates only the app and worker (a few seconds of downtime while the app swaps), and the database container and volume are untouched, and migrations (additive, applied in order) run when the app starts:
+2. **Set the new version and run `up -d`**; there is no need to run `down` first. Compose recreates the app (a few seconds of downtime), the volume is untouched, and migrations (additive, applied in order) run when the app starts:
    ```sh
    MONEYRILL_VERSION=0.0.3 docker compose --env-file .env.production -f compose.image.production.yaml up -d
    ```
    (the demo setup is the same without `--env-file`.)
 3. **Check** the version in the footer, the sign-in page or `GET /api/health`.
 
-To go back, set the previous `MONEYRILL_VERSION` and run `up -d` again: migrations stay backward compatible, so an older image runs on the newer schema. Keep the backup in case a release breaks that rule. Pin an exact tag such as `0.0.3`; `0.0` moves to each patch release, and there is no `latest`. Upgrade one release at a time when you can. A source checkout upgrades with `ship.sh` instead, which adds the backup, migration rehearsal and rollback.
+To go back, set the previous `MONEYRILL_VERSION` and run `up -d` again: migrations stay backward compatible, so an older image runs on the newer schema (not one from before SQLite, 0.0.2 or older: it does not know the file). Keep the backup in case a release breaks that rule. Pin an exact tag such as `0.0.3`; `0.0` moves to each patch release, and there is no `latest`. Upgrade one release at a time when you can. A source checkout upgrades with `ship.sh` instead, which adds the backup, migration rehearsal and rollback.
 
 ## Which version is running?
 
@@ -176,10 +176,7 @@ One passphrase for one person, no accounts, and no scripts: everything is in the
 - **Forgot it?** The browser cannot recover it. On the computer running the app, delete the stored passphrase and every session (use `staging` for staging), then reload: the page offers **Create a passphrase** again.
 
 ```sh
-docker exec -i <instance>-production-db-1 sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
-DELETE FROM settings WHERE key = 'auth_passphrase';
-DELETE FROM sessions;
-SQL
+docker exec <instance>-production-app-1 /moneyrill-server forget-passphrase
 ```
 
 `<instance>` is `INSTANCE_NAME` from `.env.production` (`moneyrill` unless you set it). Until a new passphrase is created in the browser, nothing is accessible.
@@ -194,42 +191,93 @@ SQL
 
 ```sh
 ./scripts/backup.sh production        # encrypted, verified, keeps newest 14 (BACKUP_KEEP)
-./scripts/restore-check.sh production # restores newest backup into a throwaway DB and compares counts
+./scripts/restore-check.sh production # restores the newest backup in a throwaway container and shows its counts beside the live ones
 ./scripts/install-daily-backup.sh     # macOS launchd job, daily 02:30 (see note below)
 ```
 
-Backups are AES-256 encrypted with `secrets/backup.key` and stored in `backups/encrypted/`. Each one is decrypted and checked as a valid PostgreSQL archive before it is kept. Keep copies of `secrets/backup.key` and `secrets/production.key` in a separate secure place; neither is in the database backup.
+Backups are AES-256 encrypted with `secrets/backup.key` and stored in `backups/encrypted/`. The server copies its database while it runs and encrypts the copy itself, so nothing unencrypted leaves the container. Each backup is decrypted, checked for damage and counted before it is kept. Keep copies of `secrets/backup.key` and `secrets/production.key` in a separate secure place; neither is in the database backup.
 
-**Linux:** `install-daily-backup.sh` is macOS-only (launchd). Use cron instead, for example `30 2 * * * cd /path/to/moneyrill && ./scripts/backup.sh production >> backups/backup.log 2>&1`. A key file mounted into the container must be readable by uid 1000 (the `node` user): `chmod 644 secrets/*.key` is acceptable on a single-user machine, or `chown 1000 secrets/*.key`.
+**Linux:** `install-daily-backup.sh` is macOS-only (launchd). Use cron instead, for example `30 2 * * * cd /path/to/moneyrill && ./scripts/backup.sh production >> backups/backup.log 2>&1`. A key file mounted into the container must be readable by uid 1000 : `chmod 644 secrets/*.key` is acceptable on a single-user machine, or `chown 1000 secrets/*.key`.
 
 **macOS note:** launchd cannot read project files under `~/Documents` or `~/Desktop` without Full Disk Access (the job exits with "Operation not permitted"). Either grant it to `/bin/sh`, or keep the project outside those folders, then run `launchctl kickstart gui/$(id -u)/com.<name>.backup` and check `backups/backup.log`.
 
 Back up the matching token key and configuration separately. A database backup alone cannot decrypt connections. Backup files and exported financial archives are not encrypted automatically. Normal `docker compose down` preserves volumes; do not use `down -v` on data you want to keep.
 
-Open PostgreSQL:
+To look inside the database, open a copy, never the live file:
 
 ```sh
-# Staging
-docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-# Production
-APP_IMAGE="$(cat .releases/production-image)" docker compose --env-file .env.production -f compose.production.yaml exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+BACKUP_KEY="$(cat secrets/backup.key)" go run ./server-go/cmd/moneyrill-server decrypt-backup backups/encrypted/production-….db.enc > copy.db
+sqlite3 copy.db .tables      # copy.db is not encrypted: delete it when you are done
 ```
 
-Inside psql: `\dt` lists tables, `\d accounts` shows columns, `\q` exits. To inspect a backup safely, use `createdb` and `pg_restore --no-owner` into a separate database, verify it, then deliberately change DATABASE_URL to that database. Keep the original until recovery is verified.
+`docker exec <instance>-production-app-1 /moneyrill-server check-database` checks the live file for damage and prints row counts.
 
 Settings offers a portable versioned JSON archive and account CSV; Investments exports holdings CSV. Archives exclude connection credentials. Re-imports are deduplicated by source IDs/dates. Generic bank/Monarch CSV mapping is not included.
 
 ## Migration rehearsal
 
-`./scripts/deploy.sh production IMAGE` first runs `./scripts/rehearse-migrations.sh IMAGE`: it takes a fresh encrypted backup, restores it into a throwaway database, applies the image's pending migrations there, and checks that every table keeps its row count, the overview still loads and the latest net worth is reproduced. Production itself is only read. If anything fails, the deploy stops.
+`./scripts/deploy.sh production IMAGE` first runs `./scripts/rehearse-migrations.sh IMAGE`: it takes a fresh encrypted backup, unpacks it in a throwaway container (no network, in memory), applies the image's pending migrations there, and checks that every table keeps its row count, the overview still loads and the latest net worth is reproduced. Production itself is only read. If anything fails, the deploy stops.
 
 ```sh
 ./scripts/rehearse-migrations.sh                          # candidate = the image on staging
-./scripts/rehearse-migrations.sh IMAGE --migrations DIR   # try a migrations folder before building an image
 SKIP_REHEARSAL=1 ./scripts/deploy.sh production IMAGE     # emergency only: backup, no rehearsal
 ```
 
-A migration that intentionally changes row counts (for example a cleanup) will fail the rehearsal on purpose; review it, and if it is correct update `tests/rehearsal-check.ts` for that release.
+A migration that intentionally changes row counts (for example a cleanup) will fail the rehearsal on purpose; review it, and if it is correct update `server-go/internal/rehearsal` for that release.
+
+## From PostgreSQL to SQLite
+
+Versions up to 0.0.2 kept the data in PostgreSQL. `deploy.sh` and `ship.sh` refuse to start this version beside such data until you ask for the move. The old data is copied, never changed or deleted.
+
+**Before production**
+
+1. Copy the newest backup, `secrets/backup.key`, `secrets/production.key` and `.env.production` to somewhere off this computer, the keys apart from the backup.
+2. Rehearse on a restored copy: `./scripts/rehearse-sqlite.sh`. It compares the answers of today's version and of this one, and must end with 0 differences.
+
+**Move** staging first and look at it, then production:
+
+```sh
+MOVE_TO_SQLITE=1 ./scripts/ship.sh --stage-only
+MOVE_TO_SQLITE=1 ./scripts/ship.sh --promote-only
+```
+
+The app is down while it moves (under a minute for 20,000 transactions). `scripts/move-to-sqlite.sh` stops the app; takes a last PostgreSQL backup, restores it and compares every row with the live database; converts that copy and compares every value; opens every bank connection with your key; takes the first SQLite backup; and rehearses the new version on it. If any step fails, or the new version does not start, the old version starts again on its own data. Then sign in (same passphrase) and compare net worth, accounts and connections with what you know.
+
+**What is kept:** the volume `<name>-<environment>_database` with its stopped container, and the last backup in `backups/before-sqlite/` (never rotated). Delete them only by hand, after at least a month and a `restore-check.sh` that passed. Never run `docker compose down -v`, `docker volume prune -a` or `docker system prune --volumes` before then.
+
+**Going back:** `./scripts/move-to-sqlite.sh production --back` starts the old version on the old data. What was synced since comes in again with the next sync; edits, manual entries and rules made since do not: export them first. The SQLite file stays on its volume under a dated name.
+
+### From Docker to the Mac app
+
+Production can also go straight from Docker's PostgreSQL into the Mac app, without moving Docker to SQLite first. Docker's database is copied, never changed, and stays as the way back.
+
+1. Prepare, any time: `./scripts/backup.sh production`, then `./scripts/docker-to-mac.sh`. It converts the newest backup on a throwaway copy, compares every value, opens every bank connection, and leaves a backup the Mac app takes in `backups/for-mac/`. If the Mac app already has production data, it says what that has and the backup lacks (counts only): enter anything you want to keep in Docker first.
+2. Stop Docker's production app and worker, but not its database: `docker stop <name>-production-app-1 <name>-production-worker-1`. Two installations must never sync the same bank connections. Then do step 1 again, so nothing is missed.
+3. If the Mac app has earlier production data: quit it and run `./scripts/docker-to-mac.sh --set-aside`. It renames that data and deletes nothing.
+4. Open the Mac app in production, Settings, Move in: choose the file in `backups/for-mac/` and enter `secrets/backup.key` and `secrets/production.key`. Sign in with the same passphrase and compare net worth, accounts and connections with what you know.
+5. Make a backup in the Mac app now (its first one may be from before the import), and save its recovery key (Settings, Backups): it is not Docker's `backup.key`. Do not start or deploy Docker's production again while the Mac app has the data.
+
+**Tailscale:** Docker's device identity cannot be copied into the Mac app. Tailscale sees that the device changed from Linux to macOS and gives it no address, so the app stays at "Connecting". Rename the old device in the admin console, then sign in once from the Mac app (Settings, iPhone): it takes the free name `moneyrill`, and so the same address.
+
+**Going back:** quit the Mac app and start the two containers again. What was synced since comes in with the next sync; edits made in the Mac app since do not.
+
+### With the published image
+
+In the folder of a 0.0.2 installation with real accounts (in the examples the name is `moneyrill`; use your `INSTANCE_NAME`):
+
+```sh
+cp compose.image.production.yaml compose.old.yaml
+curl -fsSLO https://raw.githubusercontent.com/betty1116/moneyrill/main/examples/compose.image.production.yaml
+old() { MONEYRILL_VERSION=0.0.2 docker compose --env-file .env.production -f compose.old.yaml "$@"; }
+new() { MONEYRILL_VERSION=0.0.3 docker compose --env-file .env.production -f compose.image.production.yaml "$@"; }
+pw="$(grep '^POSTGRES_PASSWORD=' .env.production | cut -d= -f2)"
+old stop app worker
+old exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > before-sqlite.dump   # not encrypted: keep it private
+new run --rm -T -e DATABASE_URL="postgres://moneyrill:$pw@db:5432/moneyrill?sslmode=disable" app export-sqlite /data/moneyrill.db
+new up -d && old stop db
+```
+
+`export-sqlite` only reads PostgreSQL, compares every value and writes no file unless all of it is right. If it fails, `old up -d` starts the old version again.
 
 ## Workflow: branch → pull request → release
 

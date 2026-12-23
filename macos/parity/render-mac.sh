@@ -19,9 +19,8 @@ MONEYRILL_SUPPORT_DIR=$D MONEYRILL_KEYCHAIN_SERVICE=app.moneyrill.mac.shots MONE
 PID=$!
 for _ in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; [ -s "$OUT" ] && { sleep 1; break; }; sleep 1; done
 kill $PID 2>/dev/null; sleep 3; kill -9 $PID 2>/dev/null
-# Its server and database, found by the throwaway folder (nothing else uses it).
+# Its server, found by the throwaway folder (nothing else uses it).
 for p in $(pgrep -f "$DD.*moneyrill-server"); do kill $p 2>/dev/null; done
-for p in $(pgrep -f "postgres -D $D"); do kill -INT $p 2>/dev/null; done
 sleep 3
 for a in token-key-sandbox token-key-backup-sandbox; do
   security delete-generic-password -s app.moneyrill.mac.shots -a $a >/dev/null 2>&1

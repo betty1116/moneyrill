@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
 	"github.com/betty1116/moneyrill/server-go/internal/jstext"
+	"github.com/betty1116/moneyrill/server-go/internal/money"
 	"github.com/betty1116/moneyrill/server-go/internal/plaid"
 	"github.com/betty1116/moneyrill/server-go/internal/rules"
 )
@@ -169,9 +169,8 @@ func (s *Service) syncInvestmentTransactions(ctx context.Context, c connection, 
 		applog.Warn("sync.investment_transactions_failed", applog.Fields{"connection": c.ID, "code": code})
 		return "INVESTMENTS_" + code
 	}
-	var backfilled *string
-	_ = s.DB.QueryRow(ctx, `SELECT investments_backfilled_at::text FROM connections WHERE id=$1`, c.ID).Scan(&backfilled)
-	first := backfilled == nil
+	first := true
+	_ = s.DB.QueryRow(ctx, `SELECT investments_backfilled_at IS NULL FROM connections WHERE id=$1`, c.ID).Scan(&first)
 	days := laterDays
 	if first {
 		days = firstDays
@@ -189,7 +188,7 @@ func (s *Service) syncInvestmentTransactions(ctx context.Context, c connection, 
 			break
 		}
 	}
-	rs, err := s.DB.Query(ctx, `SELECT id, date::text AS date FROM investment_transactions WHERE account_id=ANY($1::text[]) AND removed_at IS NULL`, localIDs)
+	rs, err := s.DB.Query(ctx, `SELECT id, CAST(date AS text) FROM investment_transactions WHERE removed_at IS NULL AND `+db.In(s.DB, "account_id", "$1"), localIDs)
 	if err != nil {
 		return fail(err)
 	}
@@ -212,7 +211,7 @@ func (s *Service) syncInvestmentTransactions(ctx context.Context, c connection, 
 // applyInvestmentChanges saves one sync's brokerage activity together. Provider columns only: your category and notes
 // are never touched.
 func (s *Service) applyInvestmentChanges(ctx context.Context, connectionID string, ch investmentChanges, markBackfilled bool) error {
-	return s.Tx(ctx, func(tx pgx.Tx) error {
+	return s.Tx(ctx, func(tx *db.Tx) error {
 		for _, sec := range ch.securities {
 			if _, err := tx.Exec(ctx, `INSERT INTO securities(id,symbol,name,asset_class) VALUES($1,$2,$3,$4)
          ON CONFLICT(id) DO UPDATE SET name=excluded.name,symbol=excluded.symbol`, sec.ID, sec.Symbol, sec.Name, sec.AssetClass); err != nil {
@@ -223,13 +222,13 @@ func (s *Service) applyInvestmentChanges(ctx context.Context, connectionID strin
 			if _, err := tx.Exec(ctx, `INSERT INTO investment_transactions(id,account_id,provider_id,security_id,date,name,type,subtype,amount,quantity,price,fees,currency,cancel_transaction_id,provenance)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
          ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,security_id=excluded.security_id,date=excluded.date,name=excluded.name,type=excluded.type,subtype=excluded.subtype,amount=excluded.amount,quantity=excluded.quantity,price=excluded.price,fees=excluded.fees,currency=excluded.currency,cancel_transaction_id=excluded.cancel_transaction_id,provenance=excluded.provenance,removed_at=NULL,updated_at=now()`,
-				t.ID, t.AccountID, t.ProviderID, t.SecurityID, t.Date, t.Name, t.Type, t.Subtype, t.Amount, t.Quantity, t.Price, t.Fees,
-				t.Currency, t.CancelTransactionID, t.Provenance); err != nil {
+				t.ID, t.AccountID, t.ProviderID, t.SecurityID, t.Date, t.Name, t.Type, t.Subtype, stored(&t.Amount, money.Amount),
+				stored(&t.Quantity, money.Quantity), stored(t.Price, money.Amount), stored(t.Fees, money.Amount), t.Currency, t.CancelTransactionID, t.Provenance); err != nil {
 				return err
 			}
 		}
 		if len(ch.removeIDs) > 0 {
-			if _, err := tx.Exec(ctx, `UPDATE investment_transactions SET removed_at=now(),updated_at=now() WHERE id=ANY($1::text[]) AND removed_at IS NULL`, ch.removeIDs); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE investment_transactions SET removed_at=now(),updated_at=now() WHERE removed_at IS NULL AND `+db.In(tx, "id", "$1"), ch.removeIDs); err != nil {
 				return err
 			}
 		}

@@ -3,16 +3,14 @@ package writeapi
 import (
 	"context"
 	"errors"
-	"math"
 	"math/big"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/betty1116/moneyrill/server-go/internal/apierr"
+	"github.com/betty1116/moneyrill/server-go/internal/db"
+	"github.com/betty1116/moneyrill/server-go/internal/money"
 	"github.com/betty1116/moneyrill/server-go/internal/pgjson"
 	"github.com/betty1116/moneyrill/server-go/internal/readapi"
 )
@@ -201,22 +199,26 @@ func (a API) UpdateTransaction(ctx context.Context, id string, body any) (any, e
 	}
 	if amount != nil || direction != nil {
 		// Money in is negative, like the bank's own sign. Either part can change on its own.
-		cur, _ := strconv.ParseFloat(current.Get("amount").(string), 64)
+		cur, err := money.Parse(current.Get("amount").(string))
+		if err != nil {
+			return nil, err
+		}
 		dir := "out"
 		if direction != nil {
 			dir = *direction
-		} else if cur < 0 {
+		} else if cur.IsNegative() {
 			dir = "in"
 		}
-		mag := jsString(math.Abs(cur))
+		size := cur.Abs()
 		if amount != nil {
-			mag = *amount
+			if size, err = money.Parse(*amount); err != nil {
+				return nil, bad(msg)
+			}
 		}
-		sign := ""
 		if dir == "in" {
-			sign = "-"
+			size = size.Neg()
 		}
-		set("amount", sign+mag)
+		set("amount", money.Amount(size))
 	}
 	if _, err := a.DB.Exec(ctx, `UPDATE transactions SET `+strings.Join(sets, ",")+`,updated_at=now() WHERE id=$1`, params...); err != nil {
 		return nil, err
@@ -253,7 +255,7 @@ func (a API) CreateTransaction(ctx context.Context, body any) (any, error) {
 		notes = s
 	}
 	var currency string
-	if err := a.DB.QueryRow(ctx, `SELECT currency FROM accounts WHERE id=$1`, acct).Scan(&currency); errors.Is(err, pgx.ErrNoRows) {
+	if err := a.DB.QueryRow(ctx, `SELECT currency FROM accounts WHERE id=$1`, acct).Scan(&currency); errors.Is(err, db.ErrNoRows) {
 		return nil, bad("Unknown account")
 	} else if err != nil {
 		return nil, err
@@ -269,13 +271,16 @@ func (a API) CreateTransaction(ctx context.Context, body any) (any, error) {
 	if currency == "UNKNOWN" {
 		currency = "USD"
 	}
-	sign := ""
+	amount, err := money.Parse(strings.TrimSpace(jsString(o["amount"])))
+	if err != nil {
+		return nil, bad(msg)
+	}
 	if dir == "in" {
-		sign = "-"
+		amount = amount.Neg()
 	}
 	if _, err := a.DB.Exec(ctx, `INSERT INTO transactions(id,account_id,source,date,amount,currency,name,merchant_name,pending,provenance,category_id,notes)
      VALUES($1,$2,'manual',$3,$4,$5,$6,$6,false,'manual',$7,$8)`,
-		id, acct, date, sign+strings.TrimSpace(jsString(o["amount"])), currency, name, category, notes); err != nil {
+		id, acct, date, money.Amount(amount), currency, name, category, notes); err != nil {
 		return nil, err
 	}
 	return a.oneTx(ctx, id)
@@ -399,7 +404,11 @@ func (a API) SetSplits(ctx context.Context, id string, body any) (any, error) {
 				return nil, bad(msg)
 			}
 		}
-		parts = append(parts, part{jsString(p["amount"]), category, notes, date})
+		amount, err := stored(p["amount"], money.Amount, msg)
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, part{amount, category, notes, date})
 		amounts = append(amounts, p["amount"])
 	}
 	parent, err := a.oneTx(ctx, id)
@@ -414,7 +423,7 @@ func (a API) SetSplits(ctx context.Context, id string, body any) (any, error) {
 	} else if problem != "" {
 		return nil, bad(problem)
 	}
-	err = a.Tx(ctx, func(tx pgx.Tx) error {
+	err = a.Tx(ctx, func(tx *db.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM transaction_splits WHERE transaction_id=$1`, id); err != nil {
 			return err
 		}
@@ -427,8 +436,7 @@ func (a API) SetSplits(ctx context.Context, id string, body any) (any, error) {
 		_, err := tx.Exec(ctx, `UPDATE transactions SET updated_at=now() WHERE id=$1`, id)
 		return err
 	})
-	var pe *pgconn.PgError
-	if errors.As(err, &pe) && pe.Code == "23503" {
+	if db.IsForeignKey(err) {
 		return nil, bad("Unknown category")
 	}
 	if err != nil {
