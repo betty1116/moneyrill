@@ -49,7 +49,7 @@ test('a commit that has not passed the local gate needs a green CI, and is told 
   for (const ci of ['pending', 'unknown']) {
     const [verdict, why] = decide(false, false, ci);
     assert.equal(verdict, 'refuse');
-    assert.match(why, /ship\.sh --stage-only/);
+    assert.match(why, /verify\.sh/);
   }
 });
 

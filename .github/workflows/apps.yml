@@ -1,12 +1,12 @@
 name: Apps
 
 # The Mac and iPhone apps. Setup and how to release: docs/development/APP-RELEASES.md.
-# - A push that touches them tests both and keeps an unsigned Mac app (a DMG) for 14 days.
+# - A push to any branch that touches them tests both and keeps an unsigned Mac app (a DMG) for 14 days.
 # - A tag such as app-v0.2.0 also builds the signed ones and puts each in its own draft release. Drafts are visible only to
 #   people who can push here. Nothing is sent to Apple's store and nothing is published.
 on:
   push:
-    branches: [main, feature/mac-ios-app]
+    branches: ['**']
     paths: &paths
       - ios/**
       - macos/**
@@ -33,6 +33,7 @@ concurrency:
 jobs:
   mac:
     name: Mac app (unsigned)
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -60,12 +61,18 @@ jobs:
 
   iphone:
     name: iPhone app (tests)
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: brew install --quiet xcodegen
       - run: ios/scripts/test.sh
+      # The tests use a Debug build; this is the one people install, which has code of its own (#if DEBUG).
+      - name: Release build
+        run: |
+          cd ios && xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Release \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build -quiet build
 
   release-mac:
     name: Mac app (signed)

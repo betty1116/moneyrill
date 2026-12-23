@@ -40,8 +40,9 @@ token key (`openssl rand -hex 32`, mode 600). Secrets live in `secrets/`
 ## The release path
 
 ```
-branch -> change + tests -> npm run check -> push -> ship.sh --stage-only -> pull request -> (owner approves) -> merge
-       -> on main: ship.sh --stage-only -> (owner asks) -> ship.sh --promote-only --yes
+branch -> change + tests -> push -> verify.sh -> (something to see: ship.sh --stage-only) -> pull request -> (owner approves) -> merge
+       -> (owner asks) -> on main: verify.sh --full -> Mac app: install-local.sh
+                                                    -> Docker: ship.sh --stage-only -> ship.sh --promote-only --yes
 ```
 
 **Rules that make it safe** (enforced by hooks and scripts, stated in `CLAUDE.md` for agents):
@@ -50,19 +51,20 @@ branch -> change + tests -> npm run check -> push -> ship.sh --stage-only -> pul
    hook; GitHub branch protection where the plan allows, checked with `python3 scripts/gh.py protection`). `./scripts/branch.sh
 name` starts `feature/name` from the latest `origin/main`; `./scripts/pr.sh "Title"` pushes and opens the pull request.
 2. **A pre-commit hook runs `npm run check`** (format, lint, typecheck, server and UI tests); skipping it is an emergency measure.
-3. **`./scripts/ship.sh --stage-only`** is the local gate, and stops at the first failure: (1) the working tree is clean and
-   pushed (on `main`: no commits that skipped a pull request, not behind `origin`; on a feature branch only `--stage-only`
-   is allowed); (2) `npm run check`; (2b) `scripts/integration.sh`, the migrations on an empty database and the API integration
-   test on a disposable PostgreSQL in Docker named `moneyrill-itest-*` (ports 55432 and 3099, loopback only, never touching staging
-   or production); (3) build and deploy the image to staging, running the unit tests **inside the build stage** and refusing an image
-   that ran no tests; (4) the smoke test ([02](02-foundation.md#acceptance-checks)) against staging, which must report this commit.
-   On success it records `VERIFIED <commit>` in `.releases/history.log`: **the gate is per commit**; a new push needs a new stage.
+3. **`./scripts/verify.sh`** is the local gate. It refuses uncommitted changes and a branch behind `origin/main`, picks the checks from
+   the files changed since `origin/main` (the table in `CONTRIBUTING.md`; an unknown kind of file gets `npm run check`), and runs
+   them side by side. It uses disposable databases on loopback ports only and never touches staging, production or the installed Mac app. When all
+   pass it records `VERIFIED <commit>` in `.releases/history.log` of the main checkout: **the gate is per commit**.
+   **`./scripts/ship.sh --stage-only`** puts a clean, pushed commit on staging to try: the checks (`npm run check`, `integration.sh`) unless the
+   commit is `VERIFIED`, the image build with the Go tests inside it, the deploy, and the smoke test
+   ([02](02-foundation.md#acceptance-checks)), which must report this commit. It then records `VERIFIED` too.
 4. **A pull request is opened, then the owner approves the merge.** `./scripts/merge-pr.sh N` squash-merges a commit that has
    `VERIFIED` without waiting for a GitHub runner, never one whose CI has failed (`--wait` waits for green CI), then returns to an
    updated `main`. A request to build something is **not** approval to merge, and approval of one pull request does not cover the next.
-5. **CI** (`.github/workflows/ci.yml`; push to `main` and every pull request; a newer push to a pull request cancels its older
+5. **CI** (`.github/workflows/ci.yml`; every pushed branch and `main`, and pull requests from forks; a newer push to a branch cancels its older
    run; 10-minute timeout): checkout, Node 22 and Go, `npm ci`, `npm run check`, `npm run build`, the server tests on an empty PostgreSQL 17,
-   the API integration test against a started server. **It never receives Plaid credentials.**
+   the API integration test against a started server, and the secret scan. Both jobs must pass. `apps.yml` builds and tests the Mac and iPhone apps when they are
+   touched, the iPhone app also as a Release build. **It never receives Plaid credentials.**
 6. **Promotion is only on the owner's explicit word** ("promote", "ship it"): on `main`, `ship.sh --stage-only` again, then
    `ship.sh --promote-only` shows what will change (the commits since the running version, the new migrations), reads CI for the
    commit (a failed CI blocks; a running one is only a notice) and asks for the exact word `promote` (`--yes` skips the question
@@ -127,7 +129,7 @@ Nothing is deleted by any script: not the old volume, its container or the backu
   printing where, never the value (and runs gitleaks if installed).
 - Personal files stay out of git: `CLAUDE.local.md` (the maintainer's own agent rules) and `private/` (their notes) are in
   `.gitignore`, so they live only in the maintainer's own clone.
-- CI runs a **secret scan** (gitleaks, with the false positives in `.gitleaks.toml`) on every file, and on a pull request on
+- CI runs a **secret scan** (gitleaks, with the false positives in `.gitleaks.toml`) on every file, and on a branch on
   every commit it adds.
 - `SECURITY.md` says how to report a vulnerability privately.
 
@@ -145,6 +147,8 @@ Keep a Changelog ([`CHANGELOG.md`](../../CHANGELOG.md)).
   validated staging image (or whose id changed), and refuses production without its configuration and key.
 - `ship.sh` refuses a dirty or unpushed tree, a feature branch without `--stage-only`, a `main` with unmerged commits and an image
   not built from this commit; it declines on anything but `promote` and stops before production when staging fails.
+- `verify.sh` runs the checks a change needs (`tests/verify.test.ts`), refuses a dirty tree and a branch behind `origin/main`, and records
+  nothing when a check fails.
 - The merge script refuses a commit that did not pass the local gate and one whose CI failed (`tests/merge-gate.test.ts`).
 - A backup is encrypted, verified and rotated; `restore-check` reproduces the row counts; the rehearsal fails on a lost row and
   on a changed applied migration.

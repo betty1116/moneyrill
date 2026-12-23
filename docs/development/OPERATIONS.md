@@ -285,9 +285,10 @@ All changes go through a branch and a pull request; `main` only receives merged 
 
 ```sh
 ./scripts/branch.sh name              # start from the latest main
+./scripts/verify.sh                   # local gate: the checks this change needs
 ./scripts/ship.sh --stage-only        # try it on staging (works on a pushed branch)
 ./scripts/pr.sh "Title"               # push + open the pull request
-./scripts/merge-pr.sh 12              # squash-merge a commit that passed ship.sh --stage-only (--wait: wait for CI), back to updated main
+./scripts/merge-pr.sh 12              # squash-merge a commit that passed verify.sh (--wait: wait for CI), back to updated main
 ./scripts/ship.sh --stage-only        # on main: stage what was merged
 ./scripts/ship.sh --promote-only      # release to production (you type "promote")
 ```

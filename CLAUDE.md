@@ -13,18 +13,24 @@ this file where they differ.
    `git branch` and `TODO.md` before you start, and prefer your own worktree (`git worktree add ../moneyrill-<name> -b feature/<name> origin/main`)
    so branch switches and builds do not collide. Staging (3002) is shared: one `ship.sh --stage-only` at a time.
 2. Make the change **with tests**, keep `npm run check` green, update docs (README, TODO, the feature's spec in `docs/specs/` with its acceptance checks). For a new feature or a big change keep **all** the docs in sync in the same pull request (see `docs/specs/README.md`, "Keeping the docs in sync").
-3. Push the branch and try it on staging: `./scripts/ship.sh --stage-only`. It is the local gate: checks, a disposable-database
-   integration test, staging deploy and smoke test, and it records this exact commit as verified. Verify the behaviour
-   yourself (the sign-in page, API/UI checks; behind sign-in, ask the maintainer to look) and report what you saw.
+3. Commit, push the branch and run the local gate: `./scripts/verify.sh`. It picks the checks from the files that changed
+   (`--plan` says which), runs them side by side, touches neither staging nor production, and records this exact commit as
+   verified. CI runs on the pushed branch too; look at its result.
+   **Try it** when the change can be seen or felt: `./scripts/ship.sh --stage-only` puts it on Docker staging (web UI, server, and
+   the iPhone app over Wi-Fi or Tailscale); for the Mac app, a copy on its own data (`macos/README.md`, Development). Check what
+   you can yourself (behind sign-in, ask the maintainer to look) and report what you saw. A change nobody can see
+   (tests, scripts, docs, a refactor) needs no staging.
 4. Open a pull request with `./scripts/pr.sh "Title"`. **Then stop and ask the maintainer to approve the merge;
    merge with `./scripts/merge-pr.sh <n>` only after the maintainer says so** ("merge it"). It merges a commit that passed the
    local gate (step 3) without waiting for a GitHub runner, never one whose CI has failed, and `--wait` makes it wait for a
-   green CI instead. If you push again, stage again: the gate is per commit. CI keeps running on the pull request and on `main`. A request to build or fix
+   green CI instead. If you push again, verify again: the gate is per commit. A request to build or fix
    something is NOT approval to merge, and approval for one pull request does not cover the next. Do not merge a failing
-   or unverified pull request. Say what you verified on staging when you ask.
-5. Releasing: on main run `./scripts/ship.sh --stage-only` (the local gate again; `--promote-only` also refuses a commit whose CI has failed). **Promote to production only when the maintainer explicitly asks**
-   ("promote", "ship it"), with `./scripts/ship.sh --promote-only --yes`. A request to build or fix something is NOT
-   a request to promote. Always list the commits that will go out (ship.sh prints them), including ones from other sessions.
+   or unverified pull request. Say what you verified when you ask, and whether it is on staging to try.
+5. Releasing: **only when the maintainer explicitly asks** ("release", "promote", "ship it"), from `main`, and best several
+   changes at once. A request to build or fix something is NOT a request to release. First `./scripts/verify.sh --full`, and list the commits
+   that will go out, including ones from other sessions. Then, by where the installation runs:
+   the Mac app with `macos/scripts/install-local.sh`; Docker with `./scripts/ship.sh --stage-only` and
+   `./scripts/ship.sh --promote-only --yes`. Never start or update Docker production while the Mac app holds the data.
 6. After a release, say plainly what changed, what you verified, and anything you could not verify.
 
 ## Working agreements
@@ -35,8 +41,8 @@ this file where they differ.
 - A refactor must not change behaviour. If behaviour does change, write "before -> after" in the pull request.
 - Test the invariants as well as the happy path (for example: an excluded account never counts, a failed provider
   does not break the others, user edits win over synced data).
-- Scale checks to the change: a docs-only change needs correct paths and `npm run format:check`; anything else needs
-  `npm run check`, and a server change `./scripts/integration.sh`.
+- `./scripts/verify.sh` scales the checks to the change. When a new kind of file needs a check of its own, teach it there
+  (`tests/verify.test.ts`), not in this file.
 
 ## Code map
 
@@ -76,6 +82,7 @@ this file where they differ.
 ## Useful commands
 
 ```sh
+./scripts/verify.sh                # the local gate: the checks this change needs (--plan, --full, --status)
 npm run check                      # format, lint, typecheck, UI tests
 npm run test:go                    # server tests (needs Go; add TEST_DATABASE_URL for those that need a database)
 ./scripts/integration.sh           # all server tests + the API test on a disposable PostgreSQL

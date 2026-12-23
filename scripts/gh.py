@@ -3,7 +3,7 @@
 
   gh.py pr-create BRANCH "Title" [BODY_FILE]   open (or find) a pull request
   gh.py pr-merge NUMBER [--wait]               squash-merge, delete the branch. Merges when CI is green, or (without
-                                               --wait) when this exact commit passed ship.sh --stage-only and CI has
+                                               --wait) when this exact commit passed verify.sh and CI has
                                                not failed; --wait waits up to 20 minutes for a green CI instead
   gh.py ci SHA                                 CI state of a commit (exit 0 green, 1 failed, 2 running or unknown)
   gh.py protect                                require PR + passing CI on main (if the plan allows)
@@ -11,8 +11,9 @@
 """
 import json, os, re, subprocess, sys, time, urllib.error, urllib.request
 
-REQUIRED_CHECKS = ["check"]  # job names in .github/workflows/ci.yml
-HISTORY = ".releases/history.log"  # ship.sh writes "VERIFIED <full sha>" here when a commit passed its local gate
+REQUIRED_CHECKS = ["check", "Secret scan"]  # job names in .github/workflows/ci.yml
+# verify.sh and ship.sh write "VERIFIED <full sha>" here, in the main checkout, when a commit passed the local gate.
+HISTORY = ".releases/history.log"
 
 
 def repo():
@@ -91,7 +92,8 @@ def ci_state(sha):
     status, data = api("GET", f"/commits/{sha}/check-runs?per_page=50")
     if status != 200:
         return "unknown", {}
-    runs = {r["name"]: r for r in data.get("check_runs", [])}
+    # A pull request from this repository skips the jobs that the push of its branch already runs.
+    runs = {r["name"]: r for r in data.get("check_runs", []) if r["conclusion"] != "skipped"}
     missing = [n for n in REQUIRED_CHECKS if n not in runs]
     if missing:
         return "pending", runs
@@ -102,8 +104,11 @@ def ci_state(sha):
     return "failure", runs
 
 
-def locally_verified(sha, log_path=HISTORY):
-    """True when ship.sh --stage-only recorded this exact commit as having passed the local gate."""
+def locally_verified(sha, log_path=None):
+    """True when verify.sh or ship.sh --stage-only recorded this exact commit as having passed the local gate."""
+    if log_path is None:  # the main checkout's, also from a worktree
+        common = subprocess.check_output(["git", "rev-parse", "--git-common-dir"], text=True).strip()
+        log_path = os.path.join(common, "..", HISTORY)
     try:
         with open(log_path) as f:
             return any(line.rstrip("\n").endswith(f" VERIFIED {sha}") for line in f)
@@ -121,8 +126,8 @@ def merge_decision(wait, local, ci):
     if ci == "failure":
         return "refuse", "CI failed on this commit, even though it passed the local gate"
     if local:
-        return "merge", f"it passed the local gate (ship.sh --stage-only) and CI is {ci}"
-    return "refuse", f"CI is {ci} and this commit has not passed the local gate (run ./scripts/ship.sh --stage-only on it)"
+        return "merge", f"it passed the local gate (verify.sh) and CI is {ci}"
+    return "refuse", f"CI is {ci} and this commit has not passed the local gate (run ./scripts/verify.sh on it)"
 
 
 def pr_merge(number, wait):

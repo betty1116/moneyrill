@@ -52,12 +52,17 @@ head_sha="$(git rev-parse --short HEAD)"
 echo "On $branch at $head_sha, clean and pushed."
 
 if [ "$promote_only" = 0 ]; then
-  step "2. Format, lint, types, unit and UI tests"
-  npm run check --silent || fail "checks failed."
+  # Not again when verify.sh, or an earlier run of this, passed this exact commit (main is fast-forwarded to such a one).
+  if ./scripts/verify.sh --status; then
+    step "2. Checks: skipped, this commit has passed them"
+  else
+    step "2. Format, lint, types, unit and UI tests"
+    npm run check --silent || fail "checks failed."
 
-  # What CI's server steps do, on a disposable database.
-  step "2b. Server tests and API integration test on a disposable database"
-  ./scripts/integration.sh || fail "the server tests or the integration test failed."
+    # What CI's server steps do, on a disposable database.
+    step "2b. Server tests and API integration test on a disposable database"
+    ./scripts/integration.sh || fail "the server tests or the integration test failed."
+  fi
 
   step "3. Deploy to staging"
   out="$(./scripts/deploy.sh staging 2>&1)" || { printf '%s\n' "$out" | tail -25; fail "staging deploy failed (see above). Production was not touched."; }

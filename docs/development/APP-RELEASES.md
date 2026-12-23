@@ -3,10 +3,10 @@
 `.github/workflows/apps.yml` builds both on GitHub's Mac runners. The web app's container image has its own workflow
 (`release.yml`, tags `v*`).
 
-| When                                                                            | What you get                                                                                                   |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| A push to `main` or `feature/mac-ios-app`, or a pull request, that touches them | Both apps tested, and `Moneyrill-mac-unsigned` (a DMG) under the run's Artifacts for 14 days                   |
-| A tag `app-v0.2.0`                                                              | The same, then two **draft** releases: the signed and notarized Mac DMG, and `Moneyrill.ipa` for the App Store |
+| When                                                                   | What you get                                                                                                   |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| A push to any branch, or a pull request from a fork, that touches them | Both apps tested, and `Moneyrill-mac-unsigned` (a DMG) under the run's Artifacts for 14 days                   |
+| A tag `app-v0.2.0`                                                     | The same, then two **draft** releases: the signed and notarized Mac DMG, and `Moneyrill.ipa` for the App Store |
 
 Nothing is published or sent to the App Store by itself.
 

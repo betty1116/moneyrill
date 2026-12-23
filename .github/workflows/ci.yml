@@ -1,18 +1,21 @@
 name: CI
 
+# Every branch is checked when it is pushed, so a problem shows before it is on main. A pull request from this repository
+# has that run already; only one from a fork needs its own.
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
 
-# A newer push to a pull request cancels that pull request's older run (so pushes and re-runs do not queue up
-# behind each other); runs on main are never cancelled.
+# A newer push to a branch cancels its older run (so pushes and re-runs do not queue up behind each other); runs on
+# main are never cancelled.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     # Normally 2-3 minutes: a runner that hangs fails in 10 instead of holding the pull request for 15 or more.
     timeout-minutes: 10
@@ -72,6 +75,7 @@ jobs:
 
   secrets:
     name: Secret scan
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -82,9 +86,9 @@ jobs:
         run: |
           curl -sSfL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz
           tar -xzf gitleaks.tgz gitleaks
-      # Every file of this commit, and on a pull request every commit it adds (a secret added and removed again counts).
+      # Every file of this commit, and off main every commit that is new (a secret added and removed again counts).
       - name: Files
         run: ./gitleaks dir . --redact --no-banner --config .gitleaks.toml
-      - name: Commits of this pull request
-        if: github.event_name == 'pull_request'
-        run: ./gitleaks git . --redact --no-banner --config .gitleaks.toml --log-opts="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+      - name: New commits
+        if: github.ref != 'refs/heads/main'
+        run: ./gitleaks git . --redact --no-banner --config .gitleaks.toml --log-opts="origin/main..HEAD"

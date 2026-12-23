@@ -23,6 +23,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Added
 
+- **One local gate, `./scripts/verify.sh`**: it picks the checks from the changed files, runs them side by side, and needs no staging. CI now runs on every pushed branch, not only after a merge, and a failed secret scan blocks a merge as well.
+
 - **From Docker straight into the Mac app**: `scripts/docker-to-mac.sh` turns a backup of a PostgreSQL installation into one the Mac app's Move in takes, with every value compared, and says what the Mac app's earlier data has that the backup lacks.
 
 - **Mac app: one recovery key** (the former backup key) brings back the backups and the bank connections. The app keeps a copy of its bank key locked with it, in the database and so in every backup, and asks for the recovery key when the Keychain items are gone instead of silently making new ones. Moving in from another Mac needs only that key.
