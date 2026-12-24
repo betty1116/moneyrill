@@ -17,7 +17,7 @@ import { join } from 'node:path';
 // Without git's own variables: in the commit hook GIT_DIR names this repository, and the git commands below would act on it.
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
 
-type Case = { rehearsal?: 'PASS' | 'FAIL'; ahead?: boolean; dirty?: boolean };
+type Case = { rehearsal?: 'PASS' | 'FAIL'; ahead?: boolean; dirty?: boolean; first?: boolean };
 
 // install-local.sh in a repository of its own, with the build and the Mac's tools replaced. The new app's server only
 // answers rehearsal-check, and changes the database it is given, as a migration would.
@@ -54,6 +54,10 @@ chmod +x "$r/moneyrill-server"`,
     script(join(bin, 'curl'), 'exit 0');
     writeFileSync(join(app, 'version'), 'old\n');
     writeFileSync(join(db, 'moneyrill.db'), 'data\n');
+    if (c.first) {
+      rmSync(app, { recursive: true });
+      rmSync(join(dir, 'support'), { recursive: true });
+    }
     const git = (...a: string[]) => {
       const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...a], {
         cwd: repo,
@@ -89,7 +93,7 @@ chmod +x "$r/moneyrill-server"`,
       previous: read(repo, 'src/app/macOS/build', 'previous', 'Moneyrill.app', 'version'),
       database: read(db, 'moneyrill.db'),
       copy: read(db, 'before-update', 'moneyrill.db'),
-      files: readdirSync(db).sort(),
+      files: existsSync(db) ? readdirSync(db).sort() : [],
     };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -104,6 +108,14 @@ test('install-local.sh rehearses on a copy, keeps the way back, then installs', 
   assert.equal(r.database, 'data'); // the live database was only read
   assert.equal(r.copy, 'data'); // and the copy kept is from before the migration
   assert.deepEqual(r.files, ['before-update', 'moneyrill.db']);
+  assert.match(r.out, /OPENED new/);
+});
+
+test('install-local.sh installs on a Mac that never had Moneyrill', () => {
+  const r = install({ first: true });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.installed, 'new');
+  assert.equal(r.previous, null);
   assert.match(r.out, /OPENED new/);
 });
 

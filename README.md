@@ -7,7 +7,9 @@
 
 # Moneyrill
 
-Your accounts, net worth, investments and spending in one private app that runs on your own computer. Connect banks and brokerages through your own Plaid account, or enter everything by hand. No cloud service, no subscription, no telemetry.
+Your accounts, net worth, investments and spending in one private app that runs on your own Mac or server, with an iPhone app to look at it anywhere. Connect banks and brokerages through your own Plaid account, or enter everything by hand. No cloud service, no subscription, no telemetry.
+
+**[Try the demo](https://moneyrill.vercel.app)** in your browser: made-up data, nothing is saved. Then [get started](#get-started).
 
 <p align="center"><img src="docs/screenshots/home.webp" alt="Home: net worth, a one-line summary of the month, assets and debt, investments, where the money went and recent transactions" width="860" /></p>
 
@@ -31,7 +33,7 @@ Your accounts, net worth, investments and spending in one private app that runs 
   </tr>
 </table>
 
-_Screenshots of the staging app with its made-up demo data (the STAGING badge and strip mark staging; production shows neither). They are taken by [`scripts/screenshots.mjs`](scripts/screenshots.mjs), and the Zen design mockups they follow are in [`docs/design/zen/`](docs/design/zen/), which also has the dark desktop versions and the Settings page._
+_Screenshots of the web app with its made-up demo data (the STAGING badge and strip mark the demo). The Mac and iPhone apps show the same pages in native screens. The screenshots are taken by [`scripts/screenshots.mjs`](scripts/screenshots.mjs), and the Zen design mockups they follow are in [`docs/design/zen/`](docs/design/zen/), which also has the dark desktop versions and the Settings page._
 
 ## Features
 
@@ -45,24 +47,36 @@ _Screenshots of the staging app with its made-up demo data (the STAGING badge an
 - **Private mode** hides every amount; the calm Zen look in light and dark; a phone layout.
 - **Local first**: one SQLite file on your machine, bank tokens encrypted at rest, encrypted verified backups.
 
-## Ways to run it
+## Get started
 
-One server (Go, one SQLite file), packaged two ways, and an app for the phone:
+There is one server, which keeps everything in one SQLite file. Run it in one of two ways, and add the iPhone app if you like:
 
-- **[Mac app](src/app/macOS/README.md)** (macOS 26, Apple silicon): native screens with the server inside, a setup guide, daily encrypted backups and
-  access from your iPhone. There is no signed download yet: you build it with Xcode.
-- **Docker** (macOS or Linux): the same server with the web app, below. Also how changes are tried with made-up data.
-- **[iPhone app](src/app/iOS/README.md)**: the same pages from your own server, over Tailscale. You build it with Xcode.
+|                               | What you get                                                                  | Needs                                 |
+| ----------------------------- | ----------------------------------------------------------------------------- | ------------------------------------- |
+| **[Mac app](#mac-app)**       | Native screens with the server inside, a setup guide, daily encrypted backups | A Mac with Apple silicon and macOS 26 |
+| **[Docker](#docker)**         | The same server with the web app                                              | Docker, on macOS or Linux             |
+| **[iPhone app](#iphone-app)** | The same pages on your phone, from either of them                             | iOS 26 and one of the above           |
 
-Keep your real data in one of them: two installations must never sync the same bank connections. Moving from Docker to the Mac app is
-[described here](docs/running/mac-app.md#from-docker-to-the-mac-app).
+Keep your real data in **one** installation: two must never sync the same bank connections. You can [move from Docker to the Mac app](docs/running/mac-app.md#from-docker-to-the-mac-app).
 
-## Quick start (Docker)
+### Mac app
 
-Needs Docker (macOS or Linux). For the Mac app see [`src/app/macOS/README.md`](src/app/macOS/README.md#build-and-run-development).
+There is no ready-made download yet, so you build it once. You need Xcode 26 or later, [Node 22](https://nodejs.org), Go and XcodeGen (`brew install go xcodegen`).
 
 ```sh
-git clone <this repository> moneyrill && cd moneyrill
+git clone https://github.com/betty1116/moneyrill.git && cd moneyrill
+npm ci
+src/app/scripts/install-local.sh   # builds it, puts it in /Applications and opens it
+```
+
+The app asks how to start: your own accounts, demo data to look around in, or a backup from another Moneyrill. To update, run `git pull`, `npm ci` and the script again: it tries the new version on a copy of your data first ([how, and the way back](docs/running/mac-app.md#installing-on-this-mac)).
+
+### Docker
+
+The same server with the web app, on macOS or Linux. This starts it with demo data:
+
+```sh
+git clone https://github.com/betty1116/moneyrill.git && cd moneyrill
 ./scripts/setup.sh staging       # creates .env and a random key; nothing leaves your computer
 ./scripts/deploy.sh staging      # builds the (Go server) image, starts it
 open http://localhost:3002       # Linux: xdg-open
@@ -72,16 +86,20 @@ You get simulated accounts, holdings, transactions and reports to explore. `dock
 
 Prefer not to build? Run the published image with [`examples/compose.image.yaml`](examples/compose.image.yaml) ([how](docs/running/docker.md#run-the-published-image)).
 
+### iPhone app
+
+You build this one with Xcode too: see [`src/app/iOS/README.md`](src/app/iOS/README.md). It reaches your server over [Tailscale](https://tailscale.com), a private network between your own devices. With the Mac app, open **Settings → iPhone** and scan the code.
+
 ## Connect real accounts
 
 - Moneyrill runs no service for you, so you need your own [Plaid](https://plaid.com) keys. Sandbox keys (fake banks) are free; real banks need Plaid Production access, and its free trial allows only a limited number of connections.
-- Try Sandbox: put `PLAID_CLIENT_ID` and `PLAID_SECRET` in `.env`, redeploy, then **Settings → Add an account**.
-- In the Mac app the keys go in **Settings → General**. In Docker, real banks use a separate production setup with its own database and key: see [Running Moneyrill](docs/running/docker.md).
+- **Mac app:** put the keys in **Settings → General**, then **Settings → Add an account**. Sandbox and real data are kept apart.
+- **Docker:** to try Sandbox, put `PLAID_CLIENT_ID` and `PLAID_SECRET` in `.env`, redeploy, then **Settings → Add an account**. Real banks use a separate production setup with its own database and key: see [Running it in Docker](docs/running/docker.md).
 - No Plaid? Add accounts and balances by hand and record transactions.
 
-## Configuration
+## Docker configuration
 
-For Docker, set these in `.env` (demo and Sandbox) or `.env.production`. The Mac app has its own settings.
+Set these in `.env` (demo and Sandbox) or `.env.production`. The Mac app needs none of this: its settings are in the app.
 
 | Variable                          | Default               | Meaning                                                                                                                          |
 | --------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -103,6 +121,16 @@ Moneyrill is for one person on a trusted network: one passphrase, no user accoun
 - **Plaid** supplies balances, holdings, bank and card transactions (about 90 days for existing connections, up to two years for new ones) and brokerage activity.
 - **Yahoo Finance's unofficial chart endpoint** supplies benchmark and ticker prices. It has no published terms and can change or block requests at any time; a failed download keeps what you have. `MARKET_DATA=off` disables it.
 - Not financial, tax or investment advice. Not affiliated with Plaid or Yahoo.
+
+## What is in the repository
+
+| Folder               | What is there                                                  |
+| -------------------- | -------------------------------------------------------------- |
+| `src/server/`        | The server, in Go: API, sync, SQLite                           |
+| `src/app/`           | The Mac and iPhone apps, in SwiftUI, and the code they share   |
+| `src/web/`           | The web app, in React                                          |
+| `docs/`              | Running it, developing it, and a specification of each feature |
+| `scripts/`, `tests/` | Checks, deployment and tests that span the parts               |
 
 ## Documentation
 
