@@ -1,82 +1,44 @@
 # Changelog
 
-All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com); versions are tags (`v0.0.2`) and each tag publishes a container image.
+All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com); versions are tags (`v0.1.0`), and each tag publishes a container image and a Mac app.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-23
+
+Moneyrill is now a Mac app, an iPhone app and a Docker image around one server, written in Go, that keeps everything in one SQLite file.
+
+**Coming from 0.0.2 (Docker)?** The data moves from PostgreSQL to SQLite once, when you say so: read [From PostgreSQL to SQLite](docs/running/docker.md#from-postgresql-to-sqlite) before you update. It is copied and compared, and the old data stays.
+
+### Added
+
+- **A Mac app** with native screens and the server inside: it needs no Docker. A setup guide starts you with your own accounts, demo data or a backup from another Moneyrill. It runs on from the menu bar, can open at login and keep the Mac awake, and connects banks in its own window.
+- **An iPhone app** with the web app's pages, over your own server. It connects by scanning a code in the Mac app; you build and install it with Xcode. Banks are connected on the Mac or in the web app.
+- **iPhone access without extra software on the Mac:** the Mac app signs in to Tailscale itself (Settings → iPhone).
+- **Backups in the Mac app:** encrypted, made each day and before an update changes the database, checked by reading them back, 14 kept. One **recovery key** brings back the data and the bank connections.
+- **Moving in:** an encrypted backup of another installation goes into an empty Mac app (Settings → Move in), also straight from Docker's PostgreSQL (`scripts/docker-to-mac.sh`), with every value compared.
+- **For development:** one local gate, `./scripts/verify.sh`; CI on every branch, with the Mac and iPhone apps and a secret scan; `src/app/scripts/install-local.sh` tries a new Mac version on a copy of the data before it installs; a Debug build of the iPhone app connects to a test server on the same Wi-Fi.
+
+### Changed
+
+- **The server is written in Go** and replaces the Node one, with the same API, sign-in and token encryption. Checked against it on a restored copy of real data: no differences.
+- **Docker keeps the data in one SQLite file**, in one container: no PostgreSQL and no separate worker. Backups are now `.db.enc`, `POSTGRES_PASSWORD` is not used any more, and a forgotten passphrase is reset with `moneyrill-server forget-passphrase`. The example files in `examples/` need image 0.1.0 or later; for an older image use the file from its tag.
+- **One place for the code**: `src/server`, `src/app` (Mac, iPhone and what they share) and `src/web`; the running guide is in `docs/running/`. A clone with signing settings in `ios/Local.xcconfig` or `macos/Local.signing` moves them to `src/app/iOS/` and `src/app/macOS/`.
+- **Rule preview** lists what would change newest first (before: in no fixed order).
+- **An amount that is blank, unreadable or has more than 16 digits** is refused with a message (before: "Request failed"). An imported archive's dates must be `YYYY-MM-DD` or that day's midnight, as the export writes them.
 
 ### Removed
 
 - **The Monarch CSV import** (Settings → Data, `POST /api/transactions/import-monarch`). Transactions it brought in earlier stay, with their categories and notes.
-
-- **The Node server** (`server/`, its image and its dependencies: fastify, zod, pg-boss, the Plaid SDK). The Go server is the only one; the migrations moved to `server-go/migrations/`, unchanged. Its tests are ported to Go. An installation can go back to a Node image (`scripts/move-to-sqlite.sh --back`). `examples/compose.image*.yaml` now need image 0.0.3 or later; for an older image use the file from its tag. The one-off `server/adopt-item.ts` (adopt a Plaid Item from another app) is gone too.
-
-### Changed
-
-- **One place for the code**: `src/server` (was `server-go`), `src/app` (was `ios` and `macos`: shared code, iPhone, Mac, scripts) and `src/web` (was `src`). The running guide is split into `docs/running/` (Mac app, Docker, backups). Nothing changes for an installation. A clone with `ios/Local.xcconfig` or `macos/Local.signing` moves them to `src/app/iOS/` and `src/app/macOS/`.
-
-- **Docker keeps the data in one SQLite file**, in one container: no PostgreSQL and no separate worker. An existing installation is moved once, when you say so (`MOVE_TO_SQLITE=1`), with every value compared and the old data kept; read "From PostgreSQL to SQLite" in `docs/development/OPERATIONS.md`. Backups are now `.db.enc`. `POSTGRES_PASSWORD` is not used any more. A forgotten passphrase is reset with `moneyrill-server forget-passphrase`.
-- **The Mac app keeps its data in one SQLite file** and no longer carries PostgreSQL. `macos/scripts/convert-data.sh` brings the data of an earlier version along and leaves the original as it is.
-- **Rule preview** lists what would change newest first (before: in no fixed order).
-- **An amount that is blank, unreadable or has more than 16 digits** is refused with a message (before: "Request failed"). An imported archive's dates must be `YYYY-MM-DD` or that day's midnight, as the export writes them.
+- **The Node server** and its dependencies, and the one-off `server/adopt-item.ts`. An installation can go back to its old image and data (`scripts/move-to-sqlite.sh --back`).
 
 ### Fixed
 
-- **Go server: automatic categories are brought up to date at start-up**, as the Node server did. Before: a transaction saved under an older category mapping kept its old automatic category. After: it is remapped on start; categories you chose never change.
-
-### Added
-
-- **One local gate, `./scripts/verify.sh`**: it picks the checks from the changed files, runs them side by side, and needs no staging. CI now runs on every pushed branch, not only after a merge, and a failed secret scan blocks a merge as well.
-- **iPhone app: a Debug build connects to a test server on the same Wi-Fi** over `http://` at a private address. Release builds still take only `https://` (or localhost).
-- **Mac app: safer updates.** The server makes an encrypted backup before it applies a database migration, and does not start without one. `macos/scripts/install-local.sh` installs only a clean `origin/main`, tries the new version on a copy of the data first, and keeps the previous app and data as the way back.
-
-- **From Docker straight into the Mac app**: `scripts/docker-to-mac.sh` turns a backup of a PostgreSQL installation into one the Mac app's Move in takes, with every value compared, and says what the Mac app's earlier data has that the backup lacks.
-
-- **Mac app: one recovery key** (the former backup key) brings back the backups and the bank connections. The app keeps a copy of its bank key locked with it, in the database and so in every backup, and asks for the recovery key when the Keychain items are gone instead of silently making new ones. Moving in from another Mac needs only that key.
-
-- **An iPhone app** (`ios/`), built in SwiftUI with system controls: the web app's pages over your own server's API. Connecting and reconnecting banks stays in the web app. You build and install it with Xcode; see `ios/README.md`.
-
-- **A first slice of a Go server** (`server-go/`, not used yet): serves the web UI and the read routes overview, categories, rules, sync schedule, investment cash flows, the transactions list, the reports and the export (byte-identical to the Node server), sign-in (sessions, lockout, first-run setup, change, sign-out) that shares sessions and passphrase with the Node server, and the same configuration checks, Host/Origin rules, migrations, token encryption and passphrase format as the Node server, `GET /api/health`, and a ~22 MB Docker image. It reads and writes the same database and secrets formats as the Node server (tested in both directions). It refuses to listen on every network interface outside a container; the writes (accounts, transactions and splits, categories, rules, settings, archive and Monarch imports); and the Plaid link, exchange and disconnect calls, the sync of balances, holdings, transactions and brokerage activity, Yahoo market data and the schedule (`moneyrill-server worker`). Checked against the Node server on copies of one database and against Plaid Sandbox: same answers, same data.
-
-- **A first Mac app shell** (`macos/`, not distributed): a SwiftUI window around the web UI that starts its own PostgreSQL (Unix socket only) and the Go server, keeps the token key in the Keychain and opens Plaid Link in a sheet.
-
-- **The Mac app can sign in to Tailscale itself** (built-in `tsnet` in the Go server, token-gated control routes, a Settings panel with a QR code), keeps the server running from a menu-bar item, and has keep-awake and open-at-login settings. The Go sync schedule catches up a sync it missed while the Mac slept or the app was closed. PostgreSQL is bundled into the app.
-
-- **The Go server seeds the same demo data as the Node server** (staging only, `SEED_DEMO=false` turns it off) and `./scripts/integration.sh` runs the API integration test against it on a disposable database.
-
-- **Daily encrypted backups in the Mac app**: made by the Go server (`internal/backup`) in the `scripts/backup.sh` format, verified by reading them back, 14 kept, with Back up now and the key in Settings; `moneyrill-server decrypt-backup` restores one. The app also restarts its server and database if they stop.
-
-- **The Mac app carries a PostgreSQL built from source** (`macos/scripts/build-postgres.sh`: 17.12, pinned checksum, system libraries only, 19 MB), so building it no longer needs Homebrew.
-
-- **A release pipeline for the Mac app** (`macos/scripts/release.sh`): Release build, every signature checked, the app started once, DMG, notarization and stapling, and Sparkle 2 updates (off unless a feed and key are configured; a backup is made before an update installs). The dry run passes; a real release needs a Developer ID.
-
-- **Move another installation into the Mac app** (Settings → Move in, `moneyrill-server import-backup`): from an encrypted backup of the Docker version, into an empty installation only, after checking the environment and that the token key opens every bank connection. Settings is now in tabs.
-
-- **A Docker image of the Go server** (44.6 MB): passes the smoke test with the demo seed and live Yahoo downloads. `scripts/api-snapshot.py --passphrase-stdin` now signs in and prints only hashes.
-
-- **`scripts/rehearse-go.sh`**: the Go server rehearsed against the Node server on a restored copy of production (throwaway database, no Plaid keys, hashes and names only). `api-snapshot.py` now also covers every page of transactions and the reports, reads header names in any case (Node sends them in lower case) and leaves the build's commit out.
-
-- **The Go server is the backend**: `deploy.sh staging` and `ship.sh` build and test the Go image; the migrations rehearsal runs the image's own `moneyrill-server rehearsal-check`.
-
-- **A native Mac window**: a SwiftUI sidebar whose sections are the iPhone app's screens (shared code, `MoneyrillKit`), with Connect/Reconnect a bank in an in-app Plaid Link sheet served by a new `/plaid/link` page of the Go server.
-
-- **A setup guide for the Mac app**: a new installation asks how to start (own accounts, demo data, or a backup from another Moneyrill), then goes one step at a time and comes back to the same step after a quit. Home lists what was skipped.
-
-- **The iPhone app connects by scanning** the code in the Mac app's Settings; typing the address still works.
-
-### Removed
-
-- **Import from Monarch in the Mac and iPhone apps**.
-
-### Fixed
-
-- **Mac app: connecting a bank closed at once with "Sign in required"**: the bank window did not have the app's sign-in. It is now passed along, and nothing from that window is kept on disk.
-- **A bank connection whose saved key is gone** (for example after deleting the Keychain items) only said "Request failed" and could not be disconnected. The Go server now says what to do, and Disconnect works.
-- **A bank that lists an investment account but does not support investments** failed to sync at all (`PRODUCTS_NOT_SUPPORTED`). The Go server now saves its balances, without holdings.
-- **Mac app: choosing Deny when macOS asked about the Keychain replaced the bank key**, which cut off every bank connection. The app now stops and changes nothing.
-- **Mac app: Customize Home was empty**, and "Include in net worth" seemed to need two clicks (it waited for the server before moving). Switches are green when on, also in a window that is not in front.
-- **Mac app: a transaction opens in a panel from the right**, as on the web, and the transactions list has the web's cards, "auto"/"rule" tags and a highlight under the pointer.
-- **Investments showed a stale price for today after the US market closed**: Yahoo's daily bars lag the closing price, for hours some tickers had no bar for the day at all, so evening syncs kept the previous close, and the day's balance kept the prices of the last sync before the close. Prices and benchmarks now take the latest day from Yahoo's regular-market price (the official close once the market has closed), and each sync re-prices the balances of the last 3 days at their own day's close.
-- **Chart ranges that start in January were a month short**: 1M seen in February, 2M in March, 3M in April and 6M in July started in February instead of January, so 1M in February covered no days at all. Home, Accounts and Investments now start them in January.
+- **Investments showed a stale price for today after the US market closed**: prices and benchmarks now take the latest day from Yahoo's regular-market price (the official close once the market has closed), and each sync re-prices the balances of the last 3 days at their own day's close.
+- **Chart ranges that start in January were a month short** on Home, Accounts and Investments, and 1M in February covered no days at all.
+- **A bank connection whose saved key is gone** only said "Request failed" and could not be disconnected. The server now says what to do, and Disconnect works.
+- **A bank that lists an investment account but does not support investments** failed to sync at all (`PRODUCTS_NOT_SUPPORTED`). Its balances are now saved, without holdings.
+- **Automatic categories follow a changed category mapping** at start-up; categories you chose never change.
 
 ## [0.0.2] - 2026-11-01
 

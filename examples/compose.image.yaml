@@ -1,11 +1,11 @@
 # Run Moneyrill from the published container image, without cloning the source or building anything.
-# Needs image 0.0.3 or later; for an older one use this file from that version's tag.
+# Needs image 0.1.0 or later; for an older one use this file from that version's tag.
 # See "Run the published image" in docs/running/docker.md.
 #
 #   mkdir moneyrill && cd moneyrill && curl -O <raw URL of this file>
 #   openssl rand -hex 32 > token.key && chmod 600 token.key
 #   Linux or NAS: also run  sudo chown 1000:1000 token.key  (the container runs as user 1000)
-#   MONEYRILL_VERSION=0.0.3 docker compose -f compose.image.yaml up -d
+#   MONEYRILL_VERSION=0.1.0 docker compose -f compose.image.yaml up -d
 #   open http://localhost:3002        (STAGING_PORT in the environment or a .env next to this file changes the port)
 #
 # This is the demo setup: simulated data and Plaid Sandbox. The data is one SQLite file on the volume "data". Keep
@@ -14,7 +14,7 @@ name: moneyrill-image
 services:
   app:
     restart: unless-stopped
-    image: ghcr.io/betty1116/moneyrill:${MONEYRILL_VERSION:?Set MONEYRILL_VERSION to a released version, e.g. 0.0.3}
+    image: ghcr.io/betty1116/moneyrill:${MONEYRILL_VERSION:?Set MONEYRILL_VERSION to a released version, e.g. 0.1.0}
     ports: ['127.0.0.1:${STAGING_PORT:-3002}:3002'] # loopback only: do not publish this to the internet
     environment:
       DATABASE_URL: sqlite:/data/moneyrill.db

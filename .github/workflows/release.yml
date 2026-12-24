@@ -1,22 +1,51 @@
 name: Release
 
-# Pushing a tag such as v0.0.2 builds the container image, publishes it to the GitHub Container Registry and drafts a
-# GitHub release. Nothing runs on ordinary pushes. Review the draft, then publish it yourself.
+# Pushing a tag such as v0.1.0 builds the Mac app, then publishes the container image to the GitHub Container Registry, then
+# drafts a GitHub release with that version's changelog and the DMG. Nothing runs on ordinary pushes. The image is public at
+# once (not if the Mac app fails to build); the DMG only when you publish the draft.
+# The DMG is not signed by Apple's rules: a tag app-v0.1.0 makes a signed one, once signing is set up (apps.yml).
 on:
   push:
     tags: ['v*']
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: npm ci
+      - run: brew install --quiet xcodegen
+      # Builds it, checks every signature, starts it once on throwaway data and makes the DMG.
+      - run: |
+          export APP_VERSION="${GITHUB_REF_NAME#v}" APP_BUILD="$(date -u +%Y%m%d).$((10#$(date -u +%H%M)))"
+          src/app/scripts/release-mac.sh --dry-run
+          test -f "src/app/macOS/build/release/Moneyrill-$APP_VERSION.dmg"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Moneyrill-mac
+          path: src/app/macOS/build/release/*.dmg
+          if-no-files-found: error
+
   image:
+    needs: mac
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
-    timeout-minutes: 45 # the arm64 image is built under emulation
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -40,7 +69,22 @@ jobs:
           build-args: |
             COMMIT_SHA=${{ github.sha }}
             BUILT_AT=${{ github.event.head_commit.timestamp }}
+
+  draft:
+    needs: image
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: Moneyrill-mac
+          path: dmg
       - name: Draft the GitHub release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes --title "$GITHUB_REF_NAME"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./scripts/release-notes.sh "${GITHUB_REF_NAME#v}" >notes.md
+          (cd dmg && shasum -a 256 -- *.dmg) | sed 's/^/    /' >>notes.md
+          gh release create "$GITHUB_REF_NAME" dmg/*.dmg --draft --title "Moneyrill ${GITHUB_REF_NAME#v}" --notes-file notes.md

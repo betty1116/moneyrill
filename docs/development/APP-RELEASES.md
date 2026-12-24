@@ -1,16 +1,26 @@
 # Building and releasing the Mac and iPhone apps
 
-`.github/workflows/apps.yml` builds both on GitHub's Mac runners. The web app's container image has its own workflow
-(`release.yml`, tags `v*`).
+`.github/workflows/apps.yml` builds both on GitHub's Mac runners. A version of everything, the Docker
+image and a Mac DMG that is not notarized, is a tag `v*` (`release.yml`).
 
 | When                                                                   | What you get                                                                                                   |
 | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | A push to any branch, or a pull request from a fork, that touches them | Both apps tested, and `Moneyrill-mac-unsigned` (a DMG) under the run's Artifacts for 14 days                   |
+| A tag `v0.1.0`                                                         | The Docker image, **public at once**, and a **draft** release with the changelog and an unsigned Mac DMG       |
 | A tag `app-v0.2.0`                                                     | The same, then two **draft** releases: the signed and notarized Mac DMG, and `Moneyrill.ipa` for the App Store |
 
 Nothing is published or sent to the App Store by itself.
 
-## Making a release
+## Releasing a version
+
+1. Give the version its section in `CHANGELOG.md` (`## [0.1.0] - date`; `./scripts/release-notes.sh 0.1.0` shows the release's text)
+   and set `MARKETING_VERSION` in both `project.yml` files. Run `./scripts/verify.sh --full`, and merge.
+2. On `main`: `git tag v0.1.0 && git push origin v0.1.0`. The Mac app is built first; if that fails nothing is published.
+3. On the Releases page open the draft, try the DMG, then publish it.
+
+## Releasing the signed apps
+
+Needs [signing](#setting-up-signing-once).
 
 ```sh
 git tag app-v0.2.0 && git push origin app-v0.2.0
@@ -24,7 +34,7 @@ git tag app-v0.2.0 && git push origin app-v0.2.0
 The tag sets the version. The build number is the UTC date and time, so App Store Connect always sees a newer one. To
 build again under the same tag, delete its drafts and re-run the workflow.
 
-The unsigned DMG is for trying a change. macOS blocks it on the first start: allow it in System Settings → Privacy &
+An unsigned DMG works, but macOS blocks it on the first start: allow it in System Settings → Privacy &
 Security → Open Anyway. A build signed another way asks again for its Keychain items.
 
 ## Setting up signing (once)

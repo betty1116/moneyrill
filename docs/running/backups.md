@@ -57,7 +57,7 @@ Carry the backup and the files above over a private channel (`scp`, a USB drive)
 **Restore** on the new computer, in a new folder holding the example compose file, `production.key` and `.env.production` (`INSTANCE_NAME` can be anything; add `BIND_ADDRESS=<its private LAN address>` and `ALLOW_LAN=true` to reach it from other devices, never `0.0.0.0`), before the app has any data:
 
 ```sh
-export MONEYRILL_VERSION=0.0.3       # at least the version that made the backup
+export MONEYRILL_VERSION=0.1.0       # at least the version that made the backup
 c() { docker compose --env-file .env.production -f compose.image.production.yaml "$@"; }
 BACKUP_KEY="$(cat backup.key)" c run --rm -T -e BACKUP_KEY app import-backup - < moneyrill.db.enc
 c up -d

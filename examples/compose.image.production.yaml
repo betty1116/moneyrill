@@ -1,11 +1,11 @@
 # Run Moneyrill with REAL accounts from the published container image, without cloning or building.
-# Needs image 0.0.3 or later; for an older one use this file from that version's tag.
+# Needs image 0.1.0 or later; for an older one use this file from that version's tag.
 # See "Run the published image" in docs/running/docker.md. For trying the app first, use compose.image.yaml.
 #
 #   openssl rand -hex 32 > production.key && chmod 600 production.key
 #   Linux or NAS: also run  sudo chown 1000:1000 production.key  (the container runs as user 1000)
 #   Create .env.production (see docs/running/docker.md) with PLAID_CLIENT_ID and PLAID_SECRET.
-#   MONEYRILL_VERSION=0.0.3 docker compose --env-file .env.production -f compose.image.production.yaml up -d
+#   MONEYRILL_VERSION=0.1.0 docker compose --env-file .env.production -f compose.image.production.yaml up -d
 #   open http://localhost:3003        (PRODUCTION_PORT in .env.production changes the port)
 #
 # The data is one SQLite file on the volume "data". Back up production.key together with your backups: the key encrypts
@@ -17,7 +17,7 @@ name: ${INSTANCE_NAME:-moneyrill}-production
 services:
   app:
     restart: unless-stopped
-    image: ghcr.io/betty1116/moneyrill:${MONEYRILL_VERSION:?Set MONEYRILL_VERSION to a released version, e.g. 0.0.3}
+    image: ghcr.io/betty1116/moneyrill:${MONEYRILL_VERSION:?Set MONEYRILL_VERSION to a released version, e.g. 0.1.0}
     ports: ['${BIND_ADDRESS:-127.0.0.1}:${PRODUCTION_PORT:-3003}:3002'] # loopback unless BIND_ADDRESS is set to a private LAN address; never 0.0.0.0
     env_file: .env.production
     environment:

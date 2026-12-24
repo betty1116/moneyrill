@@ -45,20 +45,20 @@ Setup generates a separate token key without replacing an existing one. Preserve
 
 ## Run the published image
 
-Each release tag (`v0.0.2`) publishes an image to `ghcr.io/betty1116/moneyrill` for amd64 and arm64 (tags `0.0.2`, `0.0` and `latest`). To try Moneyrill without cloning the source, use [`examples/compose.image.yaml`](../../examples/compose.image.yaml): it starts the app from that image with the demo setup (simulated data, Plaid Sandbox, loopback only).
+Each release tag (`v0.1.0`) publishes an image to `ghcr.io/betty1116/moneyrill` for amd64 and arm64 (tags `0.1.0`, `0.1` and `latest`). To try Moneyrill without cloning the source, use [`examples/compose.image.yaml`](../../examples/compose.image.yaml): it starts the app from that image with the demo setup (simulated data, Plaid Sandbox, loopback only).
 
 ```sh
 mkdir moneyrill && cd moneyrill
 curl -fsSLO https://raw.githubusercontent.com/betty1116/moneyrill/main/examples/compose.image.yaml
 openssl rand -hex 32 > token.key && chmod 600 token.key       # keep it: it encrypts the bank tokens
 # Linux or NAS: the container runs as user 1000, so also run: sudo chown 1000:1000 token.key
-MONEYRILL_VERSION=0.0.3 docker compose -f compose.image.yaml up -d
+MONEYRILL_VERSION=0.1.0 docker compose -f compose.image.yaml up -d
 open http://localhost:3002                                    # Linux: xdg-open
 ```
 
 **The key file must be readable by the container.** The app runs as user 1000 and reads the key through a bind mount that keeps the file's owner and mode, so on Linux a `600` file owned by root is unreadable and every connection shows `SYNC_FAILED` with "Cannot read the token key". Make user 1000 the owner (`sudo chown 1000:1000 production.key`, keeping `chmod 600`) and restart the app. On macOS (Docker Desktop, OrbStack) `chmod 600` alone is enough, and `chown 1000` would lock you out of your own file. Copying a key to another computer (`scp`, a USB drive) can reset its owner, so set it again there.
 
-The example files on `main` need image 0.0.3 or later (SQLite). Coming from 0.0.2 or older, [move your data first](#with-the-published-image). For 0.0.2 or older itself, download the file from that version's tag (`.../moneyrill/v0.0.2/examples/...`), also when you go back to it.
+The example files on `main` need image 0.1.0 or later (SQLite). Coming from 0.0.2 or older, [move your data first](#with-the-published-image). For 0.0.2 or older itself, download the file from that version's tag (`.../moneyrill/v0.0.2/examples/...`), also when you go back to it.
 
 Pin the version you tested; to upgrade, set a newer `MONEYRILL_VERSION` and run `up -d` again (migrations are additive and run on start; take a backup first). Sandbox keys go in `PLAID_CLIENT_ID` and `PLAID_SECRET` in the environment or a `.env` file next to the compose file. `docker compose -f compose.image.yaml down` stops it; add `-v` to delete the data. For another port, set `STAGING_PORT` in the environment or in a `.env` next to the compose file.
 
@@ -75,7 +75,7 @@ umask 077 && cat > .env.production <<ENV
 PLAID_CLIENT_ID=<your Production client id>
 PLAID_SECRET=<your Production secret>
 ENV
-MONEYRILL_VERSION=0.0.3 docker compose --env-file .env.production -f compose.image.production.yaml up -d
+MONEYRILL_VERSION=0.1.0 docker compose --env-file .env.production -f compose.image.production.yaml up -d
 ```
 
 Then open http://localhost:3003 (or your `PRODUCTION_PORT` from `.env.production`) and **create the sign-in passphrase right away** (see [Sign-in](#sign-in-passphrase)): until one exists, whoever opens the page first can choose it.
@@ -84,17 +84,17 @@ Keep `.env.production` and `production.key` private and back them up with your d
 
 ### Upgrading the image
 
-Releases are tags (`v0.0.3`) that publish `ghcr.io/betty1116/moneyrill:0.0.3` and `:0.0`. Nothing updates automatically and nothing announces a release: watch the GitHub releases and read the [CHANGELOG](../../CHANGELOG.md) first.
+Releases are tags (`v0.1.0`) that publish `ghcr.io/betty1116/moneyrill:0.1.0` and `:0.1`. Nothing updates automatically and nothing announces a release: watch the GitHub releases and read the [CHANGELOG](../../CHANGELOG.md) first.
 
 1. **Back up** ([above](backups.md#back-up-and-restore-everything-migration)); this setup has no rehearsal.
 2. **Set the new version and run `up -d`**; there is no need to run `down` first. Compose recreates the app (a few seconds of downtime), the volume is untouched, and migrations (additive, applied in order) run when the app starts:
    ```sh
-   MONEYRILL_VERSION=0.0.3 docker compose --env-file .env.production -f compose.image.production.yaml up -d
+   MONEYRILL_VERSION=0.1.0 docker compose --env-file .env.production -f compose.image.production.yaml up -d
    ```
    (the demo setup is the same without `--env-file`.)
 3. **Check** the version in the footer, the sign-in page or `GET /api/health`.
 
-To go back, set the previous `MONEYRILL_VERSION` and run `up -d` again: migrations stay backward compatible, so an older image runs on the newer schema (not one from before SQLite, 0.0.2 or older: it does not know the file). Keep the backup in case a release breaks that rule. Pin an exact tag such as `0.0.3`; `0.0` moves to each patch release, and there is no `latest`. Upgrade one release at a time when you can. A source checkout upgrades with `ship.sh` instead, which adds the backup, migration rehearsal and rollback.
+To go back, set the previous `MONEYRILL_VERSION` and run `up -d` again: migrations stay backward compatible, so an older image runs on the newer schema (not one from before SQLite, 0.0.2 or older: it does not know the file). Keep the backup in case a release breaks that rule. Pin an exact tag such as `0.1.0`; `0.1` moves to each patch release and `latest` to every release, also one that needs a step from you. Upgrade one release at a time when you can. A source checkout upgrades with `ship.sh` instead, which adds the backup, migration rehearsal and rollback.
 
 ## Which version is running?
 
@@ -198,7 +198,7 @@ In the folder of a 0.0.2 installation with real accounts (in the examples the na
 cp compose.image.production.yaml compose.old.yaml
 curl -fsSLO https://raw.githubusercontent.com/betty1116/moneyrill/main/examples/compose.image.production.yaml
 old() { MONEYRILL_VERSION=0.0.2 docker compose --env-file .env.production -f compose.old.yaml "$@"; }
-new() { MONEYRILL_VERSION=0.0.3 docker compose --env-file .env.production -f compose.image.production.yaml "$@"; }
+new() { MONEYRILL_VERSION=0.1.0 docker compose --env-file .env.production -f compose.image.production.yaml "$@"; }
 pw="$(grep '^POSTGRES_PASSWORD=' .env.production | cut -d= -f2)"
 old stop app worker
 old exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > before-sqlite.dump   # not encrypted: keep it private

@@ -61,7 +61,9 @@ Keep your real data in **one** installation: two must never sync the same bank c
 
 ### Mac app
 
-There is no ready-made download yet, so you build it once. You need Xcode 26 or later, [Node 22](https://nodejs.org), Go and XcodeGen (`brew install go xcodegen`).
+Download `Moneyrill-<version>.dmg` from [Releases](https://github.com/betty1116/moneyrill/releases) and drag Moneyrill to Applications. It is not notarized by Apple yet, so macOS blocks the first start: open System Settings → Privacy & Security and choose **Open Anyway**.
+
+Or build it yourself. You need Xcode 26 or later, [Node 22](https://nodejs.org), Go and XcodeGen (`brew install go xcodegen`).
 
 ```sh
 git clone https://github.com/betty1116/moneyrill.git && cd moneyrill
@@ -69,7 +71,7 @@ npm ci
 src/app/scripts/install-local.sh   # builds it, puts it in /Applications and opens it
 ```
 
-The app asks how to start: your own accounts, demo data to look around in, or a backup from another Moneyrill. To update, run `git pull`, `npm ci` and the script again: it tries the new version on a copy of your data first ([how, and the way back](docs/running/mac-app.md#installing-on-this-mac)).
+The app asks how to start: your own accounts, demo data to look around in, or a backup from another Moneyrill. To update, download the new version and replace the app: it makes a backup before it changes the database. If you build it, run `git pull`, `npm ci` and the script again: that also tries the new version on a copy of your data first ([how, and the way back](docs/running/mac-app.md#installing-on-this-mac)).
 
 ### Docker
 
