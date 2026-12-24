@@ -33,6 +33,8 @@ Moneyrill.app
   where they are and are never removed. The key that encrypts them is the recovery key, in the Keychain: Settings → Backups
   → Copy key. To restore into an empty Moneyrill: Settings → Move in. To check one: run
   `moneyrill-server check-backup FILE` with `BACKUP_KEY` set.
+- **Before an update changes the database** the server makes such a backup first, however the new version got there. If it
+  cannot, it does not start and the database stays as it was.
 - **Data from before SQLite:** `macos/scripts/convert-data.sh sandbox|production` converts a copy of the old PostgreSQL
   folder (`<mode>/pg`), compares every value, and leaves the old folder as it is. Until then the app refuses to start that
   mode, rather than start empty.
@@ -54,7 +56,7 @@ Moneyrill.app
   (`SetupFlow` in `ios/MoneyrillKit`, stored without secrets), so quitting comes back to the same one, and the server has
   the last word on whether there is a passphrase. An installation from before this guide never sees it.
 - **Development:** `MONEYRILL_SUPPORT_DIR` and `MONEYRILL_KEYCHAIN_SERVICE` run a second copy on its own data, Keychain
-  items, sign-in and preferences (`app.moneyrill.mac.copy`). Each ad hoc rebuild makes macOS ask again for Keychain items an earlier build created: sign with your own Apple Development certificate instead (`macos/Local.signing`, see `release.sh`), and `macos/scripts/install-local.sh` rebuilds and installs.
+  items, sign-in and preferences (`app.moneyrill.mac.copy`). Each ad hoc rebuild makes macOS ask again for Keychain items an earlier build created: sign with your own Apple Development certificate instead (`macos/Local.signing`, see `release.sh`), and `macos/scripts/install-local.sh` rebuilds and installs (below).
 - **Schedule:** the server runs the sync schedule itself (`RUN_WORKER=true`) while the app is open.
 - **Quitting** stops the server, which closes the database.
 
@@ -97,6 +99,22 @@ xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Debug b
 ```
 
 The build compiles the Go server into the app (`scripts/build-server.sh`). Logs: `~/Library/Application Support/Moneyrill/logs`.
+
+## Installing on this Mac
+
+`macos/scripts/install-local.sh` puts the current `main` in /Applications. It refuses anything but a clean `origin/main`,
+builds the app, quits the installed one, and tries the new version on a copy of each database (`rehearse-update.sh`:
+migrations applied, no rows lost, same net worth). If that fails the old app opens again, unchanged. Otherwise it installs and
+opens the new one, and keeps for the way back, until the next install:
+
+- the app you had: `macos/build/previous/Moneyrill.app`;
+- the data as it was: `<mode>/db/before-update/` in `~/Library/Application Support/Moneyrill`. Like the database next to it, it
+  is not encrypted and not in Time Machine.
+
+To go back: quit Moneyrill (menu bar, Quit Moneyrill) and put the previous app in /Applications. Migrations are additive, so
+it runs on the updated database. Only if the data itself is wrong, also move `moneyrill.db`, `moneyrill.db-wal` and
+`moneyrill.db-shm` out of `<mode>/db` (keep them) and copy the files of `before-update` there; what was synced or edited since the
+update is then missing.
 
 ## Moving an installation in
 

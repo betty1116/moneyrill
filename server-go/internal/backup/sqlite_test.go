@@ -320,3 +320,38 @@ func TestSQLiteRotationAndFailures(t *testing.T) {
 		t.Fatal("a backup must not create the database")
 	}
 }
+
+// An update never changes the database without a backup of how it was; a new or an up-to-date one needs none.
+func TestABackupComesBeforeMigrations(t *testing.T) {
+	ctx := context.Background()
+	d, m := installation(t)
+	if err := m.BeforeMigrations(ctx, d); err != nil || len(names(t, m.Cfg.Dir)) != 0 {
+		t.Fatalf("up to date: %v %v", err, names(t, m.Cfg.Dir))
+	}
+	empty := open(t, filepath.Join(t.TempDir(), "new.db"))
+	if err := m.BeforeMigrations(ctx, empty); err != nil || len(names(t, m.Cfg.Dir)) != 0 {
+		t.Fatalf("a new database: %v %v", err, names(t, m.Cfg.Dir))
+	}
+	// As a version without the last migration left it.
+	if _, err := d.Exec(ctx, "UPDATE schema_migrations SET version='000_earlier.sql' WHERE version=(SELECT max(version) FROM schema_migrations)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.BeforeMigrations(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	made := names(t, m.Cfg.Dir)
+	if len(made) != 1 {
+		t.Fatalf("one backup, got %v", made)
+	}
+	if sum, err := backup.CheckFile(ctx, filepath.Join(m.Cfg.Dir, made[0]), liteRecovery); err != nil || sum.Connections != 1 {
+		t.Fatalf("the backup holds the data: %+v %v", sum, err)
+	}
+	blocked := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocked, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.Cfg.Dir = blocked
+	if err := m.BeforeMigrations(ctx, d); err == nil {
+		t.Fatal("without a backup the update must not go on")
+	}
+}

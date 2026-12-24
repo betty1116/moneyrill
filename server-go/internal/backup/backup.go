@@ -17,6 +17,7 @@ import (
 
 	"github.com/betty1116/moneyrill/server-go/internal/applog"
 	"github.com/betty1116/moneyrill/server-go/internal/db"
+	"github.com/betty1116/moneyrill/server-go/internal/migrate"
 )
 
 // Config says where backups go and how to make them. Key is the 64-hex-character key (openssl rand -hex 32), kept
@@ -243,6 +244,21 @@ func tail(s string) string {
 		return s[len(s)-300:]
 	}
 	return s
+}
+
+// BeforeMigrations makes a backup when d, the database as an earlier version left it, has migrations to come. The server
+// must not go on when it fails: a migration cannot be undone.
+func (m *Manager) BeforeMigrations(ctx context.Context, d *db.DB) error {
+	pending, err := migrate.Pending(ctx, d)
+	if err != nil || len(pending) == 0 {
+		return err
+	}
+	info, err := m.Run(ctx)
+	if err != nil {
+		return fmt.Errorf("no backup could be made before updating the database, so it was not changed: %w", err)
+	}
+	applog.Info("backup.before_migrations", applog.Fields{"file": info.Name, "migrations": len(pending)})
+	return nil
 }
 
 // Due says whether the newest backup is older than `every` (or there is none).

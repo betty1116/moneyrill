@@ -91,6 +91,9 @@ additive and backward compatible so an image rollback stays safe ([02](02-founda
 
 ## Backups and restore
 
+- **The Mac app** has its own release step, `macos/scripts/install-local.sh`: only from a clean `origin/main`, after the same
+  rehearsal on a copy of each database (`macos/scripts/rehearse-update.sh`), keeping the previous app and the data from before
+  the update. Its server also makes an encrypted backup before it applies a migration, and does not start without one.
 - `scripts/backup.sh [production|staging]`: a copy of the SQLite database made by the running server (`make-backup`), **AES-256 encrypted with `secrets/backup.key`**, written to
   `backups/encrypted/*.db.enc`, **decrypted, checked for damage and counted before it is kept**, newest 14 kept (`BACKUP_KEEP`;
   PostgreSQL dumps, `*.dump.enc`, are counted apart and so never rotated away by newer SQLite backups). Also run
@@ -155,6 +158,8 @@ Keep a Changelog ([`CHANGELOG.md`](../../CHANGELOG.md)).
 - The merge script refuses a commit that did not pass the local gate and one whose CI failed (`tests/merge-gate.test.ts`).
 - A backup is encrypted, verified and rotated; `restore-check` reproduces the row counts; the rehearsal fails on a lost row and
   on a changed applied migration.
+- `install-local.sh` refuses unmerged or uncommitted work; a failed rehearsal leaves the installed app and its database unchanged
+  (`tests/install-local.test.ts`). The Mac app's server backs up before a migration, and changes nothing when it cannot.
 - `rollback.sh` restores the previous image with the database intact, and refuses one from before SQLite.
 - The move: refused unless asked for; the same API answers before and after; a wrong token key, a version that does not start and
   an interruption each end with the old version running and unchanged answers; a stale SQLite file is not used.

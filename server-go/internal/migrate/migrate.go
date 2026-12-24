@@ -50,19 +50,60 @@ func Checksum(sql string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Run applies the pending migrations of d's engine inside one transaction, then confirms the database belongs to
-// plaidEnv ("sandbox" or "production"). Applied migrations are never re-run, and editing one is refused.
-func Run(ctx context.Context, d *db.DB, plaidEnv string, production bool) error {
-	files, dir := moneyrill.Migrations, db.Pick(d, "server-go/migrations", "server-go/migrations-sqlite")
-	entries, err := fs.ReadDir(files, dir)
+// migrations is the folder of d's engine, and the files in it in order.
+func migrations(d *db.DB) (dir string, ordered []string, err error) {
+	dir = db.Pick(d, "server-go/migrations", "server-go/migrations-sqlite")
+	entries, err := fs.ReadDir(moneyrill.Migrations, dir)
 	if err != nil {
-		return err
+		return "", nil, err
 	}
 	var names []string
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	ordered, err := Order(names)
+	ordered, err = Order(names)
+	return dir, ordered, err
+}
+
+// Pending is the migrations Run would apply to a database that has some already; none for a new, empty one. It changes nothing.
+func Pending(ctx context.Context, d *db.DB) ([]string, error) {
+	if exists, err := db.TableExists(ctx, d, "schema_migrations"); err != nil || !exists {
+		return nil, err
+	}
+	_, ordered, err := migrations(d)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.Query(ctx, "SELECT version FROM schema_migrations")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	applied := map[string]bool{}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		applied[v] = true
+	}
+	if err := rows.Err(); err != nil || len(applied) == 0 {
+		return nil, err
+	}
+	var pending []string
+	for _, name := range ordered {
+		if !applied[name] {
+			pending = append(pending, name)
+		}
+	}
+	return pending, nil
+}
+
+// Run applies the pending migrations of d's engine inside one transaction, then confirms the database belongs to
+// plaidEnv ("sandbox" or "production"). Applied migrations are never re-run, and editing one is refused.
+func Run(ctx context.Context, d *db.DB, plaidEnv string, production bool) error {
+	files := moneyrill.Migrations
+	dir, ordered, err := migrations(d)
 	if err != nil {
 		return err
 	}

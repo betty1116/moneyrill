@@ -161,6 +161,26 @@ func main() {
 		}
 		return
 	}
+	// Encrypted backups, daily and before a migration, when the Mac app gives a folder and a key, and for PostgreSQL its tools (Docker uses scripts/backup.sh).
+	var backups *backup.Manager
+	_, onSQLite := db.SQLitePath(cfg.DatabaseURL)
+	if dir, key, bin := os.Getenv("BACKUP_DIR"), os.Getenv("BACKUP_KEY"), os.Getenv("PG_BIN"); dir != "" && key != "" && (bin != "" || onSQLite) {
+		if _, err := tokencrypto.ParseKey(key, "BACKUP_KEY"); err != nil {
+			fatal("config.invalid", err)
+		}
+		env := "staging"
+		if cfg.Production {
+			env = "production"
+		}
+		backups = backup.New(backup.Config{Dir: dir, Env: env, Key: key, DatabaseURL: cfg.DatabaseURL, PGBin: bin, Keep: 14,
+			Keys: &backup.Keys{TokenKey: strings.TrimSpace(cfg.TokenKey), PlaidClientID: cfg.PlaidClientID, PlaidSecret: cfg.PlaidSecret}})
+		if onSQLite {
+			backups.Cfg.DB = database
+		}
+		if err := backups.BeforeMigrations(ctx, database); err != nil {
+			fatal("backup.before_migrations", err)
+		}
+	}
 	if err := migrate.Run(ctx, database, cfg.PlaidEnv, cfg.Production); err != nil {
 		fatal("db.migrate", err)
 	}
@@ -187,22 +207,7 @@ func main() {
 	}
 	app := httpapi.LogRequests(httpapi.New(cfg, httpapi.Deps{Auth: auth.New(auth.DBStore{DB: database}, 400*time.Millisecond), DB: database, UI: webUI(cfg)}))
 	handler := app
-	// Daily encrypted backups, when the Mac app gives a folder and a key, and for PostgreSQL its tools (Docker uses scripts/backup.sh).
-	var backups *backup.Manager
-	_, onSQLite := db.SQLitePath(cfg.DatabaseURL)
-	if dir, key, bin := os.Getenv("BACKUP_DIR"), os.Getenv("BACKUP_KEY"), os.Getenv("PG_BIN"); dir != "" && key != "" && (bin != "" || onSQLite) {
-		if _, err := tokencrypto.ParseKey(key, "BACKUP_KEY"); err != nil {
-			fatal("config.invalid", err)
-		}
-		env := "staging"
-		if cfg.Production {
-			env = "production"
-		}
-		backups = backup.New(backup.Config{Dir: dir, Env: env, Key: key, DatabaseURL: cfg.DatabaseURL, PGBin: bin, Keep: 14,
-			Keys: &backup.Keys{TokenKey: strings.TrimSpace(cfg.TokenKey), PlaidClientID: cfg.PlaidClientID, PlaidSecret: cfg.PlaidSecret}})
-		if onSQLite {
-			backups.Cfg.DB = database
-		}
+	if backups != nil {
 		if err := backups.SaveKeys(ctx); err != nil {
 			applog.Warn("backup.no_key_copy", applog.Fields{"message": err.Error()})
 		}
