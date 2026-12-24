@@ -27,7 +27,7 @@ Schema changes are numbered SQL files, in `server-go/migrations-sqlite/` (what i
 
 - Never edit a migration that has been applied (the app refuses to start if its checksum changed); add a new numbered file instead.
 - Keep migrations additive and backward compatible so going back to the previous image (`./scripts/rollback.sh`) or the previous Mac app stays safe. Dropping or renaming a column needs a deliberate backup/restore plan.
-- Try it on made-up data first: Docker staging, or a copy of the Mac app on its own data. The Mac app applies migrations as soon as a new version starts.
+- Try it on made-up data first: Docker staging, or a copy of the Mac app on its own data. The Mac app applies migrations as soon as a new version starts, after an encrypted backup.
 
 ## Source and checks
 

@@ -297,7 +297,7 @@ new up -d && old stop db
 
 Then release, when its owner asks, by where the installation runs:
 
-- **Mac app:** `macos/scripts/install-local.sh` builds it and replaces the one in /Applications. See [`macos/README.md`](../../macos/README.md).
+- **Mac app:** `macos/scripts/install-local.sh` builds it, tries it on a copy of the data, and only then replaces the one in /Applications. The way back is in [`macos/README.md`](../../macos/README.md#installing-on-this-mac).
 - **Docker:** `./scripts/ship.sh`, below. Not while the Mac app holds the data ([From Docker to the Mac app](#from-docker-to-the-mac-app)).
 
 Hooks enforce it locally (no commits or pushes on `main`); GitHub branch protection can enforce it remotely (`python3 scripts/gh.py protection` says whether it is on).
