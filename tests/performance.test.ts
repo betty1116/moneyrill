@@ -10,7 +10,7 @@ import {
   withBenchmarks,
   returnStatus,
   type Flow,
-} from '../src/lib/performance.ts';
+} from '../src/web/lib/performance.ts';
 
 const close = (actual: number | null, expected: number, digits = 9) =>
   assert.ok(

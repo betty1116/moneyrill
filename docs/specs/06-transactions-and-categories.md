@@ -59,7 +59,7 @@ After a connection's balances are committed, for connections with bank or card a
    unofficial code, else `USD`; the automatic category below); rows for other accounts are **skipped, never an
    error**. A row with `pending_transaction_id` is a posted replacement: its edits **carry over** from that pending
    row, which is hidden. Removed ids are hidden, unless the same pass re-adds them.
-3. **Re-sent after a reconnect.** When accounts were re-matched in this sync ([03](03-connections-and-sync.md#account-re-matching-server-gointernalsyncer)),
+3. **Re-sent after a reconnect.** When accounts were re-matched in this sync ([03](03-connections-and-sync.md#account-re-matching-srcserverinternalsyncer)),
    Plaid may send their recent transactions again under new ids. Pair each new row one-to-one with a saved row of the
    same account, date, amount (two decimals) and name; the saved row's edits and splits carry over and it is hidden.
    Strict on purpose: never pending rows, never rows already saved, never rows dated on or after the account's previous
@@ -70,7 +70,7 @@ After a connection's balances are committed, for connections with bank or card a
 5. A failure returns `TRANSACTIONS_<code>` (never touches balances). `PRODUCTS_NOT_SUPPORTED`,
    `ADDITIONAL_CONSENT_REQUIRED`, `PRODUCT_NOT_READY` and `NO_ACCOUNTS` mean "nothing to give yet": quiet, not a failure.
 
-### Automatic categories (`server-go/internal/syncer`)
+### Automatic categories (`src/server/internal/syncer`)
 
 Order: (1) a statement matching `/\b(automatic payment|autopay|payment - thank|payment thank)/i` →
 `credit_card_payment` (card payments often arrive labelled as income or a transfer); (2) Plaid's **detailed** category
@@ -117,7 +117,7 @@ rows synced earlier; it never touches the owner's own choices.
 - `POST /api/category-groups` `{type, name ≤ 40}`; `PATCH` renames (and updates `group_name` of its categories in the
   same transaction); `DELETE` only an **empty** group ("Move or delete the categories in this group first").
 - A duplicate name answers "A category|group with that name already exists"; unknown ids 404.
-- **The icon picker is built in (no network)**: tabs of emoji, search by name, or paste any emoji (`src/lib/emojis.ts`).
+- **The icon picker is built in (no network)**: tabs of emoji, search by name, or paste any emoji (`src/web/lib/emojis.ts`).
 
 ## Rules
 
@@ -138,7 +138,7 @@ edit, then a rule, then the automatic category, then Uncategorized**. `category_
   ("Not counted", so a `categories` condition matches only what an earlier rule set). A rule's category makes it count
   like the owner's own ([Brokerage activity](#brokerage-activity)); the owner's own still wins.
 - **Order.** Rules run top to bottom; each sees the category the ones above left (so a `categories` condition can chain),
-  and the **last match wins**. Pure code: `server-go/internal/rules` (`Matches`, `Resolve`).
+  and the **last match wins**. Pure code: `src/server/internal/rules` (`Matches`, `Resolve`).
 - **Never touched by a rule:** a transaction with the owner's own category, a split one (each part has its own category)
   or one added by hand. A rule never overwrites a choice of yours.
 - **When rules run:** (1) on every sync, for the rows the sync saved (bank and card transactions, and brokerage
@@ -157,7 +157,7 @@ edit, then a rule, then the automatic category, then Uncategorized**. `category_
   contains vmware → Recategorize to Paychecks") with a last-applied line, drag handles and up/down buttons for the order.
   The editor has **Settings** and **Preview changes (n)** tabs, the matching count and **why any match is skipped**
   ("0 matching transactions · 1 skipped because you added it"; with several reasons "43 skipped (40 you categorised,
-  1 split, 2 you added)"; `matchSummary` in `src/lib/rules.ts`), **Update existing transactions**, Delete (offering to
+  1 split, 2 you added)"; `matchSummary` in `src/web/lib/rules.ts`), **Update existing transactions**, Delete (offering to
   revert) and Save.
 - Not built yet: renaming the merchant, tags, owner, review status, hide, goals, a rule from the transaction drawer,
   suggestions from repeated edits.
@@ -247,7 +247,7 @@ no merchant, no automatic category), and no money query may count it by accident
 - **Download** (`syncInvestmentTransactions`, after `syncTransactions` in the sync): only for connections with the
   `investments` product and a tracked `investment` account. Plaid has no cursor here, so it reads a date window, two
   years the first time, the last 30 days afterwards, 500 per page (`total_investment_transactions`). Pure planning in
-  `server-go/internal/syncer`: ids and security ids prefixed with the connection,
+  `src/server/internal/syncer`: ids and security ids prefixed with the connection,
   currency fallbacks, rows of untracked accounts skipped and counted, and saved rows inside a **completely read** window
   that Plaid no longer returns are removed (they come back if sent again). Securities are saved with the holdings' asset
   classes. Saved in one database transaction; provider columns only, **never the owner's category or notes**. Quiet
@@ -281,13 +281,13 @@ price, fees, security: {symbol, name} | null}`, `category_source` `user` or `non
 ## Acceptance checks
 
 - Category mapping: every row of the table above, the card-payment regex beating a provider "income", detailed before
-  primary, unknown → `uncategorized`; the start-up remap changes only automatic categories (`server-go/internal/syncer`).
+  primary, unknown → `uncategorized`; the start-up remap changes only automatic categories (`src/server/internal/syncer`).
 - `planTransactionChanges`: tracked-account filtering and skips, id prefixing, pending → posted carry-over, a row
-  both modified and removed ends removed unless re-added, name fallbacks (`server-go/internal/syncer`).
+  both modified and removed ends removed unless re-added, name fallbacks (`src/server/internal/syncer`).
 - Re-sent rows: paired only one-to-one on account, date, amount and name; never pending, already-saved, or rows dated on
-  or after the previous sync; unpaired rows are new (`server-go/internal/syncer`).
+  or after the previous sync; unpaired rows are new (`src/server/internal/syncer`).
 - Splits: sign rules, exact sum, 2-20 parts, zero parts refused, even split cents, part dates, balance flag
-  (`tests/splits.test.ts`, `server-go/internal/writeapi`).
+  (`tests/splits.test.ts`, `src/server/internal/writeapi`).
 - Sync invariants (integration): the cursor and data are saved together; a transactions failure leaves balances; user
   date, category, notes and splits survive a sync, a pending → posted change and a removal followed by a re-add; a
   pending row cannot be edited (409); only manual transactions can be deleted or have amount, name or account changed.
@@ -299,13 +299,13 @@ price, fees, security: {symbol, name} | null}`, `category_source` `user` or `non
   counts a typed-in copy as skipped because you added it; applying categorises it as `rule` and it counts in Reports;
   your own category wins; a sync gives new brokerage rows their rule result; deleting with revert puts them back to
   "Not counted"; the footer wording for every skip reason; the account list offers investment accounts.
-- Rules (`server-go/internal/rules`, `tests/rules-ui.test.ts`, integration): case-insensitive text matching with any value, amount
+- Rules (`src/server/internal/rules`, `tests/rules-ui.test.ts`, integration): case-insensitive text matching with any value, amount
   direction and size with the bank sign, every condition required and an empty rule matching nothing, order with the last
   match winning and chained categories, bodies refused; a preview writes nothing; applying changes exactly what was
   previewed; your own category beats a rule and clearing it brings the rule back; sync gives new rows their rule result
   and a row that stops matching loses it; reorder needs every id; a rule's category cannot be deleted; deleting with
   revert puts rows back to automatic.
-- Brokerage activity (`server-go/internal/syncer`, `tests/investment-transactions.test.ts`, integration, `tests/ui/transactions.test.tsx`,
+- Brokerage activity (`src/server/internal/syncer`, `tests/investment-transactions.test.ts`, integration, `tests/ui/transactions.test.tsx`,
   `tests/ui/headings.test.tsx`): ids, sign, currency and name fallbacks, untracked accounts skipped, removals only
   inside a completely read window, labels; uncategorised activity changes no report, cash flow or category count;
   categorised, a dividend adds exactly its amount to Reports income and nothing to the cash flows; a manual transaction

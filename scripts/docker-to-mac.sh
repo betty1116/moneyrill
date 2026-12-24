@@ -1,5 +1,5 @@
 #!/bin/sh
-# Production from Docker (PostgreSQL) into the Mac app (docs/development/OPERATIONS.md, "From Docker to the Mac app"):
+# Production from Docker (PostgreSQL) into the Mac app (docs/running/mac-app.md, "From Docker to the Mac app"):
 #   ./scripts/docker-to-mac.sh [backup-file]     (default: the newest backups/encrypted/production-*.dump.enc)
 #   ./scripts/docker-to-mac.sh --set-aside       rename the Mac app's earlier production data, so it can take the new
 # The first only prepares. The backup is restored into a throwaway PostgreSQL (never the live database) and converted with
@@ -46,7 +46,7 @@ for _ in $(seq 1 30); do docker exec "$db" pg_isready -q -h 127.0.0.1 -U copy &&
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass "file:$home/secrets/backup.key" -in "$file" |
   docker exec -i "$db" pg_restore -U copy -d copy --no-owner --no-acl --exit-on-error
 
-go build -o "$work/server" ./server-go/cmd/moneyrill-server
+go build -o "$work/server" ./src/server/cmd/moneyrill-server
 echo 'Converting and comparing every value (row counts below)...'
 DATABASE_URL='postgres://copy:ci-only@127.0.0.1:55498/copy?sslmode=disable' PLAID_ENV=production \
   KEY_FILE="$home/secrets/production.key" "$work/server" export-sqlite "$work/docker.db"
@@ -75,7 +75,7 @@ elif [ -e "$mac/pg/PG_VERSION" ]; then
   [ ! -e "$mac/pg/postmaster.pid" ] || in_use
   mkdir -p "$work/mac/production"
   cp -Rc "$mac/pg" "$work/mac/production/pg" 2>/dev/null || cp -R "$mac/pg" "$work/mac/production/pg"
-  SUPPORT_DIR="$work/mac" macos/scripts/convert-data.sh production >/dev/null
+  SUPPORT_DIR="$work/mac" src/app/scripts/convert-data.sh production >/dev/null
   earlier="$work/mac/production/db/moneyrill.db"
 fi
 echo

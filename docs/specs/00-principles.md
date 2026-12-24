@@ -13,11 +13,11 @@ Plaid Link need it). It holds real financial data, so safety rules outrank conve
 
 ## Stack and layout
 
-- **Go** server (`server-go/`, one static binary), **SQLite**, **React + Vite + TypeScript** UI (`src/`), Tailwind CSS
+- **Go** server (`src/server/`, one static binary), **SQLite**, **React + Vite + TypeScript** UI (`src/web/`), Tailwind CSS
   v4 with shadcn-style primitives, Docker for every environment.
-- `server-go/internal/httpapi` has the routes and the guards; `readapi`, `writeapi` and `syncer` hold the logic and the
+- `src/server/internal/httpapi` has the routes and the guards; `readapi`, `writeapi` and `syncer` hold the logic and the
   SQL; `rules` and `hosts` are pure. Request bodies are checked strictly in `writeapi`.
-- `src/lib/*` are pure and unit-tested; `src/state/*` are hooks and context; `src/components/*` are UI.
+- `src/web/lib/*` are pure and unit-tested; `src/web/state/*` are hooks and context; `src/web/components/*` are UI.
 - Tests: `*_test.go` (server), `tests/*.test.ts` (pure UI code and scripts), `tests/ui/*` (React, vitest), `tests/integration.ts` (API against a
   disposable database), `tests/smoke.ts` (a running stack). A feature is not done without tests that cover its
   invariants as well as the happy path.
@@ -42,7 +42,7 @@ Plaid Link need it). It holds real financial data, so safety rules outrank conve
    failed transactions download keeps the balances; a failed price download keeps the stored prices; failed syncs
    keep the prior data.
 3. **An excluded account never counts** in net worth, the portfolio and the investment cash flows. (Known gap: the
-   transaction Reports do not filter on it today, only on the account filter; see [07](07-reports.md#what-counts-the-one-rule-set-server-gointernalreadapi).)
+   transaction Reports do not filter on it today, only on the account filter; see [07](07-reports.md#what-counts-the-one-rule-set-srcserverinternalreadapi).)
 4. **Success is reported only after durable save.** Never show "connected" or "saved" before the database
    acknowledges it. Saved credentials and working live access are different states.
 5. **Imports and syncs are idempotent.** Repeating one adds only what is new.
@@ -53,7 +53,7 @@ Plaid Link need it). It holds real financial data, so safety rules outrank conve
 ## Privacy
 
 - **Never log** balances, holdings, tokens, account numbers or CSV contents. All logging goes through
-  `server-go/internal/applog` (one JSON line per event, fields never include financial data).
+  `src/server/internal/applog` (one JSON line per event, fields never include financial data).
 - **Private mode** hides every amount, share count and chart dollar axis and tooltip, while percentages, weights,
   counts and public security prices stay visible. Anything that needs the amounts (editing a balance, splitting,
   adding a transaction) is unavailable while it is on. It is remembered on the device only (`moneyrill.private`).
@@ -75,10 +75,10 @@ Plaid Link need it). It holds real financial data, so safety rules outrank conve
 
 ## Database
 
-- Schema changes are numbered, **additive** SQL files in `server-go/migrations-sqlite/` (`NNN_name.sql`), applied once inside
+- Schema changes are numbered, **additive** SQL files in `src/server/migrations-sqlite/` (`NNN_name.sql`), applied once inside
   a transaction and recorded with a checksum. An applied migration is never edited. Dropping or renaming a column
   needs a deliberate backup and restore plan. A migration is rehearsed on a restored copy of production before release.
-- `server-go/internal/seed` is demo and staging data only.
+- `src/server/internal/seed` is demo and staging data only.
 
 ## Persisted keys and names
 
@@ -92,14 +92,14 @@ data); they are the target for colour, type and mood, not a pixel contract for l
 
 - **Mood.** Calm sage-and-cream, a tall serif for headings and big numbers, soft rounded cards without borders, and
   every page opens with one plain sentence built from the user's own data.
-- **Colours are variables.** `src/theme.css` is the only place a colour may be written; it holds each variable for
+- **Colours are variables.** `src/web/theme.css` is the only place a colour may be written; it holds each variable for
   dark (`:root`, the default, "Zen night") and light (`:root[data-theme='light']`), and a test fails if a hex colour
-  appears anywhere else in `src/`. Charts and categories use the same variables.
+  appears anywhere else in `src/web/`. Charts and categories use the same variables.
 - **Tokens** (light / dark): page `#eef1ea` / `#121714`; card `#fbfcf8` / `#1a211c`; muted surface `#f3f5ef` /
   `#212a24`; hover and selected `#dfe7da` / `#26332b`; hairline `#e7ebe3` / `#26302a`; text `#1f2a22` / `#e6ebe3`;
   muted text `#66706a` / `#8d998f`; positive `#4d7c57` / `#93c49f`; sage (links, focus, chart line) `#5b7a62` /
   `#93b59b`; negative `#a35a3f` / `#e0957a`; clay (debt, bars, Reconnect) `#c98b6b` / `#d79c7d`. The full list,
-  including twelve category colours, is `src/theme.css`. Body text meets 4.5:1 contrast in both themes.
+  including twelve category colours, is `src/web/theme.css`. Body text meets 4.5:1 contrast in both themes.
 - **Shape.** Cards 26px radius (22px on phones), no border, a soft shadow; lists inside a card use 1px hairlines;
   buttons and chips are pills. The primary button is ink on cream.
 - **Type.** Instrument Serif for headings, big numbers, summary sentences and highlighted figures (serif italic in

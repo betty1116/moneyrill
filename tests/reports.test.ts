@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { averageOf } from '../src/lib/reports.ts';
+import { averageOf } from '../src/web/lib/reports.ts';
 
 test('the history average covers finished periods, zeros included, and falls back to the partial one', () => {
   const row = (value: string, partial = false) => ({ value, partial });

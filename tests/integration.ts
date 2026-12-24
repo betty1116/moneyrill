@@ -15,7 +15,7 @@ if (
 )
   throw new Error('Integration fixture tests must never use production');
 
-/** Runs one internal sync step of the Go server (server-go/cmd/itest-helper) on the same database.
+/** Runs one internal sync step of the Go server (src/server/cmd/itest-helper) on the same database.
  *  The answer is the last line it prints; the lines before it are the server's log. */
 function step(name: string, input: unknown = {}, env: Record<string, string> = {}): Promise<any> {
   const helper = process.env.ITEST_HELPER;

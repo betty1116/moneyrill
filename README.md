@@ -49,17 +49,17 @@ _Screenshots of the staging app with its made-up demo data (the STAGING badge an
 
 One server (Go, one SQLite file), packaged two ways, and an app for the phone:
 
-- **[Mac app](macos/README.md)** (macOS 26, Apple silicon): native screens with the server inside, a setup guide, daily encrypted backups and
+- **[Mac app](src/app/macOS/README.md)** (macOS 26, Apple silicon): native screens with the server inside, a setup guide, daily encrypted backups and
   access from your iPhone. There is no signed download yet: you build it with Xcode.
 - **Docker** (macOS or Linux): the same server with the web app, below. Also how changes are tried with made-up data.
-- **[iPhone app](ios/README.md)**: the same pages from your own server, over Tailscale. You build it with Xcode.
+- **[iPhone app](src/app/iOS/README.md)**: the same pages from your own server, over Tailscale. You build it with Xcode.
 
 Keep your real data in one of them: two installations must never sync the same bank connections. Moving from Docker to the Mac app is
-[described here](docs/development/OPERATIONS.md#from-docker-to-the-mac-app).
+[described here](docs/running/mac-app.md#from-docker-to-the-mac-app).
 
 ## Quick start (Docker)
 
-Needs Docker (macOS or Linux). For the Mac app see [`macos/README.md`](macos/README.md#build-and-run-development).
+Needs Docker (macOS or Linux). For the Mac app see [`src/app/macOS/README.md`](src/app/macOS/README.md#build-and-run-development).
 
 ```sh
 git clone <this repository> moneyrill && cd moneyrill
@@ -70,13 +70,13 @@ open http://localhost:3002       # Linux: xdg-open
 
 You get simulated accounts, holdings, transactions and reports to explore. `docker compose down` stops it; add `-v` to delete the demo data.
 
-Prefer not to build? Run the published image with [`examples/compose.image.yaml`](examples/compose.image.yaml) ([how](docs/development/OPERATIONS.md#run-the-published-image)).
+Prefer not to build? Run the published image with [`examples/compose.image.yaml`](examples/compose.image.yaml) ([how](docs/running/docker.md#run-the-published-image)).
 
 ## Connect real accounts
 
 - Moneyrill runs no service for you, so you need your own [Plaid](https://plaid.com) keys. Sandbox keys (fake banks) are free; real banks need Plaid Production access, and its free trial allows only a limited number of connections.
 - Try Sandbox: put `PLAID_CLIENT_ID` and `PLAID_SECRET` in `.env`, redeploy, then **Settings → Add an account**.
-- In the Mac app the keys go in **Settings → General**. In Docker, real banks use a separate production setup with its own database and key: see [Running Moneyrill](docs/development/OPERATIONS.md).
+- In the Mac app the keys go in **Settings → General**. In Docker, real banks use a separate production setup with its own database and key: see [Running Moneyrill](docs/running/docker.md).
 - No Plaid? Add accounts and balances by hand and record transactions.
 
 ## Configuration
@@ -89,14 +89,14 @@ For Docker, set these in `.env` (demo and Sandbox) or `.env.production`. The Mac
 | `SYNC_CRON`                       | `0 13 * * *`          | Default sync time; **Settings → Sync settings & activity** overrides it                                                          |
 | `SYNC_TIMEZONE`                   | `America/Los_Angeles` | Default time zone for `SYNC_CRON` (an IANA name, e.g. `Europe/Berlin`)                                                           |
 | `MARKET_DATA`                     | on                    | `off` never contacts Yahoo Finance: no benchmark lines or ticker price history                                                   |
-| `ALLOW_LAN`, `BIND_ADDRESS`       | off                   | Also serve one private Wi-Fi address; sign-in is always required ([details](docs/development/OPERATIONS.md))                     |
-| `TAILSCALE_HOST`                  | off                   | Also accept this computer's Tailscale name over HTTPS via `tailscale serve` ([details](docs/development/OPERATIONS.md))          |
+| `ALLOW_LAN`, `BIND_ADDRESS`       | off                   | Also serve one private Wi-Fi address; sign-in is always required ([details](docs/running/docker.md))                             |
+| `TAILSCALE_HOST`                  | off                   | Also accept this computer's Tailscale name over HTTPS via `tailscale serve` ([details](docs/running/docker.md))                  |
 | `STAGING_PORT`, `PRODUCTION_PORT` | `3002`, `3003`        | The port each environment is published on (`http://localhost:<port>`); set either in `.env`, or in `.env.production` to override |
 | `TRUST_PROXY`                     | off                   | `true` only behind a reverse proxy you run on this computer: use its `X-Forwarded-*` headers                                     |
 
 ## Security
 
-Moneyrill is for one person on a trusted network: one passphrase, no user accounts. Other devices reach it over HTTPS on your private [Tailscale](docs/development/OPERATIONS.md#reaching-the-app-from-your-phone-or-laptop-tailscale) network. **Do not expose it to the internet.** It listens on `localhost` (optionally one private Wi-Fi address), checks host and origin on every request, sends a Content-Security-Policy, encrypts tokens at rest and, in Docker, runs as an unprivileged container user. See [SECURITY.md](SECURITY.md) to report a problem privately.
+Moneyrill is for one person on a trusted network: one passphrase, no user accounts. Other devices reach it over HTTPS on your private [Tailscale](docs/running/docker.md#reaching-the-app-from-your-phone-or-laptop-tailscale) network. **Do not expose it to the internet.** It listens on `localhost` (optionally one private Wi-Fi address), checks host and origin on every request, sends a Content-Security-Policy, encrypts tokens at rest and, in Docker, runs as an unprivileged container user. See [SECURITY.md](SECURITY.md) to report a problem privately.
 
 ## Data sources and limits
 
@@ -107,8 +107,8 @@ Moneyrill is for one person on a trusted network: one passphrase, no user accoun
 ## Documentation
 
 - [Specifications](docs/specs/README.md): what each feature does, how the numbers are calculated and the rules it keeps, in build order; enough to rebuild the app
-- [Running Moneyrill](docs/development/OPERATIONS.md): environments, sign-in, Wi-Fi access, backups, releases
-- [Mac app](macos/README.md), [iPhone app](ios/README.md), [server](server-go/README.md), and [releasing the apps](docs/development/APP-RELEASES.md)
+- Running it: [the Mac app](docs/running/mac-app.md), [Docker](docs/running/docker.md) (environments, sign-in, Wi-Fi and Tailscale), [backups](docs/running/backups.md)
+- How it is built: [Mac app](src/app/macOS/README.md), [iPhone app](src/app/iOS/README.md), [server](src/server/README.md), and [releasing the apps](docs/development/APP-RELEASES.md)
 - [Developing Moneyrill](docs/development/DEVELOPMENT.md) and [CONTRIBUTING.md](CONTRIBUTING.md): code layout, the local gate (`./scripts/verify.sh`), how to contribute
 - [TODO.md](TODO.md), [CHANGELOG.md](CHANGELOG.md)
 

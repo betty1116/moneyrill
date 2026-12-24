@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import App from '../../src/App.tsx';
-import { MASK, setPrivateMode } from '../../src/lib/format.ts';
-import { todayIso } from '../../src/lib/calendar.ts';
-import { rangeLabel, resolveSpec } from '../../src/lib/reportDates.ts';
+import App from '../../src/web/App.tsx';
+import { MASK, setPrivateMode } from '../../src/web/lib/format.ts';
+import { todayIso } from '../../src/web/lib/calendar.ts';
+import { rangeLabel, resolveSpec } from '../../src/web/lib/reportDates.ts';
 import { stubApi } from './fixture.ts';
 
 beforeEach(() => {

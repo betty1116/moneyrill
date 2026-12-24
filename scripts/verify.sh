@@ -11,7 +11,7 @@
 #   server       integration.sh: the Go tests and the API test, on PostgreSQL and SQLite
 #   image        docker build
 #   iphone       package tests, build, and the launch and sign-in UI tests against a demo server; --full: every UI test
-#   mac          macos/scripts/release.sh --dry-run: a release build that starts on throwaway data
+#   mac          src/app/scripts/release-mac.sh --dry-run: a release build that starts on throwaway data
 #
 # It never touches staging, production or the installed Mac app. Logs: .releases/verify/. The record is in
 # .releases/history.log of the main checkout, whichever worktree this runs in; ship.sh and merge-pr.sh read it.
@@ -25,12 +25,12 @@ checks() {
     { any = 1 }
     /^(docs\/|LICENSE$)/ || /\.md$/ { next }
     { code = 1 }
-    /^server-go\// || /^go\.(mod|sum)$/ || /^[^\/]+\.go$/ || /^tests\/integration\.ts$/ || /^scripts\/integration\.sh$/ { server = 1 }
+    /^src\/server\// || /^go\.(mod|sum)$/ || /^[^\/]+\.go$/ || /^tests\/integration\.ts$/ || /^scripts\/integration\.sh$/ { server = 1 }
     /^Dockerfile$/ || /^\.dockerignore$/ || /^package-lock\.json$/ || /^go\.(mod|sum)$/ { image = 1 }
     # The iPhone app reads what these packages answer.
-    /^ios\// || /^server-go\/internal\/(httpapi|readapi|writeapi|overview)\// { iphone = 1 }
+    /^src\/app\/(iOS|Shared|MoneyrillKit|scripts)\// || /^src\/server\/internal\/(httpapi|readapi|writeapi|overview)\// { iphone = 1 }
     # The Mac app holds the server and shares the screens of the iPhone app.
-    /^macos\// || /^ios\/(App|MoneyrillKit)\// || /^server-go\/(migrations|cmd\/)/ || /^go\.mod$/ { mac = 1 }
+    /^src\/app\/(macOS|Shared|MoneyrillKit|scripts)\// || /^src\/server\/(migrations|cmd\/)/ || /^go\.mod$/ { mac = 1 }
     END {
       if (!any) exit
       print "secrets"; print (code ? "ui" : "docs")
@@ -74,8 +74,8 @@ iphone() {
   mine=0
   curl -sf http://127.0.0.1:3012/api/health >/dev/null 2>&1 || mine=1
   rc=0
-  { ./ios/scripts/demo-server.sh start && ./ios/scripts/test.sh "$([ "$full" = 1 ] && echo --ui || echo --smoke)"; } || rc=$?
-  [ "$mine" = 0 ] || ./ios/scripts/demo-server.sh stop
+  { ./src/app/scripts/demo-server.sh start && ./src/app/scripts/test.sh "$([ "$full" = 1 ] && echo --ui || echo --smoke)"; } || rc=$?
+  [ "$mine" = 0 ] || ./src/app/scripts/demo-server.sh stop
   return "$rc"
 }
 check() {
@@ -86,7 +86,7 @@ check() {
     server) ./scripts/integration.sh ;;
     image) docker build -q . ;;
     iphone) iphone ;;
-    mac) macos/scripts/release.sh --dry-run ;;
+    mac) src/app/scripts/release-mac.sh --dry-run ;;
   esac
 }
 # lane CHECK...: the ones in the list, one after the other.

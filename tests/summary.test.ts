@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MASK, setPrivateMode } from '../src/lib/format.ts';
+import { MASK, setPrivateMode } from '../src/web/lib/format.ts';
 import {
   accountsSentence,
   allocationSentence,
@@ -23,7 +23,7 @@ import {
   spell,
   transactionsSentence,
   type Sentence,
-} from '../src/lib/summary.ts';
+} from '../src/web/lib/summary.ts';
 
 const plain = (s: Sentence) => s.map((p) => p.text).join('');
 const styled = (s: Sentence, style: string) =>

@@ -9,8 +9,8 @@ import {
   pct,
   delta,
   number,
-} from '../src/lib/format.ts';
-import { openingDate, startDate } from '../src/lib/periods.ts';
+} from '../src/web/lib/format.ts';
+import { openingDate, startDate } from '../src/web/lib/periods.ts';
 
 test('cash formats dollars and treats unknown as a dash', () => {
   assert.equal(cash(1234.5), '$1,234.50');
@@ -70,7 +70,7 @@ test('short and custom ranges open on the last snapshot on or before their first
 
 test('private mode masks your amounts and shares but never percentages or public prices', async () => {
   const { cash, shares, price, percent, setPrivateMode, isPrivate, MASK } =
-    await import('../src/lib/format.ts');
+    await import('../src/web/lib/format.ts');
   try {
     setPrivateMode(true);
     assert.ok(isPrivate());

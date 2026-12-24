@@ -1,4 +1,4 @@
-# The Moneyrill server (server-go/) as a container image: the API, the web UI and the migrations in one static binary.
+# The Moneyrill server (src/server/) as a container image: the API, the web UI and the migrations in one static binary.
 
 # The web UI (Node is needed only here).
 FROM node:22-bookworm-slim AS ui
@@ -14,10 +14,10 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
-COPY server-go ./server-go
+COPY src/server ./src/server
 COPY --from=ui /app/dist ./dist
-RUN go vet ./server-go/... . && go test ./server-go/... .
-RUN CGO_ENABLED=0 go build -tags embedui -trimpath -ldflags "-s -w" -o /moneyrill-server ./server-go/cmd/moneyrill-server
+RUN go vet ./src/server/... . && go test ./src/server/... .
+RUN CGO_ENABLED=0 go build -tags embedui -trimpath -ldflags "-s -w" -o /moneyrill-server ./src/server/cmd/moneyrill-server
 RUN mkdir /data
 
 # Runtime: the binary alone, on distroless (CA certificates and time zones, no shell), as user 1000 (the token

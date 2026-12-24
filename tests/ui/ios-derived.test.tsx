@@ -5,11 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { useAppModel } from '../../src/state/useAppModel.ts';
-import { navigate } from '../../src/state/router.ts';
-import { addDays } from '../../src/lib/calendar.ts';
+import { useAppModel } from '../../src/web/state/useAppModel.ts';
+import { navigate } from '../../src/web/state/router.ts';
+import { addDays } from '../../src/web/lib/calendar.ts';
 
-const folder = resolve(process.cwd(), 'ios/MoneyrillKit/Tests/MoneyrillKitTests/TestData');
+const folder = resolve(process.cwd(), 'src/app/MoneyrillKit/Tests/MoneyrillKitTests/TestData');
 
 const account = (id: string, kind: string, source: string, balance: string | null, extra = {}) => ({
   id,
@@ -277,8 +277,8 @@ async function run(world: (typeof worlds)[number], choices: Choices) {
   return out;
 }
 
-// The Docker image leaves ios/ out, so there is nothing to compare there.
-describe.skipIf(!existsSync(resolve(process.cwd(), 'ios')))('iOS golden values', () => {
+// The Docker image leaves src/app/ out, so there is nothing to compare there.
+describe.skipIf(!existsSync(resolve(process.cwd(), 'src/app')))('iOS golden values', () => {
   it('match what useAppModel derives', async () => {
     const out = [];
     for (const world of worlds) {

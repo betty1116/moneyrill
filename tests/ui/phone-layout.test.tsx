@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import App from '../../src/App.tsx';
+import App from '../../src/web/App.tsx';
 import { stubApi } from './fixture.ts';
 
 // jsdom does no layout, so these pin the phone classes (Tailwind's `max-[760px]:` variants) that keep the

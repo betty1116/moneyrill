@@ -1,20 +1,20 @@
 // Writes the iOS app's "golden values": what the web's own calculations answer for made-up inputs. The Swift ports in
-// ios/MoneyrillKit/Sources/MoneyrillKit/Calc are tested against this file, so the app cannot drift from the web
+// src/app/MoneyrillKit/Sources/MoneyrillKit/Calc are tested against this file, so the app cannot drift from the web
 // unnoticed. After changing a calculation:  npx tsx tests/ios-golden.ts   (--check only compares).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import * as accounts from '../src/lib/accounts.ts';
-import * as calendar from '../src/lib/calendar.ts';
-import * as format from '../src/lib/format.ts';
-import { balanceHistory } from '../src/lib/history.ts';
-import * as layout from '../src/lib/homeLayout.ts';
-import * as periods from '../src/lib/periods.ts';
-import * as dates from '../src/lib/reportDates.ts';
-import * as summary from '../src/lib/summary.ts';
+import * as accounts from '../src/web/lib/accounts.ts';
+import * as calendar from '../src/web/lib/calendar.ts';
+import * as format from '../src/web/lib/format.ts';
+import { balanceHistory } from '../src/web/lib/history.ts';
+import * as layout from '../src/web/lib/homeLayout.ts';
+import * as periods from '../src/web/lib/periods.ts';
+import * as dates from '../src/web/lib/reportDates.ts';
+import * as summary from '../src/web/lib/summary.ts';
 import { part2 } from './ios-golden-part2.ts';
 
 export const GOLDEN_PATH = fileURLToPath(
-  new URL('../ios/MoneyrillKit/Tests/MoneyrillKitTests/TestData/golden.json', import.meta.url),
+  new URL('../src/app/MoneyrillKit/Tests/MoneyrillKitTests/TestData/golden.json', import.meta.url),
 );
 
 type Case = { in: unknown[]; out: unknown };
@@ -540,7 +540,7 @@ part2(record, people);
 
 /** The colours of both themes, from the stylesheet itself. */
 function theme() {
-  const css = readFileSync(new URL('../src/theme.css', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/web/theme.css', import.meta.url), 'utf8');
   const block = (selector: string) => {
     const start = css.indexOf(`\n${selector} {`);
     const body = css.slice(start, css.indexOf('\n}', start));

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import App from '../../src/App.tsx';
-import { setPrivateMode } from '../../src/lib/format.ts';
-import { dayLabel, todayIso } from '../../src/lib/calendar.ts';
+import App from '../../src/web/App.tsx';
+import { setPrivateMode } from '../../src/web/lib/format.ts';
+import { dayLabel, todayIso } from '../../src/web/lib/calendar.ts';
 import {
   dividendActivity,
   plainTransaction,

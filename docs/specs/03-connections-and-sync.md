@@ -18,7 +18,7 @@ and prices in [05](05-investments.md).
   A connection created in production may create a billed or trial Item that cannot be given back, so nothing creates
   one without the owner choosing **Add an account**; **Reconnect** reuses the Item.
 
-## Token encryption (`server-go/internal/tokencrypto`)
+## Token encryption (`src/server/internal/tokencrypto`)
 
 AES-256-GCM. The key is a 64-hex-character file (`KEY_FILE`, default `secrets/token.key`, created by
 `./scripts/setup.sh`, never committed). Stored value = base64(12-byte IV ‖ 16-byte auth tag ‖ ciphertext). A missing,
@@ -94,7 +94,7 @@ closes ([05](05-investments.md)). All best effort; a failed benchmark download a
 The run ends with `status`: `partial` if anything failed, `success` if there were connections, `idle` if none;
 `message` = `"<n> connections updated"` plus `"; <codes>"`; `finished_at` set. The lock is always released.
 
-### Account re-matching (`server-go/internal/syncer`)
+### Account re-matching (`src/server/internal/syncer`)
 
 Plaid gives an account a new id when it is removed and added back (e.g. via Reconnect). Keep the saved account (its
 history, transactions and settings) when **exactly one** saved account that Plaid no longer returns has the same
@@ -113,7 +113,7 @@ The UI offers "Load sandbox samples" on an empty page when Sandbox keys exist.
 ## Schedule and the worker
 
 - `moneyrill-server worker` (PostgreSQL only) or `RUN_WORKER=true` inside the server (Docker and the Mac app) runs the sync when it is due
-  (`server-go/internal/syncer/worker.go`), and catches up one it missed while the computer slept. It applies the schedule on start and **re-reads it every 30 seconds**, re-scheduling only when
+  (`src/server/internal/syncer/worker.go`), and catches up one it missed while the computer slept. It applies the schedule on start and **re-reads it every 30 seconds**, re-scheduling only when
   `[enabled, cron, timezone]` changed; disabled → nothing runs. It logs which schedule it applied. `SIGTERM` stops it.
 - **Schedule setting** (`settings.sync_schedule`, validated by `syncScheduleBody`): `{enabled, frequency, every,
 weekday, day, time 'HH:MM', timezone}` where `frequency` is `hours` (every 1, 2, 3, 4, 6, 8 or 12 hours; only the
@@ -138,20 +138,20 @@ every day at 6:00 AM.", the controls above, "Use the default", and the recent ru
 ## Acceptance checks
 
 - Token encryption round-trips, a wrong key or tampered value fails, a missing key says what to do
-  (`server-go/internal/tokencrypto`).
+  (`src/server/internal/tokencrypto`).
 - Link products: new Link requests Transactions with Investments as an additional consented product; update mode has
   account selection and no products; `investments` is dropped when no investment account exists
-  (`server-go/internal/syncer`).
+  (`src/server/internal/syncer`).
 - Re-matching: an account added back with a new id is matched to the saved one; accounts Plaid still returns are
   untouched; a different name, digits, kind or currency is never merged; no digits means no match; two candidates on
-  either side leave both unmatched; several matches at once work (`server-go/internal/syncer`).
+  either side leave both unmatched; several matches at once work (`src/server/internal/syncer`).
 - Sync invariants (integration and unit): one connection failing leaves the others updated and their prior data intact;
   a transactions failure keeps the balances; a repeat sync the same day adds no snapshot or holding rows and keeps one
   daily snapshot while the observation history grows; an account Plaid stops returning is excluded once, kept with its
   history, and a manual re-include sticks; a second concurrent sync answers "busy".
 - Disconnect keeps balances and history, clears the token, and is idempotent.
 - Environment: a production app rejects a sandbox token or public token; sandbox samples refuse in production.
-- Schedule: every frequency maps to the cron above and back (`server-go/internal/readapi`); invalid hour steps, days
+- Schedule: every frequency maps to the cron above and back (`src/server/internal/readapi`); invalid hour steps, days
   or time zones are refused; reset returns the default; the worker applies a saved change within 30 seconds.
 - UI (`tests/ui/connections.test.tsx`, `tests/ui/sync-settings.test.tsx`): the cards and states above; the schedule
   sentence follows what is saved.

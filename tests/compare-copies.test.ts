@@ -17,7 +17,7 @@ function compare(first: string, second: string) {
   const dir = mkdtempSync(join(tmpdir(), 'compare-copies-'));
   try {
     const make =
-      'import sqlite3,sys\nc=sqlite3.connect(sys.argv[1]);c.executescript(open("server-go/migrations-sqlite/001_schema.sql").read());c.executescript(sys.argv[2]);c.close()';
+      'import sqlite3,sys\nc=sqlite3.connect(sys.argv[1]);c.executescript(open("src/server/migrations-sqlite/001_schema.sql").read());c.executescript(sys.argv[2]);c.close()';
     for (const [name, sql] of [
       ['first', first],
       ['second', second],

@@ -3,7 +3,7 @@
 Part of the [specification](README.md). Read [00 · Principles](00-principles.md) and [02 · Foundation](02-foundation.md)
 first. This spec pins **what the delivery process guarantees**: environments, the scripts and the order they run in, the
 gates a change passes, backups, rollback and the safety refusals. The day-to-day commands, flags and platform notes are in
-[`development/OPERATIONS.md`](../development/OPERATIONS.md) and [`development/DEVELOPMENT.md`](../development/DEVELOPMENT.md);
+[`running/docker.md`](../running/docker.md) and [`development/DEVELOPMENT.md`](../development/DEVELOPMENT.md);
 the workflow rules for people and agents are in [`CONTRIBUTING.md`](../../CONTRIBUTING.md) and [`CLAUDE.md`](../../CLAUDE.md).
 A rebuild reproduces the guarantees below with scripts of its own choosing.
 
@@ -21,7 +21,7 @@ Two Compose projects on one computer, **never sharing a database, key, volume or
 | Data          | fake data plus Sandbox only; seeded on first start | real data only; never seeded; empty at first       |
 | Sign-in       | always required; its own passphrase                | always required; its own passphrase                |
 
-- The table is for Docker. The **Mac app** ([`macos/`](../../macos/README.md)) is the same server with the same two kinds of data, sandbox
+- The table is for Docker. The **Mac app** ([`src/app/macOS/`](../../src/app/macOS/README.md)) is the same server with the same two kinds of data, sandbox
   (`:3041`) and production (`:3043`), each with its own database and keys (in the Keychain). Real data lives in one installation only:
   two must never sync the same bank connections.
 - Both may run at once. Staging shows an amber strip, `STAGING` badge and tab title; production shows none
@@ -85,14 +85,14 @@ or the rehearsal (`SKIP_REHEARSAL=1`), or merging without approval.
 
 Takes a fresh encrypted backup, unpacks it in a **throwaway container** (no network, the plain copy only in memory), applies the candidate image's pending migrations
 there and checks: every table keeps its row count, the overview endpoint still loads and the latest net worth is reproduced
-(`server-go/internal/rehearsal`). Production is only read. If anything fails the deploy stops. A migration that
+(`src/server/internal/rehearsal`). Production is only read. If anything fails the deploy stops. A migration that
 intentionally changes row counts fails the rehearsal on purpose and must update the check for that release. Migrations are
 additive and backward compatible so an image rollback stays safe ([02](02-foundation.md#database)).
 
 ## Backups and restore
 
-- **The Mac app** has its own release step, `macos/scripts/install-local.sh`: only from a clean `origin/main`, after the same
-  rehearsal on a copy of each database (`macos/scripts/rehearse-update.sh`), keeping the previous app and the data from before
+- **The Mac app** has its own release step, `src/app/scripts/install-local.sh`: only from a clean `origin/main`, after the same
+  rehearsal on a copy of each database (`src/app/scripts/rehearse-update.sh`), keeping the previous app and the data from before
   the update. Its server also makes an encrypted backup before it applies a migration, and does not start without one.
 - `scripts/backup.sh [production|staging]`: a copy of the SQLite database made by the running server (`make-backup`), **AES-256 encrypted with `secrets/backup.key`**, written to
   `backups/encrypted/*.db.enc`, **decrypted, checked for damage and counted before it is kept**, newest 14 kept (`BACKUP_KEEP`;

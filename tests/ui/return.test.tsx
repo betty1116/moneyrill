@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import App from '../../src/App.tsx';
+import App from '../../src/web/App.tsx';
 
 // One brokerage: 1,000 at the end of 2025, 1,100 on Jan 31, then 100 is deposited on Feb 10 and it ends at 1,300.
 const overview = {

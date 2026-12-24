@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createScrollMemory } from '../src/lib/scroll.ts';
+import { createScrollMemory } from '../src/web/lib/scroll.ts';
 
 test('each page keeps its own scroll position and a new page opens at the top', () => {
   const m = createScrollMemory();

@@ -6,4 +6,4 @@ useDefault = true
 description = "Category keys such as 401k_contribution look like API keys to the generic rule; the made-up keys and tokens of the format tests"
 regexTarget = "line"
 regexes = ['''["']?key["']?\s*[:=]\s*["']401k_contribution["']''', '''"access-production-1234"''']
-paths = ['''(^|/)server-go/testdata/from-(go|node)\.json$''']
+paths = ['''(^|/)src/server/testdata/from-(go|node)\.json$''']

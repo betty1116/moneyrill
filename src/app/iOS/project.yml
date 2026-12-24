@@ -1,0 +1,65 @@
+# XcodeGen definition. Run `xcodegen generate` in this folder; the .xcodeproj is not committed.
+name: Moneyrill
+options:
+  deploymentTarget:
+    iOS: '26.0'
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    TARGETED_DEVICE_FAMILY: '1'
+    MARKETING_VERSION: '0.1.0'
+    CURRENT_PROJECT_VERSION: '1'
+packages:
+  MoneyrillKit:
+    path: ../MoneyrillKit
+targets:
+  Moneyrill:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: ../Shared # state, components, theme and screens: the Mac app uses them too
+    dependencies:
+      - package: MoneyrillKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: '1' # iPhone only: an iPad build would have to support every orientation
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Moneyrill
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIAppFonts: [InstrumentSerif-Regular.ttf, InstrumentSerif-Italic.ttf]
+        NSCameraUsageDescription: Moneyrill uses the camera only to scan the code your Mac shows, to connect to it.
+        NSLocalNetworkUsageDescription: Moneyrill connects to your own server when it is on the same Wi-Fi.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+  MoneyrillUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: Moneyrill
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).uitests
+        GENERATE_INFOPLIST_FILE: 'YES'
+schemes:
+  Moneyrill:
+    build:
+      targets:
+        Moneyrill: all
+        MoneyrillUITests: [test]
+    test:
+      targets:
+        - MoneyrillUITests

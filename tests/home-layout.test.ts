@@ -10,8 +10,8 @@ import {
   parseLayout,
   toggleWidget,
   visibleWidgets,
-} from '../src/lib/homeLayout.ts';
-import { buildComparison, comparisonPlan, weekStart } from '../src/lib/spendingCompare.ts';
+} from '../src/web/lib/homeLayout.ts';
+import { buildComparison, comparisonPlan, weekStart } from '../src/web/lib/spendingCompare.ts';
 
 const ids = HOME_WIDGETS.map((w) => w.id);
 

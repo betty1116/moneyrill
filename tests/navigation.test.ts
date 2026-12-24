@@ -8,8 +8,8 @@ import {
   moreTabs,
   parseBar,
   removeFromBar,
-} from '../src/lib/navigation.ts';
-import { settingsPageOf, settingsPath } from '../src/lib/routes.ts';
+} from '../src/web/lib/navigation.ts';
+import { settingsPageOf, settingsPath } from '../src/web/lib/routes.ts';
 
 test('the saved bar is used only when it is valid', () => {
   assert.deepEqual(parseBar(null), DEFAULT_BAR);

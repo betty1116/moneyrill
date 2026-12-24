@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Account, Holding } from '../src/types.ts';
+import type { Account, Holding } from '../src/web/types.ts';
 import {
   buildHoldingRows,
   aggregatePositions,
@@ -8,7 +8,7 @@ import {
   nextSort,
   buildSecurityDetail,
   allocate,
-} from '../src/lib/holdings.ts';
+} from '../src/web/lib/holdings.ts';
 
 const account = (
   id: string,

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { balanceHistory } from '../src/lib/history.ts';
+import { balanceHistory } from '../src/web/lib/history.ts';
 test('new accounts contribute only from their first snapshot', () => {
   const accounts = [
     { id: 'cash', kind: 'cash' },

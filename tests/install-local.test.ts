@@ -28,17 +28,17 @@ function install(c: Case = {}) {
     const bin = join(dir, 'bin');
     const app = join(dir, 'Applications', 'Moneyrill.app');
     const db = join(dir, 'support', 'production', 'db');
-    for (const d of [join(repo, 'macos', 'scripts'), bin, app, db])
+    for (const d of [join(repo, 'src/app/macOS'), join(repo, 'src/app/scripts'), bin, app, db])
       mkdirSync(d, { recursive: true });
     const script = (path: string, body: string) =>
       writeFileSync(path, `#!/bin/bash\n${body}\n`, { mode: 0o755 });
     for (const f of ['install-local.sh', 'rehearse-update.sh'])
-      cpSync(join('macos', 'scripts', f), join(repo, 'macos', 'scripts', f));
+      cpSync(join('src/app/scripts', f), join(repo, 'src/app/scripts', f));
     script(
-      join(repo, 'macos', 'scripts', 'release.sh'),
-      'mkdir -p build/release && touch build/release/Moneyrill-1.dmg && echo BUILT',
+      join(repo, 'src/app/scripts/release-mac.sh'),
+      'cd "$(dirname "$0")/../macOS" && mkdir -p build/release && touch build/release/Moneyrill-1.dmg && echo BUILT',
     );
-    writeFileSync(join(repo, '.gitignore'), 'macos/build/\n');
+    writeFileSync(join(repo, '.gitignore'), 'src/app/macOS/build/\n');
     script(
       join(bin, 'hdiutil'),
       `[ "$1" = attach ] || exit 0
@@ -70,7 +70,7 @@ chmod +x "$r/moneyrill-server"`,
     git('push', '-q', 'origin', 'main');
     if (c.ahead) git('commit', '-q', '--allow-empty', '-m', 'not merged');
     if (c.dirty) writeFileSync(join(repo, 'left-over'), '');
-    const r = spawnSync('bash', ['macos/scripts/install-local.sh'], {
+    const r = spawnSync('bash', ['src/app/scripts/install-local.sh'], {
       cwd: repo,
       encoding: 'utf8',
       env: {
@@ -86,7 +86,7 @@ chmod +x "$r/moneyrill-server"`,
       status: r.status,
       out: r.stdout + r.stderr,
       installed: read(app, 'version'),
-      previous: read(repo, 'macos', 'build', 'previous', 'Moneyrill.app', 'version'),
+      previous: read(repo, 'src/app/macOS/build', 'previous', 'Moneyrill.app', 'version'),
       database: read(db, 'moneyrill.db'),
       copy: read(db, 'before-update', 'moneyrill.db'),
       files: readdirSync(db).sort(),

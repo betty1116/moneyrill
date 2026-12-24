@@ -8,7 +8,7 @@ import {
   parseIso,
   shiftMonth,
   toIso,
-} from '../src/lib/calendar.ts';
+} from '../src/web/lib/calendar.ts';
 
 test('dates are parsed strictly and impossible dates are refused', () => {
   assert.deepEqual(parseIso('2026-10-03'), { y: 2026, m: 10, d: 3 });

@@ -3,7 +3,7 @@ package moneyrill
 
 import "embed"
 
-// Migrations is server-go/migrations (PostgreSQL) and server-go/migrations-sqlite: numbered, additive SQL files.
+// Migrations is src/server/migrations (PostgreSQL) and src/server/migrations-sqlite: numbered, additive SQL files.
 //
-//go:embed server-go/migrations/*.sql server-go/migrations-sqlite/*.sql
+//go:embed src/server/migrations/*.sql src/server/migrations-sqlite/*.sql
 var Migrations embed.FS

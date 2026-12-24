@@ -6,16 +6,16 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 
 - [x] Sign-in with a single passphrase (done: session cookies, lockout, sign-out, first passphrase created in the browser, changed in Settings → Sign-in). HTTPS through `tailscale serve` is done (below). Still open: optionally a passkey (Face ID / Touch ID).
 
-- [x] **Tailscale** for private phone/laptop access: `TAILSCALE_HOST` + `tailscale serve` (HTTPS on the tailnet, the app stays on localhost; see `docs/development/OPERATIONS.md`). Still open: check Plaid Link/Reconnect from a phone through it (OAuth banks may need `PLAID_REDIRECT_URI` on the ts.net name).
+- [x] **Tailscale** for private phone/laptop access: `TAILSCALE_HOST` + `tailscale serve` (HTTPS on the tailnet, the app stays on localhost; see `docs/running/docker.md`). Still open: check Plaid Link/Reconnect from a phone through it (OAuth banks may need `PLAID_REDIRECT_URI` on the ts.net name).
 
-## iPhone app (`ios/`)
+## iPhone app (`src/app/iOS/`)
 
 - [ ] Owner check on staging: app and web side by side (acceptance checks in `docs/specs/11-ios-app.md`), then on a real iPhone over Tailscale.
 - [ ] Later: Plaid Link and Reconnect in the app (Plaid's iOS SDK), a demo/connected data switch, iPad and Mac, scroll performance with a few thousand transactions (not measured).
 
 ## Go server and Mac app
 
-- [x] Go server, first slice (`server-go/`): config, bind rule, migrations, token and passphrase formats, `/api/health`, small Docker image. See `server-go/README.md`.
+- [x] Go server, first slice (`src/server/`): config, bind rule, migrations, token and passphrase formats, `/api/health`, small Docker image. See `src/server/README.md`.
 - [x] Go sign-in: sessions, lockout, setup, change, logout, the API gate (same sessions table as Node).
 - [x] Go serves the web UI (embedded or from `dist/`) and `GET /api/overview`, identical to Node.
 - [x] Go read routes: categories, rules, sync schedule, investment cash flows.
@@ -24,12 +24,12 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Go export (JSON, CSV). Every read route is ported.
 - [x] Go writes: accounts, manual holdings, transactions, splits, categories, groups, rules, settings, archive and Monarch imports.
 - [x] Go sync, worker, market data and Plaid calls (checked against Plaid Sandbox next to the Node server).
-- [x] Mac shell (`macos/`): SwiftUI + WKWebView, Postgres on a socket, Go server, Keychain, Plaid Link sheet; builds and starts.
+- [x] Mac shell (`src/app/macOS/`): SwiftUI + WKWebView, Postgres on a socket, Go server, Keychain, Plaid Link sheet; builds and starts.
 - [x] Mac app: a setup guide that resumes where it was left; iPhone app: scan the Mac's code to connect.
 - [ ] Check the iPhone app's scanner on a real phone (the Simulator has no camera).
 - [ ] Signed app releases from GitHub: the workflow is ready (`.github/workflows/apps.yml`); it needs the owner's Apple secrets (`docs/development/APP-RELEASES.md`), then a first `app-v…` tag.
 - [x] Moving production into the Mac app (2026-12-22). Docker production stays stopped as the way back.
-- [ ] Mac app: run `macos/scripts/release.sh` for real (Developer ID, notary profile, Sparkle keys and a feed host from the owner); the dry run passes. Plaid Link works in Sandbox; still check that an OAuth bank uses the pop-up sheet.
+- [ ] Mac app: run `src/app/scripts/release-mac.sh` for real (Developer ID, notary profile, Sparkle keys and a feed host from the owner); the dry run passes. Plaid Link works in Sandbox; still check that an OAuth bank uses the pop-up sheet.
 - [ ] Mac app: check the iOS app's screens against the Go server, reconnecting after sleep, and that the first connection after a fresh Tailscale sign-in is fast now that the server fetches the certificate first (the iOS API client already passes against Go); try keep-awake and open-at-login; `tailscale serve` as a fallback; daily encrypted backups.
 - [x] Mac app: PostgreSQL built from source for the app, no Homebrew (since replaced by SQLite, and removed).
 - [x] Go server: `tests/integration.ts` passes against it (`./scripts/integration.sh`), with the demo seed ported.
@@ -39,7 +39,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Go image promoted to production (2026-12-19, `c805b4e`).
 - [x] Retire the Node server: its code, image and dependencies are gone, its tests ported to Go.
 - [ ] Delete `compose.postgres*.yaml`, `scripts/postgres.sh`, `scripts/move-to-sqlite.sh` and the PostgreSQL half of the server once no installation needs to go back to it.
-- [x] Mac app: native SwiftUI screens sharing `ios/MoneyrillKit`: sidebar, Home, Accounts, Investments, Transactions, Reports, Settings, and Connect/Reconnect a bank in a Link sheet (`/plaid/link`).
+- [x] Mac app: native SwiftUI screens sharing `src/app/MoneyrillKit`: sidebar, Home, Accounts, Investments, Transactions, Reports, Settings, and Connect/Reconnect a bank in a Link sheet (`/plaid/link`).
 - [ ] Mac app: check every native screen on a Mac window (sheet sizes, keyboard shortcuts, toolbars), a real bank through the new Link sheet; then drop the web view code for the app's own pages. The iPhone app can use `/plaid/link` too (replacing its web-app alert).
 - [ ] SQLite instead of PostgreSQL everywhere (decided; plan and the no-loss cutover: `docs/plans/sqlite-storage.md`). The storage seam (`internal/db`) is in and the whole server runs on SQLite with the same answers and the same stored rows; encrypted backups and "Move in" work there too, and the converter with its rehearsal (`scripts/rehearse-sqlite.sh`) pass on made-up data; next: the rehearsal on a restored production backup (ask first), then moving staging and production. The Mac app is on SQLite, and so is Docker (tried on a throwaway installation, moved from the production image). Before touching real data: a checked production backup and the daily backup job.
 
@@ -48,7 +48,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 The Mac app holds the real data; Docker becomes only a test server with made-up data, reached from the iPhone on the same Wi-Fi.
 
 - [ ] Retire Docker production and PostgreSQL once nobody needs the way back: `ship.sh --promote-only`, `rollback.sh`, `compose.production*.yaml`, the PostgreSQL files listed above, and the second set of migrations. `integration.sh` then needs no Docker.
-- [ ] Remove the web UI, last. Before that: bank connections on the iPhone through `/plaid/link`; the colours (`src/theme.css`) and golden values (`src/lib`) need a home of their own; `tests/integration.ts` and `tests/smoke.ts` still need Node; and say so to people who run the Docker image. Until then it gets fixes, not features.
+- [ ] Remove the web UI, last. Before that: bank connections on the iPhone through `/plaid/link`; the colours (`src/web/theme.css`) and golden values (`src/web/lib`) need a home of their own; `tests/integration.ts` and `tests/smoke.ts` still need Node; and say so to people who run the Docker image. Until then it gets fixes, not features.
 
 ## Transactions
 

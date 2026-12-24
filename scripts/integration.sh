@@ -35,8 +35,8 @@ docker exec "$db" psql -U moneyrill -d moneyrill -c 'CREATE DATABASE gotest' >/d
 TEST_DATABASE_URL="postgres://moneyrill:ci-only@127.0.0.1:55433/gotest?sslmode=disable" npm run --silent test:go
 
 echo "Building the server..."
-go build -o "$work/server" ./server-go/cmd/moneyrill-server
-go build -tags itest -o "$work/itest-helper" ./server-go/cmd/itest-helper
+go build -o "$work/server" ./src/server/cmd/moneyrill-server
+go build -tags itest -o "$work/itest-helper" ./src/server/cmd/itest-helper
 
 # api NAME PORT DATABASE_URL: a server on its own database, and the API integration test against it.
 api() {

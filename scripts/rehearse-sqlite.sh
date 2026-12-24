@@ -42,7 +42,7 @@ openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass "file:$home/secrets/backu
   docker exec -i "$db" pg_restore -U rehearsal -d copy --no-owner --no-acl --exit-on-error
 
 [ -f dist/index.html ] || npm run build >/dev/null # the server embeds the web UI
-go build -tags embedui -o "$work/server" ./server-go/cmd/moneyrill-server
+go build -tags embedui -o "$work/server" ./src/server/cmd/moneyrill-server
 echo "Converting and comparing every value (row counts below)..."
 DATABASE_URL="postgres://rehearsal:ci-only@127.0.0.1:55497/copy?sslmode=disable" PLAID_ENV=production \
   KEY_FILE="$home/secrets/production.key" "$work/server" export-sqlite "$work/copy.db"

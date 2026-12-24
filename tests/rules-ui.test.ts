@@ -9,7 +9,7 @@ import {
   moved,
   ruleAccounts,
   type Rule,
-} from '../src/lib/rules.ts';
+} from '../src/web/lib/rules.ts';
 
 test('a draft becomes a request, or says what is missing', () => {
   const d = emptyDraft();

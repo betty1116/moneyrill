@@ -91,7 +91,7 @@ labelled "Simulated benchmark"; production has none. Weekends and holidays use t
 is its percent change from its first level in the chosen range. Production without Yahoo access (`MARKET_DATA=off`)
 shows no benchmark lines and no price history.
 
-## Portfolio return (Modified Dietz, monthly, chained; `src/lib/performance.ts`)
+## Portfolio return (Modified Dietz, monthly, chained; `src/web/lib/performance.ts`)
 
 For one period (start, end] with start value `S`, end value `E` and dated flows `f` (positive = money added):
 
@@ -173,16 +173,16 @@ Mockups: [`docs/design/zen/`](../design/zen/) (Investments). The content is the 
 - `appearanceFlows`: an account that appears after the history began is a deposit of its first balance; the first
   account is not (`tests/performance.test.ts`).
 - Benchmarks: Yahoo parsing uses adjusted closes and local trading days, the latest day from the regular-market price; fewer than 20 rows or a missing series is a
-  failure that keeps the stored rows (`server-go/internal/syncer`); the line is the percent change from its first level
+  failure that keeps the stored rows (`src/server/internal/syncer`); the line is the percent change from its first level
   with the previous close carried over weekends.
 - Prices: the symbol rules, the plain-close parse, the latest day from `regularMarketPrice` before the open, during the
   session, just after the close and after midnight UTC while it is still the same day in New York (never an older
   day), a failed download keeps rows, a balance from the last 3 days re-priced at its own day's close (integration), the 7-day and half-to-double guards on
   both client and server, `holdings_adjustment` is re-applied from the bank's balance and never compounds, and only
-  `plaid_production` USD investment accounts are adjusted (`server-go/internal/syncer`, `tests/holdings.test.ts`).
+  `plaid_production` USD investment accounts are adjusted (`src/server/internal/syncer`, `tests/holdings.test.ts`).
 - Typed-in holdings: refused for a provider account that has holdings, for a non-investment account, and for invalid
   rows; a replace is atomic; they disappear from the overview once the provider supplies holdings; they never change a
-  balance (`server-go/internal/writeapi`, integration).
+  balance (`src/server/internal/writeapi`, integration).
 - Unreported value: measured against the bank's own values, not the priced balance; hidden under 0.05
   (`tests/holdings.test.ts`).
 - Cash flows (integration): income minus spending on included accounts, transfers and pending rows left out, a refund

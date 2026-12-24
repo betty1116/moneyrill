@@ -8,9 +8,6 @@ on:
   push:
     branches: ['**']
     paths: &paths
-      - ios/**
-      - macos/**
-      - server-go/**
       - src/**
       - public/**
       - index.html
@@ -48,14 +45,14 @@ jobs:
       - run: npm ci
       - run: brew install --quiet xcodegen
       # Builds it, checks every signature, starts it once on throwaway data and makes the DMG.
-      - run: macos/scripts/release.sh --dry-run
+      - run: src/app/scripts/release-mac.sh --dry-run
       - name: What went wrong
         if: failure()
-        run: tail -n 60 macos/build/release/build.log || true
+        run: tail -n 60 src/app/macOS/build/release/build.log || true
       - uses: actions/upload-artifact@v7
         with:
           name: Moneyrill-mac-unsigned
-          path: macos/build/release/*.dmg
+          path: src/app/macOS/build/release/*.dmg
           retention-days: 14
           if-no-files-found: error
 
@@ -67,11 +64,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: brew install --quiet xcodegen
-      - run: ios/scripts/test.sh
+      - run: src/app/scripts/test.sh
       # The tests use a Debug build; this is the one people install, which has code of its own (#if DEBUG).
       - name: Release build
         run: |
-          cd ios && xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Release \
+          cd src/app/iOS && xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Release \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build -quiet build
 
   release-mac:
@@ -130,12 +127,12 @@ jobs:
       - name: Build, sign, notarize
         run: |
           export APP_VERSION="${GITHUB_REF_NAME#app-v}" APP_BUILD="$(date -u +%Y%m%d).$((10#$(date -u +%H%M)))"
-          macos/scripts/release.sh
+          src/app/scripts/release-mac.sh
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" macos/build/release/*.dmg --draft --generate-notes \
+          gh release create "$GITHUB_REF_NAME" src/app/macOS/build/release/*.dmg --draft --generate-notes \
             --title "Moneyrill for Mac ${GITHUB_REF_NAME#app-v}"
       - name: Remove the signing keychain
         if: always()
@@ -165,17 +162,17 @@ jobs:
             [ -n "${!v}" ] || { echo "::error::A secret is missing for $v: see docs/development/APP-RELEASES.md"; exit 1; }
           done
           umask 077
-          printf 'APP_BUNDLE_ID = %s\nDEVELOPMENT_TEAM = %s\nCODE_SIGN_STYLE = Automatic\n' "$BUNDLE_ID" "$TEAM_ID" >ios/Local.xcconfig
+          printf 'APP_BUNDLE_ID = %s\nDEVELOPMENT_TEAM = %s\nCODE_SIGN_STYLE = Automatic\n' "$BUNDLE_ID" "$TEAM_ID" >src/app/iOS/Local.xcconfig
           export ASC_KEY_FILE="$RUNNER_TEMP/asc.p8" APP_VERSION="${GITHUB_REF_NAME#app-v}"
           trap 'rm -f "$ASC_KEY_FILE"' EXIT
           printf '%s\n' "$ASC_KEY" >"$ASC_KEY_FILE"
-          ios/scripts/release.sh
+          src/app/scripts/release-ios.sh
       # A draft of its own, never an artifact: anyone signed in to GitHub can download a public repository's artifacts, and
       # the .ipa names the Apple team. Keep it a draft and delete it once uploaded.
       - name: Private draft with the .ipa
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "iphone-${GITHUB_REF_NAME#app-}" ios/build/release/Moneyrill.ipa --draft \
+          gh release create "iphone-${GITHUB_REF_NAME#app-}" src/app/iOS/build/release/Moneyrill.ipa --draft \
             --title "iPhone ${GITHUB_REF_NAME#app-v}: keep as a draft" \
             --notes "Download Moneyrill.ipa, upload it with Transporter, then delete this draft. Do not publish it."

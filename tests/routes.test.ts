@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_DATE } from '../src/lib/reportDates.ts';
+import { DEFAULT_DATE } from '../src/web/lib/reportDates.ts';
 import {
   accountIdOf,
   accountPath,
@@ -10,7 +10,7 @@ import {
   tabOf,
   tabPath,
   usableReportUrl,
-} from '../src/lib/routes.ts';
+} from '../src/web/lib/routes.ts';
 
 test('tabs and their paths', () => {
   assert.equal(tabOf('/'), 'Home');

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "start": "go run ./server-go/cmd/moneyrill-server",
+    "start": "go run ./src/server/cmd/moneyrill-server",
     "test": "tsx --test tests/*.test.ts",
     "test:integration": "./scripts/integration.sh",
     "format": "prettier --write .",
@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test:all",
     "test:ui": "vitest run",
-    "test:go": "go vet ./server-go/... . && go test -p 1 ./server-go/... .",
+    "test:go": "go vet ./src/server/... . && go test -p 1 ./src/server/... .",
     "test:all": "npm test && npm run test:ui",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
   },

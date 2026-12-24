@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { investmentLabel } from '../src/lib/transactions.ts';
+import { investmentLabel } from '../src/web/lib/transactions.ts';
 
 test('labels say what happened', () => {
   const l = (type: string, subtype: string | null, quantity: string, price: string | null = null) =>

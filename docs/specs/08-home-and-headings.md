@@ -5,7 +5,7 @@ Part of the [specification](README.md). Read [00 · Principles](00-principles.md
 pages produce; the headings give every page one plain sentence built from the owner's own data. Nothing here adds a table or
 an endpoint: it reads `GET /api/overview`, `GET /api/reports/cash-flow` and `GET /api/transactions`.
 
-## Page headings (`src/components/PageHeading.tsx`, `src/lib/summary.ts`)
+## Page headings (`src/web/components/PageHeading.tsx`, `src/web/lib/summary.ts`)
 
 Every page opens with its name as a **large serif title** and **one sentence** under it, in muted serif with key figures
 highlighted. **Home** is different: one small centred line (greeting plus sentence) over the net worth hero.

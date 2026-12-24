@@ -59,8 +59,8 @@ jobs:
           PLAID_ENV: sandbox
           MARKET_DATA: 'off'
         run: |
-          go build -o "$RUNNER_TEMP/server" ./server-go/cmd/moneyrill-server
-          go build -tags itest -o "$RUNNER_TEMP/itest-helper" ./server-go/cmd/itest-helper
+          go build -o "$RUNNER_TEMP/server" ./src/server/cmd/moneyrill-server
+          go build -tags itest -o "$RUNNER_TEMP/itest-helper" ./src/server/cmd/itest-helper
           export TOKEN_KEY="$(openssl rand -hex 32)"
           "$RUNNER_TEMP/server" > server.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:3002/api/health >/dev/null && break; sleep 1; done

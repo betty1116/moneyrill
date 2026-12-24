@@ -6,7 +6,7 @@ the transactions: **Cash flow**, **Spending** and **Income**, a page per categor
 **Date** and one shared **Filters** control. **No database table is added.** The investment return also reads these
 lines ([05](05-investments.md#cash-flows-get-apiinvestmentscash-flows)).
 
-## What counts (the one rule set; `server-go/internal/readapi`)
+## What counts (the one rule set; `src/server/internal/readapi`)
 
 Every report is built from **report lines** (`LINES_SQL`):
 
@@ -62,7 +62,7 @@ last_date}}` for one side. `average = total ÷ count` (two decimals; '0.00' when
   The transactions behind a page come from `GET /api/transactions` ([06](06-transactions-and-categories.md#reading-and-editing))
   with `type`, `categories` or `merchant`, and the same date and account filters.
 
-## Date control (`src/lib/reportDates.ts`)
+## Date control (`src/web/lib/reportDates.ts`)
 
 A **DateSpec** is one of: all time; a preset (Last 7 days, Last 30 days, This month, Last month, This year, Last year);
 Last N units (day, week, month, quarter, year; N ≥ 1 and at most 36,500 / 5,200 / 1,200 / 400 / 100 respectively); or a
@@ -73,7 +73,7 @@ Filters: categories (income and expense categories by group, with search) and ac
 
 ## Addresses
 
-See also [09](09-settings-navigation-and-private-mode.md#addresses-srclibroutests-srcstaterouterts) for the other pages' addresses.
+See also [09](09-settings-navigation-and-private-mode.md#addresses-srcweblibroutests-srcwebstaterouterts) for the other pages' addresses.
 
 `/reports/cash-flow`, `/reports/spending`, `/reports/income`, `/reports/category/<id>?type=income|expense`,
 `/reports/merchant/<name>?type=…`. Query: `range=` (`last-7-days`, `last-30-days`, `this-month`, `last-month`, `last-year`,
@@ -116,13 +116,13 @@ downloads contain real values like the other exports (cells that start like a fo
 
 ## Acceptance checks
 
-- Counting (`server-go/internal/readapi`, integration): transfers never counted; Uncategorized by direction; refunds lower
+- Counting (`src/server/internal/readapi`, integration): transfers never counted; Uncategorized by direction; refunds lower
   spending and a negative category is dropped from the donut; a split transaction counts as its parts on their own dates
   and categories and never twice; pending, removed and non-USD lines left out (non-USD counted as skipped); the owner's date
   and category win; the account filter scopes the lines (no `included` filter today, see above).
 - Periods: boundaries for day, month, quarter, year (leap years, year ends); `fillPeriods` zero-fills, caps at 600 and marks
   partial periods correctly with and without an explicit start; the savings rate is null without income and rounds to one
-  decimal; shares round to one decimal and are 0 on a non-positive total (`server-go/internal/readapi`).
+  decimal; shares round to one decimal and are 0 on a non-positive total (`src/server/internal/readapi`).
 - Cash flow API: with no `to` the series runs to `today` when later than the last transaction; `breakdownFrom/To` narrow only
   the breakdown; invalid or reversed dates are refused; amounts are strings with two decimals.
 - Dates (`tests/report-dates.test.ts`, `tests/calendar.test.ts`): every preset and "Last N", the N limits, end of month

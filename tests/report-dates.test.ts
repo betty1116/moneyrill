@@ -7,7 +7,7 @@ import {
   rangeLabel,
   resolveSpec,
   specLabel,
-} from '../src/lib/reportDates.ts';
+} from '../src/web/lib/reportDates.ts';
 import {
   chartRows,
   historyRows,
@@ -16,7 +16,7 @@ import {
   periodLabel,
   periodTitle,
   toCsv,
-} from '../src/lib/reports.ts';
+} from '../src/web/lib/reports.ts';
 
 const today = '2026-10-03';
 

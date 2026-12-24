@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Light and dark each get their own shades from src/theme.css. A colour written anywhere else shows up the same in
+// Light and dark each get their own shades from src/web/theme.css. A colour written anywhere else shows up the same in
 // both themes (and is the one that looks wrong), so colours live in the theme and nowhere else.
-const SRC = path.resolve('src');
+const SRC = path.resolve('src/web');
 const sources = (dir: string): string[] =>
   fs
     .readdirSync(dir, { withFileTypes: true })
@@ -27,7 +27,11 @@ test('no colour is written in a component, only in theme.css', () => {
       .map((line, i) => ({ file: path.relative('.', file), line: i + 1, text: line.trim() }))
       .filter((l) => COLOUR.test(l.text)),
   );
-  assert.deepEqual(found, [], 'use a variable from src/theme.css (or add one) instead of a colour');
+  assert.deepEqual(
+    found,
+    [],
+    'use a variable from src/web/theme.css (or add one) instead of a colour',
+  );
 });
 
 const blocks = () => {

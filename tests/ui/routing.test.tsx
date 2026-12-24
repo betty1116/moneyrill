@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import App from '../../src/App.tsx';
+import App from '../../src/web/App.tsx';
 import { stubApi } from './fixture.ts';
 
 beforeEach(() => {

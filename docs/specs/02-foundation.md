@@ -14,7 +14,7 @@ deployed and smoke-tested. Every later feature adds routes, tables and pages to 
    `decimal.js`, `recharts`, `react-plaid-link`, `lucide-react`, `tailwind-merge`, `class-variance-authority`, `clsx` (UI).
 2. **Git hooks and gate.** A pre-commit hook runs `npm run check`; no commits or pushes on `main`; `scripts/verify.sh` is the local
    gate (see [CONTRIBUTING.md](../../CONTRIBUTING.md) and [10](10-operations-and-release.md#the-release-path)).
-3. **Configuration** (`server-go/internal/config`, one function `Load(getenv)`):
+3. **Configuration** (`src/server/internal/config`, one function `Load(getenv)`):
 
    | Variable                           | Default                             | Rule                                                                                |
    | ---------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------- |
@@ -46,9 +46,9 @@ deployed and smoke-tested. Every later feature adds routes, tables and pages to 
    volumes; `deploy.sh` refuses to start one under a new name when the computer already has
    another installation's data volume, because a changed name would point it at an empty database, and refuses to start beside
    PostgreSQL data that was not moved ([10](10-operations-and-release.md#the-move-from-postgresql)). The scripts that drive them are in
-   [`development/OPERATIONS.md`](../development/OPERATIONS.md) ([10 · Operations](10-operations-and-release.md)).
+   [`running/docker.md`](../running/docker.md) ([10 · Operations](10-operations-and-release.md)).
 
-## Start-up sequence (`server-go/cmd/moneyrill-server`)
+## Start-up sequence (`src/server/cmd/moneyrill-server`)
 
 1. Check the token key and log (never throw) a problem in words that say what to do: manual
    accounts and reports do not need the key.
@@ -59,7 +59,7 @@ deployed and smoke-tested. Every later feature adds routes, tables and pages to 
    outside a container only loopback and private addresses are accepted).
 6. On `SIGTERM` close the app and the pool.
 
-## The HTTP shell (`server-go/internal/httpapi`)
+## The HTTP shell (`src/server/internal/httpapi`)
 
 - Go's `net/http` with a 12 MB body limit and `TRUST_PROXY` from config. The built UI is served from the binary, and any non-`/api`
   path that is not a file answers `index.html` (so every page has an address). An unknown `/api` path answers 404
@@ -80,12 +80,12 @@ came to>`, or, on the Tailscale name, `https://<the Host the request came to>`);
 - **Errors.** One handler turns any thrown error into `{error: <Plaid error_code or the message>}` with the error's
   status code (default 400) and logs only the method, the route without its query string and the code.
 - `GET /api/health` answers `{ok: true, mode: <plaidEnv>, version: {commit, builtAt}}` and is open without a session.
-- Request bodies are checked in `server-go/internal/writeapi`: strict (an unknown key is refused), one message per route.
+- Request bodies are checked in `src/server/internal/writeapi`: strict (an unknown key is refused), one message per route.
 
 ## Database
 
-- One connection pool from `DATABASE_URL`, reached only through `server-go/internal/db`.
-- **Migrations** (`server-go/internal/migrate`): numbered files `NNN_name.sql` in `server-go/migrations/`, ordered by name.
+- One connection pool from `DATABASE_URL`, reached only through `src/server/internal/db`.
+- **Migrations** (`src/server/internal/migrate`): numbered files `NNN_name.sql` in `src/server/migrations/`, ordered by name.
   In one transaction holding advisory lock `931879`: create `schema_migrations(version, checksum, applied_at)`; for each
   file, skip it if applied with an identical checksum, **throw** if applied with a different checksum ("was changed
   after it was applied; add a new one"), otherwise run it and record it. Then verify the environment (below).
@@ -103,7 +103,7 @@ last_error)`, unique `(connection_id, provider_id)`; `kind` is `investment`, `ca
     observation is lost.
   - `securities`, `holding_snapshots`, `benchmark_observations`, `daily_net_worth`, `sync_runs`, `settings(key, value jsonb)`.
 - Later migrations (`002_sessions` … `013_holdings_adjustment`) are described in the spec that owns the feature.
-- **Seed** (`server-go/internal/seed`): staging only, once (guarded by `settings.seeded` under advisory lock `931875`):
+- **Seed** (`src/server/internal/seed`): staging only, once (guarded by `settings.seeded` under advisory lock `931875`):
   six simulated accounts (brokerage, Roth IRA, checking, savings, two cards), securities, a deterministic simulated
   history, simulated transactions and report history, all with `source`/`provenance` `simulated`, then `recompute`.
 
@@ -113,7 +113,7 @@ last_error)`, unique `(connection_id, provider_id)`; `kind` is `investment`, `ca
   random 16-byte salt) in `settings.auth_passphrase`. There are no scripts for it: the first one is created on the
   sign-in page and it is changed in **Settings → Sign-in** ([09](09-settings-navigation-and-private-mode.md)).
   Changing it deletes every session except the new one for the browser that changed it. A forgotten passphrase is
-  recovered with one documented database command on the host (`docs/development/OPERATIONS.md`).
+  recovered with one documented database command on the host (`docs/running/docker.md`).
 - **Sessions.** A random 32-byte token (base64url) in the cookie `sw_session` (`HttpOnly`, `SameSite=Strict`, `Path=/`,
   30 days, `Secure` when `X-Forwarded-Proto` is https). Only the SHA-256 of the token is stored in
   `sessions(token_hash, created_at, expires_at)`; expired rows are deleted whenever one is created.
@@ -153,24 +153,24 @@ last_error)`, unique `(connection_id, provider_id)`; `kind` is `investment`, `ca
 
 - `npm run check` passes from a clean clone after `npm ci`.
 - Configuration is refused for: an unknown `APP_ENV`, `APP_ENV`/`PLAID_ENV` mismatch, a non-local `PUBLIC_ORIGIN`, a
-  bad `SYNC_TIMEZONE`, a `SYNC_CRON` without five fields (`server-go/internal/config`).
+  bad `SYNC_TIMEZONE`, a `SYNC_CRON` without five fields (`src/server/internal/config`).
 - Host and origin rules: a foreign `Host` or `Origin` and `Sec-Fetch-Site: cross-site` are refused with 403; LAN hosts
   are accepted only with `ALLOW_LAN`; the Tailscale name only when `TAILSCALE_HOST` is set, only that exact name and only
   with an `https://` origin; a `TAILSCALE_HOST` that is not a `*.ts.net` name is refused
-  (`server-go/internal/hosts`, `config`, `httpapi`).
+  (`src/server/internal/hosts`, `config`, `httpapi`).
 - The CSP contains the hash of every inline script in the built page and nothing from other hosts but Plaid
-  (`server-go/internal/httpapi`).
+  (`src/server/internal/httpapi`).
 - Migrations: a changed applied file is refused; a repeat run applies nothing; an environment mismatch refuses to
-  start (`server-go/internal/migrate`).
+  start (`src/server/internal/migrate`).
 - Sign-in: wrong passphrase 401 after the delay; five failures lock one address but not another; success sets a
   `HttpOnly` `SameSite=Strict` cookie; changing the passphrase invalidates sessions; with no
-  passphrase everything but the open endpoints answers 401 (`server-go/internal/httpapi`).
+  passphrase everything but the open endpoints answers 401 (`src/server/internal/httpapi`).
 - An `/api` route written another way (`/%61pi/overview`, `/api/%6fverview`) still answers 401 without a session and
   403 from a foreign `Host`; `/%61pi/health` stays open; an unknown `/api` path is host-checked and needs a session
-  (`server-go/internal/httpapi`, and the smoke test against a running stack).
+  (`src/server/internal/httpapi`, and the smoke test against a running stack).
 - First-run setup: it stores the passphrase and signs in; a short or missing one is 400 and stores nothing; with a
   passphrase present it answers 409 and neither replaces it nor signs anyone out; two setups at once leave exactly one
-  winner (also against the real table, `server-go/internal/auth`).
+  winner (also against the real table, `src/server/internal/auth`).
 - Changing it: no session → 401; a wrong current passphrase → 401, counted toward the lockout shared with sign-in; a
   short new one → 400 and the old one still works; on success the new one signs in and the old one does not, other
   sessions are gone and the caller's new cookie works.

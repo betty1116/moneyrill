@@ -99,7 +99,7 @@ if [ -n "$prod_sha" ] && git cat-file -e "$prod_sha" 2>/dev/null; then
 fi
 applied="$(app_compose production exec -T app /moneyrill-server check-database 2>/dev/null || true)"
 if [ -n "$applied" ]; then
-  new_migrations="$(ls server-go/migrations-sqlite | while read -r f; do case "$applied" in *"\"$f\""*) ;; *) echo "  $f" ;; esac; done)"
+  new_migrations="$(ls src/server/migrations-sqlite | while read -r f; do case "$applied" in *"\"$f\""*) ;; *) echo "  $f" ;; esac; done)"
 else
   new_migrations=
   echo "Production does not run on SQLite yet, or is not running: deploy.sh says what to do."

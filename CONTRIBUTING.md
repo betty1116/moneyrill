@@ -15,7 +15,7 @@ npm run test:go              # server tests (needs Go: https://go.dev/dl)
 1. Open an issue first for anything larger than a small fix, so we agree it fits.
 2. Branch from `main`, keep the pull request to one purpose, and add tests with the behaviour change.
 3. Never include real financial data, account numbers, tokens or keys in code, tests, screenshots or issues. Use obviously fake values (`Example Bank`, `1111`). `./scripts/scan-secrets.sh` checks for common mistakes.
-4. Database changes are new numbered, additive migrations in `server-go/migrations/`; never edit an applied one.
+4. Database changes are new numbered, additive migrations in `src/server/migrations/`; never edit an applied one.
 5. Open the pull request; CI must pass. The maintainer merges and releases.
 
 Everything below describes the maintainer's own flow (staging, pull request, merge gate, release). You do not need it to contribute, but it explains what happens after you open a pull request.
@@ -43,7 +43,7 @@ Check what others (other sessions, other machines) already put on main: `git log
 ## 2. Change, test, commit
 
 - Add or update tests with the behaviour change. Database changes are new numbered migrations in
-  `server-go/migrations/`, additive only (never edit an applied one).
+  `src/server/migrations/`, additive only (never edit an applied one).
 - `npm run check` runs the UI checks (format, lint, types, UI tests) and the pre-commit hook runs it. For a server change also run `./scripts/integration.sh`: the Go tests and the API test on a disposable PostgreSQL (needs Go and Docker).
 - Update `README.md` / `TODO.md` / `docs/` when behaviour, commands or limits change. For a new feature or a big change, keep **all** the docs in sync in the same pull request, above all the feature's spec in `docs/specs/` (see [Keeping the docs in sync](docs/specs/README.md#keeping-the-docs-in-sync)).
 
@@ -89,7 +89,7 @@ Mac and iPhone apps when they are touched) runs on every pushed branch and on `m
 
 ```sh
 ./scripts/verify.sh --full               # on main: everything, with all the iPhone UI tests
-macos/scripts/install-local.sh           # an installation in the Mac app; the two lines below are for one in Docker
+src/app/scripts/install-local.sh           # an installation in the Mac app; the two lines below are for one in Docker
 ./scripts/ship.sh --stage-only           # rebuild what was merged and smoke-test it on staging
 ./scripts/ship.sh --promote-only         # shows the commits and migrations going out, asks you to type "promote"
 ```

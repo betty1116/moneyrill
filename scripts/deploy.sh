@@ -52,7 +52,7 @@ moved=0
 move_if_needed() { # environment, image
   needs_move "$1" "$2" || return 0
   if [ "${MOVE_TO_SQLITE:-}" != 1 ]; then
-    printf 'Refusing to deploy %s: its data is still in PostgreSQL (volume %s) and this version keeps it in a SQLite file.\nTo move it (the old volume is kept, and it goes back by itself if anything fails), run the same command with MOVE_TO_SQLITE=1 in front.\nRead "From PostgreSQL to SQLite" in docs/development/OPERATIONS.md first.\n' "$1" "$(pg_volume "$1")" >&2
+    printf 'Refusing to deploy %s: its data is still in PostgreSQL (volume %s) and this version keeps it in a SQLite file.\nTo move it (the old volume is kept, and it goes back by itself if anything fails), run the same command with MOVE_TO_SQLITE=1 in front.\nRead "From PostgreSQL to SQLite" in docs/running/docker.md first.\n' "$1" "$(pg_volume "$1")" >&2
     exit 1
   fi
   ./scripts/move-to-sqlite.sh "$1" "$2"

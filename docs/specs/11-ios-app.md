@@ -1,16 +1,16 @@
 # 11 · iPhone app
 
 Part of the [specification](README.md). Read [00 · Principles](00-principles.md) and the feature specs 03 to 09 first:
-the app shows the same features over the same API and computes the same figures. Code: [`ios/`](../../ios/README.md).
+the app shows the same features over the same API and computes the same figures. Code: [`src/app/iOS/`](../../src/app/iOS/README.md).
 
 ## What it is
 
 - SwiftUI on iOS 26 or later, iPhone only, Swift 6, Swift Charts, no third-party packages.
-- `ios/MoneyrillKit` holds the API client, models and calculations (no SwiftUI). Calculations mirror `src/lib` and are
+- `src/app/MoneyrillKit` holds the API client, models and calculations (no SwiftUI). Calculations mirror `src/web/lib` and are
   checked against golden values that the web's own functions produce.
 - It adds no table, endpoint or background job. The server is the only store.
 - System controls come first. Layout may differ from the web; what a page shows and what you can do on it must not. The
-  [parity table](../../ios/README.md#parity-with-the-web) lists every difference.
+  [parity table](../../src/app/iOS/README.md#parity-with-the-web) lists every difference.
 
 ## Invariants
 
@@ -28,7 +28,7 @@ the app shows the same features over the same API and computes the same figures.
 
 ## Acceptance checks
 
-Run against the demo server (`./ios/scripts/demo-server.sh start`) with `./ios/scripts/test.sh --ui`.
+Run against the demo server (`./src/app/scripts/demo-server.sh start`) with `./src/app/scripts/test.sh --ui`.
 
 - [ ] Signing in, signing out and relaunching behave as above; a refused session returns to sign-in.
 - [ ] A fresh install connects by scanning the Mac app's code or by typing the address; a code that is not a server address

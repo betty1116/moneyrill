@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import App from '../../src/App.tsx';
-import { versionLabel } from '../../src/components/Footer.tsx';
+import App from '../../src/web/App.tsx';
+import { versionLabel } from '../../src/web/components/Footer.tsx';
 import { overview } from './fixture.ts';
 
 function serve(version: unknown, mode = 'sandbox') {

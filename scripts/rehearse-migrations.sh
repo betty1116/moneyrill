@@ -18,7 +18,7 @@ printf '%s\n' "$made" | head -1
 newest="$(ls -1t backups/encrypted/production-*.db.enc | head -1)"
 
 echo "2/3 Running $image migrations on the copy (production itself is untouched)"
-# The image runs the check itself (server-go/internal/rehearsal); its migrations are built in.
+# The image runs the check itself (src/server/internal/rehearsal); its migrations are built in.
 result="$(on_backup "$image" secrets/backup.key production rehearsal-check < "$newest" | grep '"result"' | tail -1)" || true
 
 echo "3/3 Result: $result"

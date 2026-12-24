@@ -5,11 +5,11 @@ Part of the [specification](README.md). Read [00 · Principles](00-principles.md
 (addresses, the top bar, the phone tab bar), Settings and its pages, the JSON archive and CSV, **Private mode** and the
 choices kept on a device.
 
-## Addresses (`src/lib/routes.ts`, `src/state/router.ts`)
+## Addresses (`src/web/lib/routes.ts`, `src/web/state/router.ts`)
 
 **The address bar is the source of truth for the page.** A plain click on an in-app link pushes a history entry without a
 reload (Back, Forward, reload and bookmarks work; a modified click opens a new tab). The server answers any address outside
-`/api` with the app ([02](02-foundation.md#the-http-shell-server-gointernalhttpapi)). **Addresses hold page names, dates and ids only,
+`/api` with the app ([02](02-foundation.md#the-http-shell-srcserverinternalhttpapi)). **Addresses hold page names, dates and ids only,
 never amounts** (they end up in browser history). The same names are meant to be reused for deep links if an iOS app is built.
 
 | Address                                                                                                                                                       | Page                                                                       |
@@ -41,7 +41,7 @@ One navigation, three looks:
   the home indicator): icons, and the **open page widens to show its name**; pages not in the bar are under **More** (a menu
   above the bar). Search is hidden (use the Transactions page's own box).
 
-## The phone tab bar choice (`src/lib/navigation.ts`)
+## The phone tab bar choice (`src/web/lib/navigation.ts`)
 
 Home is always first; the owner chooses up to **four more** pages (`BAR_MAX = 5` including Home), in order. Default: Accounts,
 Investments, Transactions, Reports. Settings may be added like any page. A saved value is valid only if it is a list of at most
@@ -54,7 +54,7 @@ Stored on this device under `moneyrill.tabbar`. The top bar on a computer always
 A list of six pages, each its own address. On a computer the list sits beside the page (a sticky 250px column; **Connections**
 when none is chosen) with a small "Yours to keep." card and the environment name below it. On a phone `/settings` is the
 list alone (each row an icon, label and chevron) and a page opens **full screen with a back arrow** and its title. A page's
-header uses the page sentence ([08](08-home-and-headings.md#page-headings-srccomponentspageheadingtsx-srclibsummaryts)).
+header uses the page sentence ([08](08-home-and-headings.md#page-headings-srcwebcomponentspageheadingtsx-srcweblibsummaryts)).
 
 1. **Connections** (title "Connections" in production, "Sandbox connections" in staging): one card per connection
    ([03](03-connections-and-sync.md#pages)); **Add an account** (starts Plaid Link, disabled without Plaid keys, with a note
@@ -80,7 +80,7 @@ header uses the page sentence ([08](08-home-and-headings.md#page-headings-srccom
 Settings keeps its own Sync and Add an account buttons. The top bar's Sync button is production only; the Accounts page's
 Add an account is the only Add account button outside Settings (see [08](08-home-and-headings.md)).
 
-## Archive and CSV (`server-go/internal/readapi/archive.go`, `writeapi/archive.go`)
+## Archive and CSV (`src/server/internal/readapi/archive.go`, `writeapi/archive.go`)
 
 - **Export** `GET /api/export` → `{version: 1, exportedAt, environment, tables}` with `tables` = accounts, balance_snapshots,
   securities, holding_snapshots, benchmark_observations, categories, transactions, transaction_splits; `connection_id` and
@@ -95,7 +95,7 @@ Add an account is the only Add account button outside Settings (see [08](08-home
   then net worth is recomputed. **Re-importing the same archive adds nothing.** The import does **not** read categories or
   transactions yet (they are exported only). The CSV and JSON exports contain real values even in Private mode; Investments
   and Reports have their own CSV downloads ([05](05-investments.md#investments-page-investments), [07](07-reports.md#pages)).
-- Backups of the whole database are a separate operation ([`development/OPERATIONS.md`](../development/OPERATIONS.md)).
+- Backups of the whole database are a separate operation ([`running/docker.md`](../running/docker.md)).
 
 ## Private mode
 
@@ -156,5 +156,5 @@ the server.
   visible, the four actions disabled, the choice persisted and an old key read, no amount ever in an address.
 - Archive (`tests/integration.ts`): credentials omitted from export; re-import deduplicates; a malformed archive rolls back
   entirely; production refuses sandbox or simulated rows and a staging archive; the size limits; CSV formula cells prefixed.
-- Theme (`tests/theme.test.ts`): every variable is set in both blocks and no hex colour appears outside `src/theme.css`.
+- Theme (`tests/theme.test.ts`): every variable is set in both blocks and no hex colour appears outside `src/web/theme.css`.
 - Login (`tests/ui/login.test.tsx`): error and lockout messages shown, the field cleared after sign-in.

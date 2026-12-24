@@ -37,7 +37,7 @@ from forks never get the secrets.
 | Secret                      | Where it comes from                                                                                                |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `APPLE_TEAM_ID`             | developer.apple.com → Membership details                                                                           |
-| `IOS_BUNDLE_ID`             | The app's bundle id in App Store Connect (`APP_BUNDLE_ID` in `ios/Local.xcconfig`)                                 |
+| `IOS_BUNDLE_ID`             | The app's bundle id in App Store Connect (`APP_BUNDLE_ID` in `src/app/iOS/Local.xcconfig`)                         |
 | `ASC_KEY_ID`                | App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys: a key with the Admin role |
 | `ASC_ISSUER_ID`             | The same page, above the list of keys                                                                              |
 | `ASC_KEY`                   | The text of that key's `.p8` file (it can be downloaded only once)                                                 |
@@ -56,5 +56,5 @@ developer: anyone who downloads the Mac app can read the name on the certificate
 
 ## On your own Mac
 
-`macos/scripts/release.sh` and `ios/scripts/release.sh` are what the workflow runs. The comments at the top of each say
-what they need. `ios/scripts/release.sh --upload` sends the build straight to App Store Connect, without Transporter.
+`src/app/scripts/release-mac.sh` and `src/app/scripts/release-ios.sh` are what the workflow runs. The comments at the top of each say
+what they need. `src/app/scripts/release-ios.sh --upload` sends the build straight to App Store Connect, without Transporter.

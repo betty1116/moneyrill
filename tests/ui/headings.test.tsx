@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import App from '../../src/App.tsx';
-import { MASK, setPrivateMode } from '../../src/lib/format.ts';
+import App from '../../src/web/App.tsx';
+import { MASK, setPrivateMode } from '../../src/web/lib/format.ts';
 import { dividendActivity, overview, stubApi } from './fixture.ts';
 
 beforeEach(() => {

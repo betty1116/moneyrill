@@ -75,10 +75,10 @@ included account has a live (non-`imported`) observation; from the first day all
 live totals win. When any imported row exists `/api/overview` returns `netWorth` rows (`date`, `net_worth`) for the
 client chart; otherwise `netWorth` is empty and the client derives history itself.
 
-The rule is SQL in one place, `server-go/internal/ledger`. In the client, `periodStart(end, range)` maps `1M, 2M, 3M, 6M, 1Y` to that many
+The rule is SQL in one place, `src/server/internal/ledger`. In the client, `periodStart(end, range)` maps `1M, 2M, 3M, 6M, 1Y` to that many
 months back, `YTD` to Jan 1, `ALL` to 1900-01-01.
 
-**Client** (`src/lib/accounts.ts`, `src/lib/history.ts`, `src/state/useAppModel.ts`):
+**Client** (`src/web/lib/accounts.ts`, `src/web/lib/history.ts`, `src/web/state/useAppModel.ts`):
 
 - `summarizeNetWorth(included)` → assets (cash + investment), liabilities (credit + loan), net = assets − liabilities,
   over included USD accounts with the latest balances. A brokerage balance already includes its holdings.
@@ -127,7 +127,7 @@ Imported) and the last update. A manual account's balance is editable here; a pr
 ## Acceptance checks
 
 - Net worth: excluded accounts never count; liabilities subtract; a null balance or non-USD account is left out and
-  counted as missing; strings in, exact two-decimal strings out (`server-go/internal/ledger`).
+  counted as missing; strings in, exact two-decimal strings out (`src/server/internal/ledger`).
 - History: an account enters at its first snapshot and is never back-filled; the latest balance up to each date is
   used; an unknown balance yields a gap with a missing count; liabilities are negated only when `signed`
   (`tests/history.test.ts`).

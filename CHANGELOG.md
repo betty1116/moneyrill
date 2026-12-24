@@ -12,6 +12,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Changed
 
+- **One place for the code**: `src/server` (was `server-go`), `src/app` (was `ios` and `macos`: shared code, iPhone, Mac, scripts) and `src/web` (was `src`). The running guide is split into `docs/running/` (Mac app, Docker, backups). Nothing changes for an installation. A clone with `ios/Local.xcconfig` or `macos/Local.signing` moves them to `src/app/iOS/` and `src/app/macOS/`.
+
 - **Docker keeps the data in one SQLite file**, in one container: no PostgreSQL and no separate worker. An existing installation is moved once, when you say so (`MOVE_TO_SQLITE=1`), with every value compared and the old data kept; read "From PostgreSQL to SQLite" in `docs/development/OPERATIONS.md`. Backups are now `.db.enc`. `POSTGRES_PASSWORD` is not used any more. A forgotten passphrase is reset with `moneyrill-server forget-passphrase`.
 - **The Mac app keeps its data in one SQLite file** and no longer carries PostgreSQL. `macos/scripts/convert-data.sh` brings the data of an earlier version along and leaves the original as it is.
 - **Rule preview** lists what would change newest first (before: in no fixed order).

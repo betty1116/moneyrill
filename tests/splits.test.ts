@@ -9,7 +9,7 @@ import {
   remainingCents,
   splitBody,
   totalCents,
-} from '../src/lib/splits.ts';
+} from '../src/web/lib/splits.ts';
 
 test('cents helpers parse, format and balance without rounding errors', () => {
   assert.equal(parseCents('12.5'), 1250);

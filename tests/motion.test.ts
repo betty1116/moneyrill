@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { motionAllowed } from '../src/lib/motion.ts';
+import { motionAllowed } from '../src/web/lib/motion.ts';
 
 const media = (matches: boolean) => ({ matchMedia: () => ({ matches }) });
 

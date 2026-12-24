@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Account } from '../src/types.ts';
+import type { Account } from '../src/web/types.ts';
 import {
   visibleAccounts,
   searchAccounts,
@@ -8,8 +8,12 @@ import {
   lastBalanceDate,
   balanceEditable,
   holdingsEditable,
-} from '../src/lib/accounts.ts';
-import { availableBenchmarks, benchmarkSeries, performanceSeries } from '../src/lib/performance.ts';
+} from '../src/web/lib/accounts.ts';
+import {
+  availableBenchmarks,
+  benchmarkSeries,
+  performanceSeries,
+} from '../src/web/lib/performance.ts';
 
 const acct = (
   id: string,

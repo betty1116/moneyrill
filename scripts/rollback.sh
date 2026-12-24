@@ -10,7 +10,7 @@ previous="$(cat .releases/previous-production-image)"
 current="$(cat .releases/production-image)"
 if [ "$(image_label "$previous" org.moneyrill.storage)" != sqlite ]; then
   printf '%s\n' "The previous image ($previous) is missing, or keeps its data in PostgreSQL. Going back to PostgreSQL also goes back to the data of that day:" \
-    './scripts/move-to-sqlite.sh production --back    (see "From PostgreSQL to SQLite" in docs/development/OPERATIONS.md)' >&2
+    './scripts/move-to-sqlite.sh production --back    (see "From PostgreSQL to SQLite" in docs/running/docker.md)' >&2
   exit 1
 fi
 ./scripts/backup.sh production

@@ -1,12 +1,12 @@
 // Golden values for the second set of calculations; see ios-golden.ts.
-import * as holdings from '../src/lib/holdings.ts';
-import * as performance from '../src/lib/performance.ts';
-import * as reports from '../src/lib/reports.ts';
-import * as rules from '../src/lib/rules.ts';
-import * as compare from '../src/lib/spendingCompare.ts';
-import * as splits from '../src/lib/splits.ts';
-import * as transactions from '../src/lib/transactions.ts';
-import { addDays } from '../src/lib/calendar.ts';
+import * as holdings from '../src/web/lib/holdings.ts';
+import * as performance from '../src/web/lib/performance.ts';
+import * as reports from '../src/web/lib/reports.ts';
+import * as rules from '../src/web/lib/rules.ts';
+import * as compare from '../src/web/lib/spendingCompare.ts';
+import * as splits from '../src/web/lib/splits.ts';
+import * as transactions from '../src/web/lib/transactions.ts';
+import { addDays } from '../src/web/lib/calendar.ts';
 
 type Record = (name: string, fn: (...args: any[]) => unknown, inputs: unknown[][]) => void;
 

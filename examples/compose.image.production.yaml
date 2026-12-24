@@ -1,16 +1,16 @@
 # Run Moneyrill with REAL accounts from the published container image, without cloning or building.
 # Needs image 0.0.3 or later; for an older one use this file from that version's tag.
-# See "Run the published image" in docs/development/OPERATIONS.md. For trying the app first, use compose.image.yaml.
+# See "Run the published image" in docs/running/docker.md. For trying the app first, use compose.image.yaml.
 #
 #   openssl rand -hex 32 > production.key && chmod 600 production.key
 #   Linux or NAS: also run  sudo chown 1000:1000 production.key  (the container runs as user 1000)
-#   Create .env.production (see OPERATIONS.md) with PLAID_CLIENT_ID and PLAID_SECRET.
+#   Create .env.production (see docs/running/docker.md) with PLAID_CLIENT_ID and PLAID_SECRET.
 #   MONEYRILL_VERSION=0.0.3 docker compose --env-file .env.production -f compose.image.production.yaml up -d
 #   open http://localhost:3003        (PRODUCTION_PORT in .env.production changes the port)
 #
 # The data is one SQLite file on the volume "data". Back up production.key together with your backups: the key encrypts
 # the bank tokens. Coming from 0.0.2 or older (PostgreSQL)? Your data does not appear by itself: follow "From PostgreSQL
-# to SQLite" in OPERATIONS.md first. The old volume "database" is never touched.
+# to SQLite" in docs/running/docker.md first. The old volume "database" is never touched.
 # INSTANCE_NAME (in .env.production, default moneyrill) names the project and volume, as in the source checkout: keep the
 # name you have. Never point this at demo data.
 name: ${INSTANCE_NAME:-moneyrill}-production

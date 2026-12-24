@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import App from '../../src/App.tsx';
+import App from '../../src/web/App.tsx';
 import { overview, stubApi } from './fixture.ts';
 
 beforeEach(() => {
