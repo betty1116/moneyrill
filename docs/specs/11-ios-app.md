@@ -16,7 +16,8 @@ the app shows the same features over the same API and computes the same figures.
 
 1. The passphrase is sent to sign in or change it and is never stored. The session cookie is kept in the Keychain, one per
    server address, and dropped when the server refuses it.
-2. `http://` is accepted only for `localhost` and `127.0.0.1`; anything else must be `https://`.
+2. `http://` is accepted only for `localhost` and `127.0.0.1`; anything else must be `https://`. A Debug build also takes
+   `http://` to a private address (10/8, 172.16/12, 192.168/16, `*.local`), for a test server on the same Wi-Fi.
 3. A Debug build refuses a server whose `/api/health` says `mode: production`.
 4. The camera is used only to read a code, on request; nothing is recorded, and a scanned address passes the same checks
    as a typed one.
@@ -33,6 +34,7 @@ Run against the demo server (`./ios/scripts/demo-server.sh start`) with `./ios/s
 - [ ] A fresh install connects by scanning the Mac app's code or by typing the address; a code that is not a server address
       is refused and says so, and the sign-in screen names the server.
 - [ ] A Debug build refuses a production-mode server.
+- [ ] On the same Wi-Fi, a Debug build connects to staging at `http://<private address>:3002`; a Release build refuses it.
 - [ ] Net worth, returns, reports and sentences match the web's for the same data (golden tests).
 - [ ] An account can be excluded, its balance set and holdings typed in; excluded accounts never count.
 - [ ] A transaction can be added, edited, split and deleted; the reports follow the change.

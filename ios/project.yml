@@ -39,6 +39,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIAppFonts: [InstrumentSerif-Regular.ttf, InstrumentSerif-Italic.ttf]
         NSCameraUsageDescription: Moneyrill uses the camera only to scan the code your Mac shows, to connect to it.
+        NSLocalNetworkUsageDescription: Moneyrill connects to your own server when it is on the same Wi-Fi.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
   MoneyrillUITests:

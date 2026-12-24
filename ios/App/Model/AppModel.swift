@@ -35,12 +35,16 @@ final class AppModel {
     #if os(macOS)
       /// A copy of the Mac app on its own folder is its own server, with only the data made there.
       static let allowsProduction = ProcessInfo.processInfo.environment["MONEYRILL_SUPPORT_DIR"] != nil
+      static let allowsLocalNetwork = false
     #else
       static let allowsProduction = false
+      /// Plain http to a test server on the same Wi-Fi. Never in a release build, which may hold real data.
+      static let allowsLocalNetwork = true
     #endif
     static let suggestedServer = "http://localhost:3002"
   #else
     static let allowsProduction = true
+    static let allowsLocalNetwork = false
     static let suggestedServer = ""
   #endif
 
@@ -105,7 +109,7 @@ final class AppModel {
     appearance = Appearance(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
     homeLayout = HomeLayout.parse(defaults.string(forKey: Key.home))
     reportPage = ReportPage(rawValue: defaults.string(forKey: Key.report) ?? "") ?? .cashFlow
-    if let saved = defaults.string(forKey: Key.server), let address = try? ServerAddress(saved) {
+    if let saved = defaults.string(forKey: Key.server), let address = try? ServerAddress(saved, allowsLocalNetwork: Self.allowsLocalNetwork) {
       client = APIClient(server: address, store: store)
       phase = .connecting
     }
@@ -137,7 +141,7 @@ final class AppModel {
 
   /// The server screen's Connect. Throws what to tell the user.
   func connect(to text: String) async throws {
-    let address = try ServerAddress(text)
+    let address = try ServerAddress(text, allowsLocalNetwork: Self.allowsLocalNetwork)
     let candidate = APIClient(server: address, store: store)
     health = try await candidate.verifyServer(allowsProduction: Self.allowsProduction)
     let auth = try await candidate.authStatus()

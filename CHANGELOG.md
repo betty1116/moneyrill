@@ -24,6 +24,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 ### Added
 
 - **One local gate, `./scripts/verify.sh`**: it picks the checks from the changed files, runs them side by side, and needs no staging. CI now runs on every pushed branch, not only after a merge, and a failed secret scan blocks a merge as well.
+- **iPhone app: a Debug build connects to a test server on the same Wi-Fi** over `http://` at a private address. Release builds still take only `https://` (or localhost).
 
 - **From Docker straight into the Mac app**: `scripts/docker-to-mac.sh` turns a backup of a PostgreSQL installation into one the Mac app's Move in takes, with every value compared, and says what the Mac app's earlier data has that the backup lacks.
 

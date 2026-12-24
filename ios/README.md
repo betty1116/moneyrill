@@ -22,7 +22,9 @@ fails if an amount wraps or is cut off. `demo-server.sh large` and `small` switc
 
 On first launch the app offers to scan the code from the Mac app (Settings → iPhone), or to type the server address. The
 Simulator has no camera, so it goes straight to typing; `-ui-scan <text>` stands in for a scanned code in a Debug build. `http://` is accepted only for `localhost`; a phone needs the
-`https://` Tailscale address (see [Operations](../docs/development/OPERATIONS.md)). A Debug build refuses a production
+`https://` Tailscale address (see [Operations](../docs/development/OPERATIONS.md)). Only a Debug build also takes `http://` to a
+private address, to try Docker staging from a phone on the same Wi-Fi
+([how](../docs/development/OPERATIONS.md#testing-the-iphone-app-on-the-same-wi-fi)). A Debug build refuses a production
 server; use a Release build for that. Signing settings go in `ios/Local.xcconfig`, which is not committed.
 
 ## Layout

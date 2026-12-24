@@ -72,6 +72,24 @@ private func cookie(_ value: String) -> [String: String] {
     #expect(throws: error) { try ServerAddress(text) }
   }
 
+  @Test(arguments: [
+    "http://10.0.0.5:3002", "http://172.16.0.1:3002", "http://172.31.255.1", "http://192.168.1.20:3002",
+    "http://my-mac.local:3002",
+  ])
+  func aPrivateAddressNeedsLocalNetworkAllowed(text: String) throws {
+    #expect(throws: ServerAddressError.insecure) { try ServerAddress(text) }
+    #expect(try ServerAddress(text, allowsLocalNetwork: true).origin == text)
+  }
+
+  @Test(arguments: [
+    "http://8.8.8.8", "http://172.15.0.1", "http://172.32.0.1", "http://192.169.1.1", "http://192.0.2.10:3002",
+    "http://010.0.0.1", "http://10.0.0", "http://10.0.0.256", "http://10.0.0.1.example.test",
+    "http://money.example.test", "http://my-mac.local.example.test",
+  ])
+  func aPublicAddressNeedsHTTPSAlsoWithLocalNetworkAllowed(text: String) {
+    #expect(throws: ServerAddressError.insecure) { try ServerAddress(text, allowsLocalNetwork: true) }
+  }
+
   @Test func developmentBuildsRefuseProduction() throws {
     let production = Health(ok: true, mode: "production", version: .init(commit: "x", builtAt: nil))
     #expect(throws: ServerAddressError.production) { try ServerAddress.check(production, allowsProduction: false) }

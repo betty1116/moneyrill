@@ -14,12 +14,12 @@ public enum ServerAddressError: Error, Equatable, LocalizedError {
 }
 
 /// Where the API is. Only HTTPS, or plain HTTP on this device's own loopback, so a passphrase never crosses a network
-/// unencrypted.
+/// unencrypted. A development build may also allow plain HTTP to a private address, to try a test server on the same Wi-Fi.
 public struct ServerAddress: Sendable, Hashable, CustomStringConvertible {
   /// "scheme://host" or "scheme://host:port", with no trailing slash. Also names the stored session.
   public let origin: String
 
-  public init(_ text: String) throws(ServerAddressError) {
+  public init(_ text: String, allowsLocalNetwork: Bool = false) throws(ServerAddressError) {
     var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if !trimmed.contains("://") { trimmed = "https://" + trimmed }
     guard let parts = URLComponents(string: trimmed), let scheme = parts.scheme?.lowercased(),
@@ -28,8 +28,20 @@ public struct ServerAddress: Sendable, Hashable, CustomStringConvertible {
     guard parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
       parts.path.isEmpty || parts.path == "/"
     else { throw .hasExtras }
-    if scheme == "http", host != "localhost", host != "127.0.0.1" { throw .insecure }
+    if scheme == "http", host != "localhost", host != "127.0.0.1", !(allowsLocalNetwork && Self.isPrivate(host)) {
+      throw .insecure
+    }
     origin = "\(scheme)://\(host)" + (parts.port.map { ":\($0)" } ?? "")
+  }
+
+  /// 10/8, 172.16/12, 192.168/16 and *.local names, as the server's LAN mode has it (server-go/internal/hosts).
+  private static func isPrivate(_ host: String) -> Bool {
+    if host.hasSuffix(".local") { return host != ".local" }
+    let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+    // Written back the same: 010.0.0.1 is octal to some resolvers, and then a public address.
+    let n = parts.compactMap { part in UInt8(part).flatMap { String($0) == part ? $0 : nil } }
+    guard parts.count == 4, n.count == 4 else { return false }
+    return n[0] == 10 || (n[0] == 172 && (16...31).contains(n[1])) || (n[0] == 192 && n[1] == 168)
   }
 
   /// A development build must not touch real data: it refuses a server that says it is production.

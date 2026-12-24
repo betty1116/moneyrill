@@ -73,7 +73,7 @@
     }
 
     private func take(_ text: String) {
-      guard (try? ServerAddress(text)) != nil, text.contains("://") else {
+      guard (try? ServerAddress(text, allowsLocalNetwork: AppModel.allowsLocalNetwork)) != nil, text.contains("://") else {
         wrongCode = true
         return
       }

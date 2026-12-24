@@ -145,6 +145,10 @@ ALLOW_LAN=true
 
 Open `http://<this-computer's-LAN-IP>:3003` (your `PRODUCTION_PORT`) (find it with `ipconfig getifaddr $(route -n get default | awk '/interface:/{print $2}')`). Only private-network addresses (192.168.x.x, 10.x.x.x, 172.16-31.x.x, `*.local`) are accepted. Sign-in is always required, so nothing under `/api` answers without a session, and until a passphrase exists the sign-in page offers to create one. Plaid Link needs HTTPS, so connect or reconnect accounts from the host computer at `http://localhost:3003`. `deploy.sh` refuses any `BIND_ADDRESS` that is not loopback or a private address, and the app itself rejects other Host headers, so it is never published to the internet; do not port-forward it on your router. If your router gives this computer a new address, update `BIND_ADDRESS` (a DHCP reservation avoids that). Remove the two lines and redeploy to turn it off.
 
+### Testing the iPhone app on the same Wi-Fi
+
+Staging only, with fake data. Set the two lines above in `.env`, deploy staging, install a **Debug** build of the iPhone app from Xcode and connect it to `http://<this-computer's-LAN-IP>:3002`. Allow the local network when iOS asks. A Release build takes only `https://`, and a Debug build refuses a production server. Use a passphrase you use nowhere else: it is not encrypted on the Wi-Fi.
+
 ## Reaching the app from your phone or laptop (Tailscale)
 
 [Tailscale](https://tailscale.com) puts your devices on a private network (a tailnet) that only devices signed in to your account can reach. `tailscale serve` gives this computer an HTTPS address on that network and forwards it to the app on `localhost`, so nothing changes in `BIND_ADDRESS`, nothing is opened on your router, and the passphrase travels encrypted. Never use `tailscale funnel`: that publishes the app to the internet.
