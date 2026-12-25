@@ -6,7 +6,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Added
 
-- **Updates in the Mac app** (Settings → General): the version, Check for Updates and a switch for the daily check, in builds made with an update feed. It makes a backup before it installs, and installs nothing unasked.
+- **Updates in the Mac app** (Settings → General): the version, Check for Updates and a switch for the daily check. It makes a backup before it installs, and installs nothing unasked. Coming from 0.1.0, install this version by hand once.
 
 ## [0.1.0] - 2026-12-23
 

@@ -36,7 +36,7 @@ Moneyrill.app
 - **Before an update changes the database** the server makes such a backup first, however the new version got there. If it
   cannot, it does not start and the database stays as it was.
 - **Check for Updates** (app menu, menu bar, Settings → General) uses Sparkle 2, and only in a build made with a feed URL and
-  key; no published version has them yet, and `install-local.sh` builds never do. It looks once a day unless turned off, and never
+  key: the releases after 0.1.0 ([how](../../../docs/development/APP-RELEASES.md#updates)), never `install-local.sh` builds. It looks once a day unless turned off, and never
   installs unasked. Install and Relaunch first makes a backup; without one the app asks, and Don't Update cancels it. An
   update replaces only the app: the data, the backups and the Keychain items are not in it. There is no rehearsal on a copy
   of the data, as `install-local.sh` has.

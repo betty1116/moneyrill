@@ -3,6 +3,8 @@ name: Release
 # Pushing a tag such as v0.1.0 builds the Mac app, then publishes the container image to the GitHub Container Registry, then
 # drafts a GitHub release with that version's changelog and the DMG. Nothing runs on ordinary pushes. The image is public at
 # once (not if the Mac app fails to build); the DMG only when you publish the draft.
+# The Mac app of a release looks for updates: the feed job signs the DMG with Sparkle's key and writes appcast.xml, which goes
+# live when you publish the draft (docs/development/APP-RELEASES.md, Updates).
 # The DMG is not signed by Apple's rules: a tag app-v0.1.0 makes a signed one, once signing is set up (apps.yml).
 on:
   push:
@@ -11,10 +13,17 @@ on:
 permissions:
   contents: read
 
+env:
+  # Both are inside every installed app. With another key it refuses each update: never change it without Sparkle's key rotation.
+  SPARKLE_FEED_URL: https://github.com/betty1116/moneyrill/releases/latest/download/appcast.xml
+  SPARKLE_PUBLIC_KEY: vKl2MuaEVJLRQhUQf2XzeEWDwLqmHwzk+d/jP5fzKp0=
+
 jobs:
   mac:
     runs-on: xcode-27
     timeout-minutes: 30
+    outputs:
+      build: ${{ steps.dmg.outputs.build }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -27,8 +36,10 @@ jobs:
       - run: npm ci
       - run: brew install --quiet xcodegen
       # Builds it, checks every signature, starts it once on throwaway data and makes the DMG.
-      - run: |
+      - id: dmg
+        run: |
           export APP_VERSION="${GITHUB_REF_NAME#v}" APP_BUILD="$(date -u +%Y%m%d).$((10#$(date -u +%H%M)))"
+          echo "build=$APP_BUILD" >>"$GITHUB_OUTPUT"
           src/app/scripts/release-mac.sh --dry-run
           test -f "src/app/macOS/build/release/Moneyrill-$APP_VERSION.dmg"
       - uses: actions/upload-artifact@v7
@@ -37,8 +48,35 @@ jobs:
           path: src/app/macOS/build/release/*.dmg
           if-no-files-found: error
 
-  image:
+  # On its own, with no packages installed: this is the only job that sees the private key. Before anything is published.
+  feed:
     needs: mac
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: sparkle
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: Moneyrill-mac
+          path: dmg
+      - name: Sign the DMG and write the feed
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          BUILD: ${{ needs.mac.outputs.build }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          ./scripts/release-notes.sh --changes "$version" >notes.md
+          printf %s "$SPARKLE_PRIVATE_KEY" | node scripts/appcast.mjs "dmg/Moneyrill-$version.dmg" "$version" "$BUILD" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/Moneyrill-$version.dmg" notes.md >appcast.xml
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appcast
+          path: appcast.xml
+          if-no-files-found: error
+
+  image:
+    needs: [mac, feed]
     permissions:
       contents: read
       packages: write
@@ -81,10 +119,13 @@ jobs:
         with:
           name: Moneyrill-mac
           path: dmg
+      - uses: actions/download-artifact@v7
+        with:
+          name: appcast
       - name: Draft the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ./scripts/release-notes.sh "${GITHUB_REF_NAME#v}" >notes.md
           (cd dmg && shasum -a 256 -- *.dmg) | sed 's/^/    /' >>notes.md
-          gh release create "$GITHUB_REF_NAME" dmg/*.dmg --draft --title "Moneyrill ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" dmg/*.dmg appcast.xml --draft --title "Moneyrill ${GITHUB_REF_NAME#v}" --notes-file notes.md

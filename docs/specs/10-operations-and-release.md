@@ -164,6 +164,8 @@ Keep a Changelog ([`CHANGELOG.md`](../../CHANGELOG.md)).
   (`tests/install-local.test.ts`). The Mac app's server backs up before a migration, and changes nothing when it cannot.
 - An update through Sparkle makes a backup first and keeps every row; without a backup, or with a wrong signature, nothing is
   installed, not even after quitting (`src/app/scripts/test-update.sh`, by hand).
+- A release carries `appcast.xml`, signed in a job of its own; a private key that does not match the app's public key stops the
+  release before anything is published (`tests/appcast.test.ts`).
 - `rollback.sh` restores the previous image with the database intact, and refuses one from before SQLite.
 - The move: refused unless asked for; the same API answers before and after; a wrong token key, a version that does not start and
   an interruption each end with the old version running and unchanged answers; a stale SQLite file is not used.

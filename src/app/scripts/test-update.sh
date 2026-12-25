@@ -13,7 +13,6 @@ OUT="$PWD/build/update-test"
 # Not in the repository: in a folder such as Desktop or Documents macOS asks before the installer may replace the app.
 WORK="$(cd "${TMPDIR:-/tmp}" && pwd -P)/moneyrill-update-test"
 BUILT="$OUT/dd/Build/Products/Debug/Moneyrill.app"
-BIN="$OUT/dd/SourcePackages/artifacts/sparkle/Sparkle/bin"
 CASES="good nobackup badsign"
 BUILD=1
 if [ "${1:-}" = "--no-build" ]; then BUILD=0; shift; fi
@@ -85,20 +84,16 @@ make() {
 }
 
 prepare() {
-  local key=ours signature
+  local key=ours
   [ "$1" != badsign ] || key=other
   make "$1" 1.0.0 "$WORK/$1"
   make "$1" 1.1.0 "$WORK/$1/new"
   mkdir -p "$WORK/feed/$1" "$WORK/$1/keys"
   hdiutil create -quiet -volname "Moneyrill $1" -srcfolder "$WORK/$1/new" -fs HFS+ -format UDZO "$WORK/feed/$1/Moneyrill-1.1.0.dmg"
-  signature="$("$BIN/sign_update" --ed-key-file "$WORK/$key.key" "$WORK/feed/$1/Moneyrill-1.1.0.dmg")"
-  cat >"$WORK/feed/$1/appcast.xml" <<XML
-<?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><title>Moneyrill</title><item>
-<title>1.1.0</title><sparkle:version>1.1.0</sparkle:version><sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
-<enclosure url="http://localhost:$port/$1/Moneyrill-1.1.0.dmg" type="application/octet-stream" $signature/>
-</item></channel></rss>
-XML
+  # The feed as a release has it.
+  "$ROOT/scripts/release-notes.sh" --changes 0.1.0 >"$WORK/$1/notes.md"
+  SPARKLE_PUBLIC_KEY="$(cat "$WORK/$key.pub")" node "$ROOT/scripts/appcast.mjs" "$WORK/feed/$1/Moneyrill-1.1.0.dmg" 1.1.0 1.1.0 \
+    "http://localhost:$port/$1/Moneyrill-1.1.0.dmg" "$WORK/$1/notes.md" <"$WORK/$key.key" >"$WORK/feed/$1/appcast.xml"
 }
 
 # until_true SECONDS COMMAND…

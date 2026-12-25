@@ -61,6 +61,12 @@ xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Release
 APP="$OUT/dd/Build/Products/Release/Moneyrill.app"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 
+if [ -n "${SPARKLE_FEED_URL:-}" ]; then
+  # Without these two the app would never look for an update, and nothing could tell it to.
+  [ "$(/usr/libexec/PlistBuddy -c 'Print SUFeedURL' -c 'Print SUPublicEDKey' "$APP/Contents/Info.plist")" = "$SPARKLE_FEED_URL
+$SPARKLE_PUBLIC_KEY" ] || { echo "The app does not have the update feed and key it was given." >&2; exit 1; }
+fi
+
 echo "== Signatures"
 # Every executable and library inside must be signed (notarization refuses one that is not).
 unsigned=0

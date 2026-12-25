@@ -71,7 +71,7 @@ npm ci
 src/app/scripts/install-local.sh   # builds it, puts it in /Applications and opens it
 ```
 
-The app asks how to start: your own accounts, demo data to look around in, or a backup from another Moneyrill. To update, download the new version and replace the app: it makes a backup before it changes the database. If you build it, run `git pull`, `npm ci` and the script again: that also tries the new version on a copy of your data first ([how, and the way back](docs/running/mac-app.md#installing-on-this-mac)).
+The app asks how to start: your own accounts, demo data to look around in, or a backup from another Moneyrill. To update, choose **Check for Updates…** in the Moneyrill menu; from 0.1.0, which does not have it yet, download the new version and replace the app. Either way your data stays, and a backup is made before the database changes. If you build it, run `git pull`, `npm ci` and the script again: that also tries the new version on a copy of your data first ([how, and the way back](docs/running/mac-app.md#installing-on-this-mac)).
 
 ### Docker
 
