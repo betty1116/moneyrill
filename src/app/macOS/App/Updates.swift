@@ -1,33 +1,144 @@
-import Foundation
+import AppKit
 import Sparkle
 
-/// Updates with Sparkle, only when the build carries a feed URL and a public key (a release build): a development
-/// build has none and never checks. Before an update is installed the server makes a backup, as the plan asks.
+/// Updates with Sparkle, only when the build carries a feed URL and a public key (a release build): any other build has
+/// none and never checks. An update is never installed without a click, and only after a backup (`UpdateWindows`).
 @MainActor
-final class Updates: NSObject, SPUUpdaterDelegate {
-    private(set) var controller: SPUStandardUpdaterController?
+final class Updates: NSObject, ObservableObject {
+    /// The version (0.2.0) a check found, until it is installed.
+    @Published private(set) var available: String?
+    @Published private(set) var lastCheck: Date?
+    @Published var checksAutomatically = false {
+        didSet { if let updater, updater.automaticallyChecksForUpdates != checksAutomatically { updater.automaticallyChecksForUpdates = checksAutomatically } }
+    }
 
-    override init() {
+    private var updater: SPUUpdater?
+    private var windows: UpdateWindows?
+
+    static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }
+    var enabled: Bool { updater != nil }
+
+    init(backend: Backend) {
         super.init()
         let info = Bundle.main.infoDictionary ?? [:]
         let feed = (info["SUFeedURL"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         let key = (info["SUPublicEDKey"] as? String ?? "").trimmingCharacters(in: .whitespaces)
-        if !feed.isEmpty, !key.isEmpty {
-            controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
+        guard !feed.isEmpty, !key.isEmpty else { return }
+        let windows = UpdateWindows(backend: backend)
+        let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: windows, delegate: self)
+        do { try updater.start() } catch {
+            NSLog("Updates are off: %@", error.localizedDescription)
+            return
         }
+        self.windows = windows
+        self.updater = updater
+        checksAutomatically = updater.automaticallyChecksForUpdates
+        lastCheck = updater.lastUpdateCheckDate
+        #if DEBUG
+            UpdateTest.checkWhenAsked(self)
+        #endif
     }
 
-    var enabled: Bool { controller != nil }
+    func checkForUpdates() { updater?.checkForUpdates() }
+}
 
-    func checkForUpdates() { controller?.checkForUpdates(nil) }
+extension Updates: SPUUpdaterDelegate {
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) { available = item.displayVersionString }
 
-    nonisolated func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
-        // A backup of the database before the new version (and perhaps a new migration) runs. Waits up to two minutes.
-        let done = DispatchSemaphore(value: 0)
-        Task { @MainActor in
-            await Backend.shared.backupNow()
-            done.signal()
-        }
-        _ = done.wait(timeout: .now() + 120)
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: any Error) { available = nil }
+
+    func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
+        lastCheck = updater.lastUpdateCheckDate
     }
 }
+
+/// Sparkle's own windows, with a backup between the click on Install and Relaunch and the installation. Without a
+/// backup the owner decides. The delegate's hooks do not do: they cannot wait for the backup without blocking the main
+/// thread it needs, and an update refused there is still installed when the app quits.
+@MainActor
+final class UpdateWindows: SPUStandardUserDriver {
+    private let backend: Backend
+
+    init(backend: Backend) {
+        self.backend = backend
+        super.init(hostBundle: .main, delegate: nil)
+    }
+
+    override func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
+        let backUpFirst: (SPUUserUpdateChoice) -> Void = { choice in
+            guard choice == .install else { return reply(choice) }
+            Task { @MainActor in
+                // At this point .skip cancels the installation; it does not hide this version from the next check.
+                reply(await self.backUp() ? .install : .skip)
+            }
+        }
+        #if DEBUG
+            if UpdateTest.on { return backUpFirst(.install) }
+        #endif
+        super.showReady(toInstallAndRelaunch: backUpFirst)
+    }
+
+    /// Whether to go on with the update.
+    private func backUp() async -> Bool {
+        do {
+            try await backend.backupNow()
+            return true
+        } catch {
+            #if DEBUG
+                if UpdateTest.on {
+                    UpdateTest.say("no backup: \(error.localizedDescription)")
+                    return false
+                }
+            #endif
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Moneyrill could not make a backup"
+            alert.informativeText = "\(error.localizedDescription)\n\nNothing was installed yet."
+            alert.addButton(withTitle: "Don't Update")
+            alert.addButton(withTitle: "Update Without a Backup")
+            NSApp.activate()
+            return alert.runModal() == .alertSecondButtonReturn
+        }
+    }
+
+    #if DEBUG
+        override func showUpdateFound(with item: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void) {
+            if UpdateTest.on { return reply(.install) }
+            super.showUpdateFound(with: item, state: state, reply: reply)
+        }
+
+        override func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
+            guard UpdateTest.on else { return super.showUpdaterError(error, acknowledgement: acknowledgement) }
+            UpdateTest.say("error: \(error.localizedDescription)")
+            acknowledgement()
+        }
+
+        override func dismissUpdateInstallation() {
+            if UpdateTest.on { UpdateTest.say("over") }
+            super.dismissUpdateInstallation()
+        }
+    #endif
+}
+
+#if DEBUG
+    /// Development only (src/app/scripts/test-update.sh): MONEYRILL_UPDATE_TEST names a file; once it exists the app checks
+    /// for an update and installs it as if every button had been clicked.
+    @MainActor
+    enum UpdateTest {
+        private static let trigger = ProcessInfo.processInfo.environment["MONEYRILL_UPDATE_TEST"]
+        static var on: Bool { trigger != nil && AppDefaults.isCopy }
+
+        static func say(_ text: String) {
+            print("update test: \(text)")
+            fflush(stdout)
+        }
+
+        static func checkWhenAsked(_ updates: Updates) {
+            guard on, let trigger else { return }
+            Task { @MainActor in
+                while !FileManager.default.fileExists(atPath: trigger) { try? await Task.sleep(for: .milliseconds(500)) }
+                updates.checkForUpdates()
+            }
+        }
+    }
+#endif

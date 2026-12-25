@@ -11,6 +11,7 @@ final class ThisMac: ObservableObject {
   let tailnet: TailnetModel
   let backups: BackupModel
   let power: Power
+  let updates: Updates
 
   enum Request {
     /// ⌘, or the menu bar: Settings, or the sheet when that cannot be shown.
@@ -43,11 +44,12 @@ final class ThisMac: ObservableObject {
 
   private var watching: AnyCancellable?
 
-  init(backend: Backend, tailnet: TailnetModel, backups: BackupModel, power: Power) {
+  init(backend: Backend, tailnet: TailnetModel, backups: BackupModel, power: Power, updates: Updates) {
     self.backend = backend
     self.tailnet = tailnet
     self.backups = backups
     self.power = power
+    self.updates = updates
     watching = tailnet.$status.sink { status in
       if status.state == "running", !Setup.shared.flow.phoneConnected { Setup.shared.flow.phoneConnected = true }
     }

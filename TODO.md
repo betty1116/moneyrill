@@ -29,6 +29,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [ ] Check the iPhone app's scanner on a real phone (the Simulator has no camera).
 - [ ] Signed app releases from GitHub: the workflow is ready (`.github/workflows/apps.yml`); it needs the owner's Apple secrets (`docs/development/APP-RELEASES.md`), then a first `app-v…` tag.
 - [x] Moving production into the Mac app (2026-12-22). Docker production stays stopped as the way back.
+- [ ] Mac app updates: the updater is ready and tested on this Mac (`src/app/scripts/test-update.sh`); it still needs the owner's Sparkle key, and `release.yml` to sign the DMG and attach `appcast.xml` to each release.
 - [ ] Mac app: run `src/app/scripts/release-mac.sh` for real (Developer ID, notary profile, Sparkle keys and a feed host from the owner); the dry run passes. Plaid Link works in Sandbox; still check that an OAuth bank uses the pop-up sheet.
 - [ ] Mac app: check the iOS app's screens against the Go server, reconnecting after sleep, and that the first connection after a fresh Tailscale sign-in is fast now that the server fetches the certificate first (the iOS API client already passes against Go); try keep-awake and open-at-login; `tailscale serve` as a fallback; daily encrypted backups.
 - [x] Mac app: PostgreSQL built from source for the app, no Homebrew (since replaced by SQLite, and removed).

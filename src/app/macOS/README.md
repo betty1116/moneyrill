@@ -35,6 +35,11 @@ Moneyrill.app
   `moneyrill-server check-backup FILE` with `BACKUP_KEY` set.
 - **Before an update changes the database** the server makes such a backup first, however the new version got there. If it
   cannot, it does not start and the database stays as it was.
+- **Check for Updates** (app menu, menu bar, Settings → General) uses Sparkle 2, and only in a build made with a feed URL and
+  key; no published version has them yet, and `install-local.sh` builds never do. It looks once a day unless turned off, and never
+  installs unasked. Install and Relaunch first makes a backup; without one the app asks, and Don't Update cancels it. An
+  update replaces only the app: the data, the backups and the Keychain items are not in it. There is no rehearsal on a copy
+  of the data, as `install-local.sh` has.
 - **Data from before SQLite:** `src/app/scripts/convert-data.sh sandbox|production` converts a copy of the old PostgreSQL
   folder (`<mode>/pg`), compares every value, and leaves the old folder as it is. Until then the app refuses to start that
   mode, rather than start empty.
@@ -112,8 +117,11 @@ signed, starts the app once on throwaway data, and makes `src/app/macOS/build/re
 Without `--dry-run` it signs with Developer ID and the hardened runtime, notarizes and staples the DMG, and with Sparkle's
 tools writes the appcast. It needs, from the owner's Apple Developer account: `DEVELOPER_ID`, `TEAM_ID`,
 `NOTARY_PROFILE` (`xcrun notarytool store-credentials`), and for updates `SPARKLE_FEED_URL`, `SPARKLE_PUBLIC_KEY`
-(Sparkle's `generate_keys`) and `SPARKLE_BIN`. Updates use Sparkle 2 (Swift package); a build without a feed URL and key
-has no updater, and before an update installs the app asks the server for a backup.
+(Sparkle's `generate_keys`) and `SPARKLE_BIN`.
+
+`src/app/scripts/test-update.sh` tries real updates on throwaway copies, from a feed on this Mac: a good one (backup made, new
+version runs, no table lost a row), one whose backup fails and one signed with another key (nothing installed, not even after
+quitting). Run it after a change to `Updates.swift` or to Sparkle; `verify.sh` does not.
 
 ## Checked
 

@@ -60,6 +60,8 @@ targets:
         SUFeedURL: $(SPARKLE_FEED_URL)
         SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
         SUEnableAutomaticChecks: true
+        SUAllowsAutomaticUpdates: false # never install one unasked: it holds the owner's data
+        SUVerifyUpdateBeforeExtraction: true # an archive not signed with our key is not even opened
         ATSApplicationFontsPath: .
     entitlements:
       path: App/Moneyrill.entitlements

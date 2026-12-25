@@ -103,7 +103,7 @@ struct MoneyrillApp: App {
     @StateObject private var tailnet: TailnetModel
     @StateObject private var thisMac: ThisMac
     @ObservedObject private var setup = Setup.shared
-    private let updates = Updates()
+    @StateObject private var updates: Updates
     @Environment(\.openWindow) private var openWindow
 
     init() {
@@ -111,7 +111,9 @@ struct MoneyrillApp: App {
         _backend = StateObject(wrappedValue: b)
         let t = TailnetModel(backend: b)
         _tailnet = StateObject(wrappedValue: t)
-        _thisMac = StateObject(wrappedValue: ThisMac(backend: b, tailnet: t, backups: BackupModel(backend: b), power: .shared))
+        let u = Updates(backend: b)
+        _updates = StateObject(wrappedValue: u)
+        _thisMac = StateObject(wrappedValue: ThisMac(backend: b, tailnet: t, backups: BackupModel(backend: b), power: .shared, updates: u))
     }
 
     /// The one Settings, in the main window (there is no separate settings window).
@@ -152,6 +154,9 @@ struct MoneyrillApp: App {
             Button("Open Moneyrill") { AppDelegate.showMainWindow { openWindow(id: "main") } }
             if tailnet.status.state == "needs_login" { Button("Sign in to Tailscale…") { tailnet.openSignIn() } }
             Button("Settings…") { openSettings() }
+            if updates.enabled {
+                Button(updates.available.map { "Update to \($0)…" } ?? "Check for Updates…") { updates.checkForUpdates() }
+            }
             Divider()
             Button("Quit Moneyrill") { delegate.quitForReal = true; NSApp.terminate(nil) }
         } label: {

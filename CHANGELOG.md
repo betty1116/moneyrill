@@ -4,6 +4,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+
+- **Updates in the Mac app** (Settings → General): the version, Check for Updates and a switch for the daily check, in builds made with an update feed. It makes a backup before it installs, and installs nothing unasked.
+
 ## [0.1.0] - 2026-12-23
 
 Moneyrill is now a Mac app, an iPhone app and a Docker image around one server, written in Go, that keeps everything in one SQLite file.

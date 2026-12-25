@@ -132,6 +132,7 @@ struct GeneralPage: View {
           Button("Show in Finder") { NSWorkspace.shared.open(Backend.supportDir) }
         }
       }
+      UpdatesCard(updates: thisMac.updates)
     }
     .sheet(isPresented: $editingKeys) { PlaidKeysDialog(mode: mode) }
     .alert(
@@ -172,6 +173,40 @@ struct GeneralPage: View {
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}
+
+/// The app's version and, in a build that has an updater, how it looks for a newer one.
+private struct UpdatesCard: View {
+  @ObservedObject var updates: Updates
+
+  private var lastCheck: String {
+    updates.lastCheck.map { "Last checked \($0.formatted(.dateTime.month(.abbreviated).day().hour().minute()))." } ?? "Not checked yet."
+  }
+
+  var body: some View {
+    SettingsCard(title: "Updates") {
+      if updates.enabled {
+        ThisMacRow(
+          title: "Version \(Updates.version)",
+          note: updates.available.map { "Version \($0) is available. Moneyrill makes a backup before it installs." } ?? lastCheck,
+          first: true
+        ) {
+          Button(updates.available == nil ? "Check for updates…" : "Update…") { updates.checkForUpdates() }
+        }
+        ThisMacRow(
+          title: "Check automatically",
+          note: "Once a day, from GitHub. Nothing about your data is sent, and nothing is installed until you say so."
+        ) {
+          Toggle("Check automatically", isOn: $updates.checksAutomatically).toggleStyle(.zenSwitch(.hidden))
+        }
+      } else {
+        ThisMacRow(
+          title: "Version \(Updates.version)",
+          note: "This build does not look for updates: install a newer one the way you installed this one.", first: true
+        ) { EmptyView() }
+      }
+    }
   }
 }
 

@@ -12,12 +12,22 @@ enum Keychain {
         case refused(OSStatus)
     }
 
+    #if DEBUG
+        /// Development only (test-update.sh): a copy's keys as files in this folder instead. Two ad hoc builds are strangers
+        /// to each other's Keychain items, so macOS would stop the updated one with a question.
+        private static let folder = AppDefaults.isCopy
+            ? ProcessInfo.processInfo.environment["MONEYRILL_KEYCHAIN_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } : nil
+    #endif
+
     static func get(_ account: String) -> String? {
         if case .value(let value) = find(account) { return value }
         return nil
     }
 
     static func find(_ account: String) -> Found {
+        #if DEBUG
+            if let folder { return (try? String(contentsOf: folder.appendingPathComponent(account), encoding: .utf8)).map(Found.value) ?? .missing }
+        #endif
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -34,6 +44,9 @@ enum Keychain {
 
     @discardableResult
     static func set(_ account: String, _ value: String) -> Bool {
+        #if DEBUG
+            if let folder { return (try? value.write(to: folder.appendingPathComponent(account), atomically: true, encoding: .utf8)) != nil }
+        #endif
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

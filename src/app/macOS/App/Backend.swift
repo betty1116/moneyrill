@@ -211,14 +211,24 @@ final class Backend: ObservableObject {
         return String(text.suffix(500))
     }
 
-    /// Asks the server for a backup now (before an update). Errors are in the server's log and in Settings.
-    func backupNow() async {
-        guard let base = baseURL else { return }
+    /// Has the server make a backup now (before an update), and throws when there is none to count on.
+    func backupNow() async throws {
+        struct Answer: Decodable { var lastError: String }
+        guard FileManager.default.fileExists(atPath: Self.databaseFile(Self.mode).path) else { return } // nothing to lose yet
+        guard case .ready(let base) = state else { throw BackendError(message: "Its server is not running.") }
         var req = URLRequest(url: base.appendingPathComponent("control/backups/run"))
         req.httpMethod = "POST"
         req.setValue(controlToken, forHTTPHeaderField: "X-Moneyrill-Control")
-        req.timeoutInterval = 110
-        _ = try? await URLSession.shared.data(for: req)
+        req.timeoutInterval = 300 // a backup of a large database takes a while
+        for _ in 0..<60 {
+            let (data, res) = try await URLSession.shared.data(for: req)
+            switch (res as? HTTPURLResponse)?.statusCode {
+            case 200: return
+            case 409: try await Task.sleep(for: .seconds(2)) // another backup is running: make one after it
+            default: throw BackendError(message: (try? JSONDecoder().decode(Answer.self, from: data))?.lastError ?? "The server did not make one.")
+            }
+        }
+        throw BackendError(message: "Another backup is still running.")
     }
 
     // MARK: Keys
