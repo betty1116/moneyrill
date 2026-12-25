@@ -12,6 +12,9 @@ final class Updates: NSObject, ObservableObject {
         didSet { if let updater, updater.automaticallyChecksForUpdates != checksAutomatically { updater.automaticallyChecksForUpdates = checksAutomatically } }
     }
 
+    /// Called just before Sparkle asks the app to quit: a plain quit would only close the windows (`AppDelegate`).
+    var willRelaunch: () -> Void = {}
+
     private var updater: SPUUpdater?
     private var windows: UpdateWindows?
 
@@ -50,6 +53,8 @@ extension Updates: SPUUpdaterDelegate {
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
         lastCheck = updater.lastUpdateCheckDate
     }
+
+    func updaterWillRelaunchApplication(_ updater: SPUUpdater) { willRelaunch() }
 }
 
 /// Sparkle's own windows, with a backup between the click on Install and Relaunch and the installation. Without a
@@ -137,6 +142,7 @@ final class UpdateWindows: SPUStandardUserDriver {
             guard on, let trigger else { return }
             Task { @MainActor in
                 while !FileManager.default.fileExists(atPath: trigger) { try? await Task.sleep(for: .milliseconds(500)) }
+                try? FileManager.default.removeItem(atPath: trigger) // once: the new version finds it gone
                 updates.checkForUpdates()
             }
         }

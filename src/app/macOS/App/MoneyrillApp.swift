@@ -114,6 +114,8 @@ struct MoneyrillApp: App {
         let u = Updates(backend: b)
         _updates = StateObject(wrappedValue: u)
         _thisMac = StateObject(wrappedValue: ThisMac(backend: b, tailnet: t, backups: BackupModel(backend: b), power: .shared, updates: u))
+        let app = delegate
+        u.willRelaunch = { app.quitForReal = true }
     }
 
     /// The one Settings, in the main window (there is no separate settings window).

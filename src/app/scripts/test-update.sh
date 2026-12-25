@@ -39,11 +39,15 @@ cleanup() {
   pkill -f "^$WORK/[a-z]*/Moneyrill.app/Contents/Frameworks/Sparkle.framework/" 2>/dev/null || true
   [ -z "$feed_pid" ] || kill "$feed_pid" 2>/dev/null || true
   sleep 3
+  pkill -9 -f "$RUNNING" 2>/dev/null || true
   for c in $CASES; do
     defaults delete "$(id "$c")" >/dev/null 2>&1 || true
     rm -rf "$HOME/Library/Caches/$(id "$c")"
   done
 }
+# An app left from another run would be taken for the updated one.
+RUNNING="^(/private)?${WORK#/private}/[a-z]*/Moneyrill.app/Contents/"
+if pgrep -f "$RUNNING" >/dev/null; then echo "Another run is going on, or left an app running: pgrep -fl moneyrill-update-test" >&2; exit 1; fi
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 
@@ -107,7 +111,7 @@ listening() { grep -q '"server.listening"' "$WORK/$1/data/logs/server.log"; }
 version() { /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$WORK/$1/Moneyrill.app/Contents/Info.plist"; }
 backups() { find "$WORK/$1/data/sandbox/backups" -name '*.db.enc' 2>/dev/null | wc -l | tr -d ' '; }
 has_backup() { [ "$(backups "$1")" -ge 1 ]; }
-is_new() { [ "$(version "$1")" = 1.1.0 ] && [ -n "$(pid "$1")" ] && [ "$(pid "$1")" != "$2" ] && listening "$1"; }
+is_new() { [ "$(version "$1")" = 1.1.0 ] && [ -n "$(pid "$1")" ] && [ "$(pid "$1")" != "$2" ] && listening "$1" && ! grep -q "^old version" "$WORK/$1/data/logs/server.log"; }
 said() { grep -q "update test: $2" "$WORK/$1/app.log"; }
 gone() { [ -z "$(pid "$1")" ]; }
 # Every table and its number of rows.
@@ -133,6 +137,7 @@ run() {
   rows "$c" >"$WORK/$c/before"
   [ "$(awk '{ n += $2 } END { print n + 0 }' "$WORK/$c/before")" -gt 100 ] || { fail "there is no data to lose"; return 1; }
   [ "$c" != nobackup ] || chmod 500 "$WORK/$c/data/sandbox/backups"
+  echo "old version" >>"$WORK/$c/data/logs/server.log" # the new one's server starts a new log
   touch "$WORK/$c/go"
   case "$c" in
     good)
