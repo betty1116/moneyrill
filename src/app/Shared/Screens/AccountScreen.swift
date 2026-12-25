@@ -42,7 +42,7 @@ struct AccountScreen: View {
       // The breadcrumb goes back, as on the web.
       .navigationBarBackButtonHidden(true)
     #endif
-    .modifier(ConnectInWebApp(isPresented: $reconnecting, connection: model.overview?.accounts.first { $0.id == id }?.connectionID))
+    .modifier(ConnectBank(isPresented: $reconnecting, connection: model.overview?.accounts.first { $0.id == id }?.connectionID))
   }
 
   private func page(_ account: Account, _ data: Overview, _ derived: Derived) -> some View {

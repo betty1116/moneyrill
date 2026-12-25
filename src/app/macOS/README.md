@@ -90,7 +90,7 @@ the server (Plaid keys, demo data) comes back to its page afterwards; an import 
 ends the session (`ThisMac.swift`).
 
 **Connecting a bank is native too.** The shared screens' Add an account and Reconnect call `connectBank` from the
-environment: on the iPhone it is unset (they send you to the web app), the Mac app sets it and shows `LinkSheet`: a web
+environment: each app sets it and shows a `LinkSheet` of its own: a web
 view on the server's `/plaid/link` page, which runs Plaid Link and reports the result to the app (a bank's own sign-in
 opens in a second sheet, and the web view identifies as Safari). The browser UI is no longer needed by the Mac app.
 

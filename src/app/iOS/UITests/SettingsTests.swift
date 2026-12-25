@@ -84,4 +84,19 @@ final class SettingsTests: XCTestCase {
     app.buttons["Add manual account"].tap()
     XCTAssertTrue(app.textFields["accountName"].waitForExistence(timeout: 10))
   }
+
+  /// The demo server has no Plaid keys, so Link never opens: the page's signed-in call is refused, the sheet closes and the
+  /// screen under it says why. Never "Sign in required": the page has the app's sign-in.
+  @MainActor func testConnectingABankOpensItsSheetAndSaysWhyItFailed() throws {
+    let app = try Demo.open(tab: "Accounts")
+    let add = app.buttons["Add an account"].firstMatch
+    Demo.reach(add, in: app, tries: 25)
+    add.tap()
+    let sheet = app.navigationBars["Connect a bank"]
+    XCTAssertTrue(sheet.waitForExistence(timeout: 10))
+    XCTAssertTrue(sheet.waitForNonExistence(timeout: 30))
+    let reason = text("MISSING_FIELDS", in: app)
+    Demo.reach(reason, in: app, down: true, tries: 25)
+    XCTAssertTrue(reason.exists)
+  }
 }

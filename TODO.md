@@ -11,7 +11,8 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 ## iPhone app (`src/app/iOS/`)
 
 - [ ] Owner check on staging: app and web side by side (acceptance checks in `docs/specs/11-ios-app.md`), then on a real iPhone over Tailscale.
-- [ ] Later: Plaid Link and Reconnect in the app (Plaid's iOS SDK), a demo/connected data switch, iPad and Mac, scroll performance with a few thousand transactions (not measured).
+- [ ] Connect and Reconnect in the app are built (`/plaid/link` in a sheet). Still to check on a real iPhone over Tailscale: Reconnect with a bank that signs in on its own page, also with that bank's app installed.
+- [ ] Later: a demo/connected data switch, iPad and Mac, scroll performance with a few thousand transactions (not measured).
 
 ## Go server and Mac app
 
@@ -41,7 +42,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Retire the Node server: its code, image and dependencies are gone, its tests ported to Go.
 - [ ] Delete `compose.postgres*.yaml`, `scripts/postgres.sh`, `scripts/move-to-sqlite.sh` and the PostgreSQL half of the server once no installation needs to go back to it.
 - [x] Mac app: native SwiftUI screens sharing `src/app/MoneyrillKit`: sidebar, Home, Accounts, Investments, Transactions, Reports, Settings, and Connect/Reconnect a bank in a Link sheet (`/plaid/link`).
-- [ ] Mac app: check every native screen on a Mac window (sheet sizes, keyboard shortcuts, toolbars), a real bank through the new Link sheet; then drop the web view code for the app's own pages. The iPhone app can use `/plaid/link` too (replacing its web-app alert).
+- [ ] Mac app: check every native screen on a Mac window (sheet sizes, keyboard shortcuts, toolbars), a real bank through the new Link sheet; then drop the web view code for the app's own pages.
 - [ ] SQLite instead of PostgreSQL everywhere (decided; plan and the no-loss cutover: `docs/plans/sqlite-storage.md`). The storage seam (`internal/db`) is in and the whole server runs on SQLite with the same answers and the same stored rows; encrypted backups and "Move in" work there too, and the converter with its rehearsal (`scripts/rehearse-sqlite.sh`) pass on made-up data; next: the rehearsal on a restored production backup (ask first), then moving staging and production. The Mac app is on SQLite, and so is Docker (tried on a throwaway installation, moved from the production image). Before touching real data: a checked production backup and the daily backup job.
 
 ## One server, two packages (planned)
@@ -49,7 +50,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 The Mac app holds the real data; Docker becomes only a test server with made-up data, reached from the iPhone on the same Wi-Fi.
 
 - [ ] Retire Docker production and PostgreSQL once nobody needs the way back: `ship.sh --promote-only`, `rollback.sh`, `compose.production*.yaml`, the PostgreSQL files listed above, and the second set of migrations. `integration.sh` then needs no Docker.
-- [ ] Remove the web UI, last. Before that: bank connections on the iPhone through `/plaid/link`; the colours (`src/web/theme.css`) and golden values (`src/web/lib`) need a home of their own; `tests/integration.ts` and `tests/smoke.ts` still need Node; and say so to people who run the Docker image. Until then it gets fixes, not features.
+- [ ] Remove the web UI, last. Before that: the colours (`src/web/theme.css`) and golden values (`src/web/lib`) need a home of their own; `tests/integration.ts` and `tests/smoke.ts` still need Node; and say so to people who run the Docker image. Until then it gets fixes, not features.
 
 ## Transactions
 

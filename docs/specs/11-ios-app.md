@@ -25,6 +25,8 @@ the app shows the same features over the same API and computes the same figures.
 6. Private mode hides every amount and share count, in VoiceOver labels and chart axes too.
 7. Money is `Decimal` from the API's strings; dates are `YYYY-MM-DD` with UTC calendar maths.
 8. Logs never hold amounts, names, cookies or response bodies.
+9. A bank is connected or reconnected in a sheet with the server's `/plaid/link` page. It gets the app's sign-in as a cookie
+   that is kept in memory and goes away with the sheet, and only that page's own result counts, never a bank's pop-up.
 
 ## Acceptance checks
 
@@ -40,6 +42,8 @@ Run against the demo server (`./src/app/scripts/demo-server.sh start`) with `./s
 - [ ] A transaction can be added, edited, split and deleted; the reports follow the change.
 - [ ] A category, a group and a rule can be created, edited and deleted; a rule previews what it would change.
 - [ ] Sync schedule, sync now, disconnect, export, both imports and a manual account work.
+- [ ] Add an account and Reconnect open Plaid Link in a sheet, from Accounts and from Settings; Cancel changes nothing, a
+      failure says why, and a bank that signs in on its own page comes back to the app.
 - [ ] Private mode shows no amount on any page.
 - [ ] On staging, the same account, range and filter give the same text in the app and the web, and a change made on one
       side shows on the other. This needs the owner to sign in on both.

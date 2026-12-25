@@ -37,7 +37,8 @@ struct Shell: View {
       }
     }
     .tint(.sage)
-    .sheet(isPresented: $settings) { SettingsSheet() }
+    .sheet(isPresented: $settings) { SettingsSheet().modifier(LinkSheetHost()) }
+    .modifier(LinkSheetHost())
     .modifier(NoticeToast(bottom: 90))
   }
 

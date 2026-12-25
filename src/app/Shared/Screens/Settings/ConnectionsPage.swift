@@ -14,7 +14,7 @@ struct ConnectionsPage: View {
     #if os(macOS)
       mac
         .onAppear { model.error = nil }
-        .modifier(ConnectInWebApp(isPresented: $connecting, connection: reconnectOf))
+        .modifier(ConnectBank(isPresented: $connecting, connection: reconnectOf))
     #else
       phone
     #endif
@@ -138,7 +138,7 @@ struct ConnectionsPage: View {
     }
     .settingsStyle(model.isStaging ? "Sandbox connections" : "Connections")
     .onAppear { model.error = nil }
-    .modifier(ConnectInWebApp(isPresented: $connecting, connection: reconnectOf))
+    .modifier(ConnectBank(isPresented: $connecting, connection: reconnectOf))
   }
 
   private func top(_ connections: [Connection]) -> some View {
@@ -231,7 +231,7 @@ private struct ConnectionPage: View {
     }
     .settingsStyle(model.overview?.connections.first { $0.id == id }?.institution ?? "Connection")
     .onAppear { model.error = nil }
-    .modifier(ConnectInWebApp(isPresented: $reconnecting, connection: id))
+    .modifier(ConnectBank(isPresented: $reconnecting, connection: id))
   }
 
   @ViewBuilder private func sections(_ connection: Connection) -> some View {

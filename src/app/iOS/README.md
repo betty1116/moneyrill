@@ -31,13 +31,13 @@ server; use a Release build for that. Signing settings go in `src/app/iOS/Local.
 
 Paths are in [`src/app/`](..), which holds both apps:
 
-| Path            | What is there                                                                                              |
-| --------------- | ---------------------------------------------------------------------------------------------------------- |
-| `MoneyrillKit/` | API client, models and calculations, no SwiftUI; checked against golden values. Both apps                  |
-| `Shared/`       | Screens, components, the app model, fonts and theme. Both apps                                             |
-| `iOS/`          | iPhone only: `App/` (start, tab shell, privacy cover, icon), `UITests/` against the demo server            |
-| `macOS/`        | Mac only: the window, the server it runs, setup and backups ([README](../macOS/README.md))                 |
-| `scripts/`      | Build, test, demo server, install on this Mac, release; `palette.py` writes the colours from the web theme |
+| Path            | What is there                                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------------------------- |
+| `MoneyrillKit/` | API client, models and calculations, no SwiftUI; checked against golden values. Both apps                   |
+| `Shared/`       | Screens, components, the app model, fonts and theme. Both apps                                              |
+| `iOS/`          | iPhone only: `App/` (start, tab shell, bank sheet, privacy cover, icon), `UITests/` against the demo server |
+| `macOS/`        | Mac only: the window, the server it runs, setup and backups ([README](../macOS/README.md))                  |
+| `scripts/`      | Build, test, demo server, install on this Mac, release; `palette.py` writes the colours from the web theme  |
 
 ## Parity with the web
 
@@ -58,7 +58,7 @@ The app uses system controls, so layout differs from the web. **Same** means the
 | Sync schedule and activity, sync now, disconnect                                                   | Same; **Sync now** is at the top of Settings → Connections, not in a top bar. Choose a bank there for its dates, Reconnect and Disconnect                                                                                                                                     |
 | JSON export and import, manual accounts                                                            | Same; files go through the share sheet and the file picker                                                                                                                                                                                                                    |
 | Private mode, appearance                                                                           | Same; no eye button, use Settings → Display or tap Home's net worth                                                                                                                                                                                                           |
-| Connecting or reconnecting a bank (Plaid Link)                                                     | Left out: the app explains and opens the web app                                                                                                                                                                                                                              |
+| Connecting or reconnecting a bank (Plaid Link)                                                     | Same, in a sheet of the app's own; a bank's own sign-in page opens in a second sheet                                                                                                                                                                                          |
 | Load sandbox samples (staging)                                                                     | Left out: a development action, done in the web app                                                                                                                                                                                                                           |
 | Edit navigation and the **More** menu                                                              | Left out: iOS shows the five pages in an icon-only tab bar                                                                                                                                                                                                                    |
 | Search button in the top bar                                                                       | Left out: the pages that search have their own field                                                                                                                                                                                                                          |
