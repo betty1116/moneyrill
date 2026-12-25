@@ -86,6 +86,12 @@ private struct LinkPopup: Identifiable {
   let webView: WKWebView
 }
 
+extension WKNavigationActionPolicy {
+  /// Load the page here even when an installed app claims its address (WebKit's "allow without trying app link", which has
+  /// no public name; browsers use it too). Chase's app would take over the sign-in and then return to Safari, not to this app.
+  fileprivate static let allowInThisApp = WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.allow.rawValue + 2) ?? .allow
+}
+
 private struct LinkWebView: UIViewRepresentable {
   let page: URL
   let cookie: HTTPCookie?
@@ -120,6 +126,7 @@ private struct LinkWebView: UIViewRepresentable {
     let origin: URL
     let popup: Binding<LinkPopup?>
     let finished: ([String: Any]) -> Void
+    private let popupPages = PopupPages()
 
     init(origin: URL, popup: Binding<LinkPopup?>, finished: @escaping ([String: Any]) -> Void) {
       self.origin = origin
@@ -139,7 +146,7 @@ private struct LinkWebView: UIViewRepresentable {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
       guard action.navigationType == .linkActivated, let target = action.request.url,
         ["http", "https"].contains(target.scheme ?? ""), target.host != origin.host || target.port != origin.port
-      else { return .allow }
+      else { return .allowInThisApp }
       await UIApplication.shared.open(target)
       return .cancel
     }
@@ -154,12 +161,20 @@ private struct LinkWebView: UIViewRepresentable {
     ) -> WKWebView? {
       let web = WKWebView(frame: .zero, configuration: configuration)
       web.uiDelegate = self
+      web.navigationDelegate = popupPages
       popup.wrappedValue = LinkPopup(webView: web)
       return web
     }
 
     /// The bank's page is done and closes itself.
     func webViewDidClose(_ webView: WKWebView) { popup.wrappedValue = nil }
+  }
+}
+
+/// Keeps every page of a bank's sign-in in the pop-up.
+private final class PopupPages: NSObject, WKNavigationDelegate {
+  func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+    .allowInThisApp
   }
 }
 

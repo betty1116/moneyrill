@@ -11,7 +11,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 ## iPhone app (`src/app/iOS/`)
 
 - [ ] Owner check on staging: app and web side by side (acceptance checks in `docs/specs/11-ios-app.md`), then on a real iPhone over Tailscale.
-- [ ] Connect and Reconnect in the app are built (`/plaid/link` in a sheet). Still to check on a real iPhone over Tailscale: Reconnect with a bank that signs in on its own page, also with that bank's app installed.
+- [ ] Connect and Reconnect in the app are built (`/plaid/link` in a sheet). Still to check on a real iPhone: a bank whose own app is installed (such as Chase), which must stay in the pop-up.
 - [ ] Later: a demo/connected data switch, iPad and Mac, scroll performance with a few thousand transactions (not measured).
 
 ## Go server and Mac app

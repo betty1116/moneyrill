@@ -27,6 +27,7 @@ the app shows the same features over the same API and computes the same figures.
 8. Logs never hold amounts, names, cookies or response bodies.
 9. A bank is connected or reconnected in a sheet with the server's `/plaid/link` page. It gets the app's sign-in as a cookie
    that is kept in memory and goes away with the sheet, and only that page's own result counts, never a bank's pop-up.
+   A bank's sign-in stays in the pop-up even when its app is installed: the app would return to Safari, not here.
 
 ## Acceptance checks
 
