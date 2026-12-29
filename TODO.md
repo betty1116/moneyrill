@@ -28,10 +28,10 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 - [x] Mac shell (`src/app/macOS/`): SwiftUI + WKWebView, Postgres on a socket, Go server, Keychain, Plaid Link sheet; builds and starts.
 - [x] Mac app: a setup guide that resumes where it was left; iPhone app: scan the Mac's code to connect.
 - [ ] Check the iPhone app's scanner on a real phone (the Simulator has no camera).
-- [ ] Signed app releases from GitHub: the workflow is ready (`.github/workflows/apps.yml`); it needs the owner's Apple secrets (`docs/development/APP-RELEASES.md`), then a first `app-v…` tag.
+- [ ] Signed releases from GitHub: the workflows and the owner's Apple secrets are ready (`docs/development/APP-RELEASES.md`). Still to do: the first `v…` release (Mac, notarized) and the first `app-v…` tag (iPhone).
 - [x] Moving production into the Mac app (2026-12-22). Docker production stays stopped as the way back.
-- [ ] Mac app updates: the app and `release.yml` are ready (`docs/development/APP-RELEASES.md`, Updates). Still to do: the owner's `SPARKLE_PRIVATE_KEY` in the GitHub environment `sparkle`, then try the first real update between two published versions. The signed `app-v…` releases have no feed yet.
-- [ ] Mac app: run `src/app/scripts/release-mac.sh` for real (Developer ID, notary profile, Sparkle keys and a feed host from the owner); the dry run passes. Plaid Link works in Sandbox; still check that an OAuth bank uses the pop-up sheet.
+- [ ] Mac app updates: the app and `release.yml` are ready (`docs/development/APP-RELEASES.md`, Updates). Still to do: the owner's `SPARKLE_PRIVATE_KEY` in the GitHub environment `sparkle`, then try the first real update between two published versions.
+- [ ] Mac app: Plaid Link works in Sandbox; still check that an OAuth bank uses the pop-up sheet.
 - [ ] Mac app: check the iOS app's screens against the Go server, reconnecting after sleep, and that the first connection after a fresh Tailscale sign-in is fast now that the server fetches the certificate first (the iOS API client already passes against Go); try keep-awake and open-at-login; `tailscale serve` as a fallback; daily encrypted backups.
 - [x] Mac app: PostgreSQL built from source for the app, no Homebrew (since replaced by SQLite, and removed).
 - [x] Go server: `tests/integration.ts` passes against it (`./scripts/integration.sh`), with the demo seed ported.

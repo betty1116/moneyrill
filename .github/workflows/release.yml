@@ -5,7 +5,8 @@ name: Release
 # once (not if the Mac app fails to build); the DMG only when you publish the draft.
 # The Mac app of a release looks for updates: the feed job signs the DMG with Sparkle's key and writes appcast.xml, which goes
 # live when you publish the draft (docs/development/APP-RELEASES.md, Updates).
-# The DMG is not signed by Apple's rules: a tag app-v0.1.0 makes a signed one, once signing is set up (apps.yml).
+# The DMG is signed with the owner's Developer ID and notarized by Apple, with the secrets of the `apple` environment. If that
+# fails, nothing is published.
 on:
   push:
     tags: ['v*']
@@ -21,7 +22,8 @@ env:
 jobs:
   mac:
     runs-on: xcode-27
-    timeout-minutes: 30
+    environment: apple
+    timeout-minutes: 60 # Apple's notarization usually takes minutes, sometimes longer
     outputs:
       build: ${{ steps.dmg.outputs.build }}
     steps:
@@ -35,13 +37,50 @@ jobs:
           go-version-file: go.mod
       - run: npm ci
       - run: brew install --quiet xcodegen
-      # Builds it, checks every signature, starts it once on throwaway data and makes the DMG.
+      - name: Signing certificate and notarization key
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          for v in TEAM_ID DEVELOPER_ID_P12 DEVELOPER_ID_P12_PASSWORD ASC_KEY ASC_KEY_ID ASC_ISSUER_ID; do
+            [ -n "${!v}" ] || { echo "::error::A secret is missing for $v: see docs/development/APP-RELEASES.md"; exit 1; }
+          done
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf %s "$DEVELOPER_ID_P12" | base64 -D >"$RUNNER_TEMP/id.p12"
+          security import "$RUNNER_TEMP/id.p12" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/id.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
+          [ -n "$identity" ] || { echo "::error::DEVELOPER_ID_P12 holds no Developer ID Application certificate"; exit 1; }
+          echo "DEVELOPER_ID=$identity" >>"$GITHUB_ENV"
+          printf '%s\n' "$ASC_KEY" >"$RUNNER_TEMP/asc.p8"
+          xcrun notarytool store-credentials moneyrill --key "$RUNNER_TEMP/asc.p8" --key-id "$ASC_KEY_ID" \
+            --issuer "$ASC_ISSUER_ID" --keychain "$keychain"
+          rm "$RUNNER_TEMP/asc.p8"
+          echo "NOTARY_PROFILE=moneyrill" >>"$GITHUB_ENV"
+          echo "NOTARY_KEYCHAIN=$keychain" >>"$GITHUB_ENV"
+      # Builds it, checks every signature, starts it once on throwaway data, makes the DMG and has Apple notarize it.
       - id: dmg
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           export APP_VERSION="${GITHUB_REF_NAME#v}" APP_BUILD="$(date -u +%Y%m%d).$((10#$(date -u +%H%M)))"
           echo "build=$APP_BUILD" >>"$GITHUB_OUTPUT"
-          src/app/scripts/release-mac.sh --dry-run
+          src/app/scripts/release-mac.sh
           test -f "src/app/macOS/build/release/Moneyrill-$APP_VERSION.dmg"
+      - name: Remove the signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
       - uses: actions/upload-artifact@v7
         with:
           name: Moneyrill-mac

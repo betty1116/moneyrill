@@ -1,13 +1,13 @@
 # Building and releasing the Mac and iPhone apps
 
 `.github/workflows/apps.yml` builds both on GitHub's Mac runners. A version of everything, the Docker
-image and a Mac DMG that is not notarized, is a tag `v*` (`release.yml`).
+image and the signed, notarized Mac DMG, is a tag `v*` (`release.yml`).
 
-| When                                                                   | What you get                                                                                                              |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| A push to any branch, or a pull request from a fork, that touches them | Both apps tested, and `Moneyrill-mac-unsigned` (a DMG) under the run's Artifacts for 14 days                              |
-| A tag `v0.1.0`                                                         | The Docker image, **public at once**, and a **draft** release with the changelog, an unsigned Mac DMG and the update feed |
-| A tag `app-v0.2.0`                                                     | The same, then two **draft** releases: the signed and notarized Mac DMG, and `Moneyrill.ipa` for the App Store            |
+| When                                                                   | What you get                                                                                                             |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| A push to any branch, or a pull request from a fork, that touches them | Both apps tested, and `Moneyrill-mac-unsigned` (a DMG) under the run's Artifacts for 14 days                             |
+| A tag `v0.1.0`                                                         | The Docker image, **public at once**, and a **draft** release with the changelog, the signed Mac DMG and the update feed |
+| A tag `app-v0.2.0`                                                     | The same as a push, then a **draft** release with `Moneyrill.ipa` for the App Store                                      |
 
 Nothing is published or sent to the App Store by itself.
 
@@ -16,7 +16,8 @@ Nothing is published or sent to the App Store by itself.
 1. Give the version its section in `CHANGELOG.md` (`## [0.1.0] - date`; `./scripts/release-notes.sh 0.1.0` shows the release's text)
    and set `MARKETING_VERSION` in both `project.yml` files. Run `./scripts/verify.sh --full`, and merge.
 2. On `main`: `git tag v0.1.0 && git push origin v0.1.0`. The Mac app is built first; if that fails nothing is published.
-   With approval turned on (below), the run waits for you before it signs the update; nothing is published until then.
+   The run waits for your approval twice: before it signs the Mac app (`apple`) and before it signs the update (`sparkle`).
+   If signing or Apple's notarization fails, nothing is published.
 3. On the Releases page open the draft, try the DMG, then publish it, as the latest release. From that moment installed apps find it.
 
 ## Updates
@@ -26,8 +27,7 @@ The Mac app of a release looks for a newer one with Sparkle: once a day, and wit
 that file in the `feed` job of `release.yml`: version, address, changes and the DMG's signature. The app installs only what is
 signed with the key whose public half is in it (`SPARKLE_PUBLIC_KEY` in `release.yml`). So:
 
-- **Every release marked latest needs its `appcast.xml`.** Without it no app finds an update until the next one. The `app-v…`
-  releases have none: untick "Set as the latest release" when you publish one.
+- **Every release marked latest needs its `appcast.xml`.** Without it no app finds an update until the next one.
 - **A bad release:** delete it or make it a draft again, and no more apps get it. An installed app never goes back to an older
   version: publish a fixed one with a higher number.
 - 0.1.0 has no updater: from there, the next version is installed by hand.
@@ -42,7 +42,7 @@ The private key, once:
 3. Keep a copy in a password manager, then delete the file. Lost, installed apps can never be updated again except by hand;
    whoever has it can sign an update they accept.
 
-## Releasing the signed apps
+## Releasing the iPhone app
 
 Needs [signing](#setting-up-signing-once).
 
@@ -50,22 +50,22 @@ Needs [signing](#setting-up-signing-once).
 git tag app-v0.2.0 && git push origin app-v0.2.0
 ```
 
-1. **Mac:** on the repository's Releases page, open the draft "Moneyrill for Mac 0.2.0", try the DMG, then publish it.
-2. **iPhone:** open the draft "iPhone 0.2.0", download `Moneyrill.ipa` and drop it into Apple's
-   [Transporter](https://apps.apple.com/app/transporter/id1450874784). It appears in App Store Connect after a few minutes,
-   for TestFlight or to submit for review. Then delete the draft; do not publish it.
+Approve the run, open the draft "iPhone 0.2.0", download `Moneyrill.ipa` and drop it into Apple's
+[Transporter](https://apps.apple.com/app/transporter/id1450874784). It appears in App Store Connect after a few minutes,
+for TestFlight or to submit for review. Then delete the draft; do not publish it.
 
 The tag sets the version. The build number is the UTC date and time, so App Store Connect always sees a newer one. To
-build again under the same tag, delete its drafts and re-run the workflow.
+build again under the same tag, delete its draft and re-run the workflow. The app's privacy manifest
+(`src/app/iOS/App/PrivacyInfo.xcprivacy`) must name every API Apple wants a reason for, or Apple refuses the build.
 
-An unsigned DMG works, but macOS blocks it on the first start: allow it in System Settings → Privacy &
-Security → Open Anyway. A build signed another way asks again for its Keychain items.
+The Mac DMG of a branch (the run's Artifacts) is unsigned: macOS blocks it on the first start, so allow it in System
+Settings → Privacy & Security → Open Anyway. A build signed another way asks again for its Keychain items.
 
 ## Setting up signing (once)
 
 Signing needs an Apple Developer Program membership and seven secrets. Put them in a GitHub **environment** named `apple`
 (Settings → Environments), not in the repository's own secrets, and limit it under "Deployment branches and tags" to tags
-matching `app-v*`. Adding yourself as a required reviewer makes every signed build wait for your approval. Pull requests
+matching `v*` (the Mac app) and `app-v*` (the iPhone app). Adding yourself as a required reviewer makes every signed build wait for your approval. Pull requests
 from forks never get the secrets.
 
 | Secret                      | Where it comes from                                                                                                |

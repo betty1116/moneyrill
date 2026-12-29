@@ -2,8 +2,9 @@ name: Apps
 
 # The Mac and iPhone apps. Setup and how to release: docs/development/APP-RELEASES.md.
 # - A push to any branch that touches them tests both and keeps an unsigned Mac app (a DMG) for 14 days.
-# - A tag such as app-v0.2.0 also builds the signed ones and puts each in its own draft release. Drafts are visible only to
-#   people who can push here. Nothing is sent to Apple's store and nothing is published.
+# - A tag such as app-v0.2.0 also builds the iPhone app for the App Store, in a draft release. Drafts are visible only to
+#   people who can push here. Nothing is sent to Apple's store and nothing is published. The signed Mac app is part of a
+#   version (release.yml, tags v*).
 on:
   push:
     branches: ['**']
@@ -70,73 +71,6 @@ jobs:
         run: |
           cd src/app/iOS && xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Release \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build -quiet build
-
-  release-mac:
-    name: Mac app (signed)
-    if: github.ref_type == 'tag'
-    needs: [mac, iphone]
-    runs-on: xcode-27
-    environment: apple
-    timeout-minutes: 60 # Apple's notarization usually takes minutes, sometimes longer
-    permissions:
-      contents: write
-    env:
-      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - run: npm ci
-      - run: brew install --quiet xcodegen
-      - name: Signing certificate and notarization key
-        env:
-          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
-          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
-          ASC_KEY: ${{ secrets.ASC_KEY }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: |
-          for v in TEAM_ID DEVELOPER_ID_P12 DEVELOPER_ID_P12_PASSWORD ASC_KEY ASC_KEY_ID ASC_ISSUER_ID; do
-            [ -n "${!v}" ] || { echo "::error::A secret is missing for $v: see docs/development/APP-RELEASES.md"; exit 1; }
-          done
-          umask 077
-          keychain="$RUNNER_TEMP/signing.keychain-db"
-          password="$(uuidgen)"
-          security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 7200 "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          printf %s "$DEVELOPER_ID_P12" | base64 -D >"$RUNNER_TEMP/id.p12"
-          security import "$RUNNER_TEMP/id.p12" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
-          rm "$RUNNER_TEMP/id.p12"
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
-          security list-keychains -d user -s "$keychain" login.keychain-db
-          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
-          [ -n "$identity" ] || { echo "::error::DEVELOPER_ID_P12 holds no Developer ID Application certificate"; exit 1; }
-          echo "DEVELOPER_ID=$identity" >>"$GITHUB_ENV"
-          printf '%s\n' "$ASC_KEY" >"$RUNNER_TEMP/asc.p8"
-          xcrun notarytool store-credentials moneyrill --key "$RUNNER_TEMP/asc.p8" --key-id "$ASC_KEY_ID" \
-            --issuer "$ASC_ISSUER_ID" --keychain "$keychain"
-          rm "$RUNNER_TEMP/asc.p8"
-          echo "NOTARY_PROFILE=moneyrill" >>"$GITHUB_ENV"
-          echo "NOTARY_KEYCHAIN=$keychain" >>"$GITHUB_ENV"
-      - name: Build, sign, notarize
-        run: |
-          export APP_VERSION="${GITHUB_REF_NAME#app-v}" APP_BUILD="$(date -u +%Y%m%d).$((10#$(date -u +%H%M)))"
-          src/app/scripts/release-mac.sh
-      - name: Draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" src/app/macOS/build/release/*.dmg --draft --generate-notes \
-            --title "Moneyrill for Mac ${GITHUB_REF_NAME#app-v}"
-      - name: Remove the signing keychain
-        if: always()
-        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
 
   release-iphone:
     name: iPhone app (for the App Store)

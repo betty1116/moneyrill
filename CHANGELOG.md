@@ -4,10 +4,14 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-28
+
 ### Added
 
 - **Updates in the Mac app** (Settings → General): the version, Check for Updates and a switch for the daily check. It makes a backup before it installs, and installs nothing unasked. Coming from 0.1.0, install this version by hand once.
 - **Connect and reconnect banks in the iPhone app**, in a sheet of its own (before: it sent you to the web app).
+- **The iPhone app can go to TestFlight**: it carries the privacy and encryption declarations Apple asks for.
+- **The Mac app of a release is signed and notarized by Apple**, so macOS opens it without Open Anyway. Coming from 0.1.0 or your own build, macOS asks once about the Keychain: choose Always Allow.
 
 ## [0.1.0] - 2026-12-23
 

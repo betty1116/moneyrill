@@ -55,6 +55,7 @@ xcodebuild -project Moneyrill.xcodeproj -scheme Moneyrill -configuration Release
   CODE_SIGN_IDENTITY="$IDENTITY" DEVELOPMENT_TEAM="${TEAM_ID:-}" OTHER_CODE_SIGN_FLAGS="--timestamp" \
   CODE_SIGN_STYLE="$([ "$IDENTITY" = "-" ] && echo Automatic || echo Manual)" \
   ENABLE_HARDENED_RUNTIME="$([ "$DRY" = 0 ] && echo YES || echo NO)" \
+  CODE_SIGN_INJECT_BASE_ENTITLEMENTS="$([ "$DRY" = 0 ] && echo NO || echo YES)" \
   SPARKLE_FEED_URL="${SPARKLE_FEED_URL:-}" SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY:-}" \
   ${NUMBERS[@]+"${NUMBERS[@]}"} build >"$OUT/build.log" 2>&1 \
   || { grep -E "error:" "$OUT/build.log" | head -20 >&2; exit 1; }
@@ -67,12 +68,27 @@ if [ -n "${SPARKLE_FEED_URL:-}" ]; then
 $SPARKLE_PUBLIC_KEY" ] || { echo "The app does not have the update feed and key it was given." >&2; exit 1; }
 fi
 
+if [ "$DRY" = 0 ]; then
+  # Xcode signs Sparkle's framework but not the helpers inside it, and notarization refuses those. From the inside out.
+  resign() { codesign --force --timestamp --options runtime --preserve-metadata=entitlements --sign "$IDENTITY" "$@" 2>/dev/null; }
+  sparkle="$APP/Contents/Frameworks/Sparkle.framework"
+  for f in XPCServices/Installer.xpc XPCServices/Downloader.xpc Autoupdate Updater.app; do resign "$sparkle/Versions/B/$f"; done
+  resign "$sparkle"
+  resign "$APP"
+fi
+
 echo "== Signatures"
 # Every executable and library inside must be signed (notarization refuses one that is not).
 unsigned=0
 while IFS= read -r f; do
   if file "$f" | grep -q "Mach-O"; then
     codesign --verify --strict "$f" 2>/dev/null || { echo "not signed: ${f#$APP/}" >&2; unsigned=1; }
+    if [ "$DRY" = 0 ]; then
+      # What notarization looks for: better to stop here than after the wait for Apple.
+      about="$(codesign -dvv --entitlements - "$f" 2>&1)"
+      [[ "$about" == *"Authority=$DEVELOPER_ID"* && "$about" == *"Timestamp="* && "$about" =~ flags=[^$'\n']*runtime && "$about" != *get-task-allow* ]] \
+        || { echo "Apple would refuse the signature of ${f#$APP/}" >&2; unsigned=1; }
+    fi
   fi
 done < <(find "$APP/Contents" -type f \( -perm -u+x -o -name "*.dylib" \))
 [ "$unsigned" = 0 ] || exit 1

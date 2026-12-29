@@ -61,7 +61,7 @@ Keep your real data in **one** installation: two must never sync the same bank c
 
 ### Mac app
 
-Download `Moneyrill-<version>.dmg` from [Releases](https://github.com/betty1116/moneyrill/releases) and drag Moneyrill to Applications. It is not notarized by Apple yet, so macOS blocks the first start: open System Settings → Privacy & Security and choose **Open Anyway**.
+Download `Moneyrill-<version>.dmg` from [Releases](https://github.com/betty1116/moneyrill/releases) and drag Moneyrill to Applications. Version 0.1.0 is not notarized by Apple, so macOS blocks its first start: open System Settings → Privacy & Security and choose **Open Anyway**. Later versions open normally.
 
 Or build it yourself. You need Xcode 26 or later, [Node 22](https://nodejs.org), Go and XcodeGen (`brew install go xcodegen`).
 

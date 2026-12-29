@@ -13,7 +13,7 @@ changes="$(awk -v v="## [$version]" 'index($0, "## [") == 1 { on = index($0, v) 
 [ -n "${changes//[[:space:]]/}" ] || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
 if [ "$only" = 1 ]; then printf '%s\n' "$changes"; exit 0; fi
 cat <<EOF
-**Mac** (Apple silicon, macOS 26 or later): download \`Moneyrill-$version.dmg\` below and drag Moneyrill to Applications. It is not notarized by Apple yet, so macOS blocks the first start: open System Settings → Privacy & Security, choose **Open Anyway**. macOS may ask again about the Keychain after an update.
+**Mac** (Apple silicon, macOS 26 or later): download \`Moneyrill-$version.dmg\` below and drag Moneyrill to Applications. Coming from 0.1.0 or your own build, macOS asks once about the Keychain: choose **Always Allow**.
 
 **Docker** (amd64, arm64): \`ghcr.io/betty1116/moneyrill:$version\` ([how to run it]($blob/docs/running/docker.md#run-the-published-image)).
 

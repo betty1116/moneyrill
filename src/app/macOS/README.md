@@ -2,7 +2,7 @@
 
 A SwiftUI app that carries its own server, which keeps the data in one SQLite file. Its screens are native and shared with the iPhone
 app; the server, the API and the data formats are the ones of the Docker version. It can be the installation that holds your real
-data. The DMG of a release is not signed with a Developer ID or notarized yet.
+data. The DMG of a release is signed with a Developer ID and notarized by Apple (from the version after 0.1.0).
 
 ```
 Moneyrill.app
@@ -109,7 +109,7 @@ Installing it on this Mac, updating, going back and moving data in: [Running the
 
 ## Releasing
 
-GitHub builds the app on each push that touches it, on any branch, and makes the DMG of a release for a tag: see
+GitHub builds the app on each push that touches it, on any branch, and signs and notarizes the DMG of a release for a tag: see
 [APP-RELEASES.md](../../../docs/development/APP-RELEASES.md). By hand:
 
 `src/app/scripts/release-mac.sh --dry-run` builds Release ad hoc signed, checks that every executable and library inside is
@@ -134,8 +134,7 @@ the server and the database.
 
 ## Not done
 
-- A real release: signing with Developer ID, notarization and a Sparkle feed need the owner's Apple account and a
-  place to host the DMG and the appcast. `release-mac.sh --dry-run` passes. The app is built for arm64
+- The first notarized release and the first real update from it. The app is built for arm64
   only; an Intel build needs `ARCH=x86_64` and a universal app.
   A development build is signed ad hoc, so macOS asks again for Keychain access after each rebuild.
 - Tailscale after a real sign-in (the running state, the QR code and the iPhone), keep-awake and open-at-login.

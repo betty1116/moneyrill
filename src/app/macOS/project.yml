@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: '5.0'
-    MARKETING_VERSION: '0.1.0'
+    MARKETING_VERSION: '0.1.1'
     CURRENT_PROJECT_VERSION: '1'
     # The hardened runtime only loads frameworks with the app's Team ID, which an ad hoc signature does not have: it is
     # on for a Developer ID release (release-mac.sh), off for development builds.

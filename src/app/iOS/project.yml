@@ -11,7 +11,7 @@ settings:
   base:
     SWIFT_VERSION: '6.0'
     TARGETED_DEVICE_FAMILY: '1'
-    MARKETING_VERSION: '0.1.0'
+    MARKETING_VERSION: '0.1.1'
     CURRENT_PROJECT_VERSION: '1'
 packages:
   MoneyrillKit:
@@ -37,6 +37,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        ITSAppUsesNonExemptEncryption: false # only the system's HTTPS, so App Store Connect need not ask at each upload
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIAppFonts: [InstrumentSerif-Regular.ttf, InstrumentSerif-Italic.ttf]
         NSCameraUsageDescription: Moneyrill uses the camera only to scan the code your Mac shows, to connect to it.
