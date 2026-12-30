@@ -460,7 +460,7 @@ struct TransactionDetailSheet: View {
           "Date",
           selection: Binding(
             get: { dateOf(t.date.iso) },
-            set: setDate),
+            set: { setDate($0) }), // not `set: setDate`: it crashes the compiler of Xcode 26.6
           in: ...dateOf(CalendarMath.addDays(CalendarMath.todayIso(), 365)), displayedComponents: .date)
       } else {
         LabeledContent("Date", value: Transactions.longDate(t.date.iso))

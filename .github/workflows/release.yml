@@ -21,7 +21,7 @@ env:
 
 jobs:
   mac:
-    runs-on: xcode-27
+    runs-on: macos-26
     environment: apple
     timeout-minutes: 60 # Apple's notarization usually takes minutes, sometimes longer
     outputs:

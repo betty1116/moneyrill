@@ -32,7 +32,7 @@ jobs:
   mac:
     name: Mac app (unsigned)
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -60,12 +60,18 @@ jobs:
   iphone:
     name: iPhone app (tests)
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: brew install --quiet xcodegen
-      - run: src/app/scripts/test.sh
+      - run: src/app/scripts/test.sh 2>&1 | tee test.log
+        shell: bash # with pipefail
+      - name: What went wrong
+        if: failure()
+        run: |
+          # On the run's page as one message, which people can read without signing in.
+          echo "::error::$(grep -vE '^(◇|✔|↳)' test.log | tail -n 40 | cut -c1-400 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
       # The tests use a Debug build; this is the one people install, which has code of its own (#if DEBUG).
       - name: Release build
         run: |
@@ -76,7 +82,7 @@ jobs:
     name: iPhone app (for the App Store)
     if: github.ref_type == 'tag'
     needs: [mac, iphone]
-    runs-on: xcode-27
+    runs-on: macos-26
     environment: apple
     timeout-minutes: 30
     permissions:
