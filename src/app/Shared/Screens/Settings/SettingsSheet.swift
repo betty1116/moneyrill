@@ -5,6 +5,8 @@ import SwiftUI
 struct SettingsSheet: View {
   @Environment(AppModel.self) private var model
   @Environment(\.dismiss) private var dismiss
+  /// Apple requires a link in the app.
+  private static let privacyPolicy = URL(string: "https://github.com/betty1116/moneyrill/blob/main/PRIVACY.md")!
 
   var body: some View {
     NavigationStack {
@@ -21,6 +23,7 @@ struct SettingsSheet: View {
         Section {
           LabeledContent("Server", value: model.serverOrigin ?? "")
           if let version = model.health?.version { LabeledContent("Version", value: versionLabel(version)) }
+          Link("Privacy policy", destination: Self.privacyPolicy)
           Button("Sign out", role: .destructive) {
             Task {
               await model.signOut()

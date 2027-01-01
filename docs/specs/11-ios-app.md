@@ -45,6 +45,7 @@ Run against the demo server (`./src/app/scripts/demo-server.sh start`) with `./s
 - [ ] Sync schedule, sync now, disconnect, export, both imports and a manual account work.
 - [ ] Add an account and Reconnect open Plaid Link in a sheet, from Accounts and from Settings; Cancel changes nothing, a
       failure says why, and a bank that signs in on its own page comes back to the app.
+- [ ] Settings links to the privacy policy (`PRIVACY.md`), which says what the app keeps and contacts. A change to either updates it.
 - [ ] Private mode shows no amount on any page.
 - [ ] On staging, the same account, range and filter give the same text in the app and the web, and a change made on one
       side shows on the other. This needs the owner to sign in on both.

@@ -4,6 +4,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+
+- **A privacy policy** ([PRIVACY.md](PRIVACY.md)), linked from the iPhone app's Settings.
+
 ## [0.1.1] - 2026-12-28
 
 ### Added

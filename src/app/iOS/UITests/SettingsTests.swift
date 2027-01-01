@@ -16,6 +16,15 @@ final class SettingsTests: XCTestCase {
     app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", value)).firstMatch
   }
 
+  @MainActor func testLinksToThePrivacyPolicy() throws {
+    let app = try Demo.open(tab: "Accounts")
+    app.buttons["Settings"].firstMatch.tap()
+    let link = app.descendants(matching: .any)["Privacy policy"].firstMatch
+    XCTAssertTrue(link.waitForExistence(timeout: 10))
+    Demo.reach(link, in: app)
+    XCTAssertTrue(link.isHittable)
+  }
+
   @MainActor func testCreateAndDeleteACategory() throws {
     let app = try open("Categories")
     let create = app.buttons["Create category"].firstMatch
