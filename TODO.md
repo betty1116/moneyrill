@@ -18,7 +18,7 @@ Open items, roughly by priority. What the app does today is specified in `docs/s
 
 - [x] The server as WebAssembly in a Cloudflare Durable Object, with a passphrase of its own and bank connections turned off.
 - [ ] Owner check: the iPhone app against it, without Tailscale.
-- [ ] Keep sign-ins and edits when Cloudflare restarts it (a copy of the database in the Durable Object's storage).
+- [x] Keep sign-ins and edits when Cloudflare restarts it (a copy of the database in the Durable Object's storage).
 - [ ] `verify.sh` builds the WebAssembly and compares its answers with the real server's.
 
 ## Go server and Mac app

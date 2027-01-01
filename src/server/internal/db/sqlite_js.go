@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/url"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/ncruces/go-sqlite3"
 	"github.com/ncruces/go-sqlite3/driver"
+	"github.com/ncruces/go-sqlite3/ext/serdes"
 	"github.com/ncruces/go-sqlite3/vfs/memdb"
 )
 
@@ -17,6 +19,20 @@ import (
 
 // Load puts a database file in memory, for Open("sqlite:/name").
 func Load(name string, file []byte) { memdb.Create(name, file) }
+
+// Dump is the database as it is at this moment, as a file for Load.
+func (d *DB) Dump(ctx context.Context) (file []byte, err error) {
+	c, err := d.e.(liteEngine).reader.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	err = c.Raw(func(raw any) error {
+		file, err = serdes.Serialize(raw.(driver.Conn).Raw(), "main")
+		return err
+	})
+	return file, err
+}
 
 func createFile(string) error { return nil }
 
