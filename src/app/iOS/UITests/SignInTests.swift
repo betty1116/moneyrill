@@ -26,7 +26,7 @@ final class SignInTests: XCTestCase {
     let accounts = app.tabBars.buttons["Accounts"]
     XCTAssertTrue(accounts.waitForExistence(timeout: 30))
     dismissPasswordOffer(app)
-    XCTAssertTrue(app.staticTexts["staging"].exists || app.otherElements["staging"].exists)
+    XCTAssertTrue(app.staticTexts["demo"].exists || app.otherElements["demo"].exists)
 
     // Private mode and the session both survive a relaunch.
     let net = app.buttons["netWorth"]

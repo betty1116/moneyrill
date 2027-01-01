@@ -47,9 +47,9 @@ struct Shell: View {
     if tab == .home {
       ToolbarItem(placement: .topBarLeading) { Wordmark().fixedSize() }.sharedBackgroundVisibility(.hidden)
     }
-    if model.isStaging {
+    if model.showsDemoBadge {
       ToolbarItem(placement: tab == .home ? .topBarTrailing : .topBarLeading) {
-        Badge(text: "STAGING", kind: .warning).accessibilityIdentifier("staging")
+        Badge(text: "DEMO", kind: .warning).accessibilityIdentifier("demo")
       }
       .sharedBackgroundVisibility(.hidden)
     }

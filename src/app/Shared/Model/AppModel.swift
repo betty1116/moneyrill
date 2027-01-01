@@ -98,6 +98,15 @@ final class AppModel {
   var money: MoneyFormat { MoneyFormat(isPrivate: isPrivate) }
   var serverOrigin: String? { client?.server.origin }
   var isStaging: Bool { health.map { $0.mode != "production" } ?? false }
+  #if os(iOS)
+    /// DEMO beside the title: this server holds made-up data. `-ui-no-badge` leaves it out of the App Store screenshots.
+    var showsDemoBadge: Bool {
+      #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-no-badge") { return false }
+      #endif
+      return isStaging
+    }
+  #endif
 
   init(defaults: UserDefaults = .standard, store: any SessionStore = KeychainSessionStore()) {
     self.defaults = defaults

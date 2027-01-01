@@ -4,15 +4,15 @@ import XCTest
 /// Signing in to the demo server, shared by the UI tests.
 @MainActor
 enum Demo {
-  static let server = "http://localhost:3012"
+  static var server: String { ProcessInfo.processInfo.environment["DEMO_SERVER"] ?? "http://localhost:3012" }
 
   static var passphrase: String { ProcessInfo.processInfo.environment["DEMO_PASSPHRASE"] ?? "" }
 
   /// Starts fresh and signs in. Skips the test when the demo server is not running.
-  static func open(tab name: String, dataset: String? = nil) throws -> XCUIApplication {
+  static func open(tab name: String, dataset: String? = nil, arguments: [String] = []) throws -> XCUIApplication {
     try XCTSkipIf(passphrase.isEmpty, "The demo server is not running.")
     let app = XCUIApplication()
-    app.launchArguments = ["-ui-reset", "-ui-server", server] + (dataset.map { ["-ui-dataset", $0] } ?? [])
+    app.launchArguments = ["-ui-reset", "-ui-server", server] + (dataset.map { ["-ui-dataset", $0] } ?? []) + arguments
     app.launch()
     let field = app.secureTextFields["passphrase"]
     XCTAssertTrue(field.waitForExistence(timeout: 20))

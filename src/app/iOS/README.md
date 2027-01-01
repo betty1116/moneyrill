@@ -27,6 +27,9 @@ private address, to try Docker staging from a phone on the same Wi-Fi
 ([how](../../../docs/running/docker.md#testing-the-iphone-app-on-the-same-wi-fi)). A Debug build refuses a production
 server; use a Release build for that. Signing settings go in `src/app/iOS/Local.xcconfig`, which is not committed.
 
+App Store screenshots, with the demo server running: `./src/app/scripts/screenshots.sh <folder>`. It uses a simulator of its own
+and leaves out the **DEMO** badge, which the app shows with any server that holds made-up data.
+
 ## Layout
 
 Paths are in [`src/app/`](..), which holds both apps:

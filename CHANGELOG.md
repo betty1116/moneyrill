@@ -8,6 +8,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - **A privacy policy** ([PRIVACY.md](PRIVACY.md)), linked from the iPhone app's Settings.
 
+### Changed
+
+- The iPhone app marks a server with made-up data **DEMO** (before: STAGING).
+
 ## [0.1.1] - 2026-12-28
 
 ### Added

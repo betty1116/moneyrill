@@ -104,7 +104,7 @@ struct SignInScreen: View {
             } else {
               Wordmark(size: 34)
             }
-            if model.isStaging { Badge(text: "STAGING", kind: .warning) }
+            if model.showsDemoBadge { Badge(text: "DEMO", kind: .warning) }
           }
           // Whose passphrase this is: a scanned code could lead anywhere.
           if let origin = model.serverOrigin, let host = URLComponents(string: origin)?.host {

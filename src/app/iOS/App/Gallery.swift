@@ -61,7 +61,7 @@
           }
           HStack {
             Badge(text: "pending", kind: .warning)
-            Badge(text: "STAGING")
+            Badge(text: "DEMO")
           }
           ErrorBanner(message: "The server could not be reached.") {}
           EmptyNote(text: "Add an investment account or choose a different dataset.")
