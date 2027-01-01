@@ -4,40 +4,21 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"modernc.org/sqlite"
-
 	"github.com/betty1116/moneyrill/src/server/internal/pgjson"
 )
 
 // sqliteTime is how a timestamp is stored: UTC, always 27 characters, so text order is time order.
 const sqliteTime = "2006-01-02T15:04:05.000000Z"
-
-func init() {
-	// now() as in PostgreSQL, so the SQL is the same for both. (The schema's defaults use SQLite's own functions, so
-	// that other SQLite tools can still write to the file.)
-	sqlite.MustRegisterScalarFunction("now", 0, func(*sqlite.FunctionContext, []driver.Value) (driver.Value, error) {
-		return time.Now().UTC().Format(sqliteTime), nil
-	})
-	// SQLite's own lower() knows only A to Z.
-	sqlite.MustRegisterDeterministicScalarFunction("fold", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
-		if s, ok := args[0].(string); ok {
-			return strings.ToLower(s), nil
-		}
-		return args[0], nil
-	})
-}
 
 // liteDriver is what a pool and a transaction of database/sql share.
 type liteDriver interface {
@@ -246,17 +227,12 @@ func openSQLite(ctx context.Context, path string) (engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Made here so that only the owner can read it; SQLite gives its -wal and -shm files the same permissions.
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := f.Close(); err != nil {
+	if err := createFile(path); err != nil {
 		return nil, err
 	}
 	open := func(conns int, q url.Values, pragmas ...string) *sql.DB {
 		q["_pragma"] = append([]string{"busy_timeout(10000)", "foreign_keys(1)"}, pragmas...)
-		d, err2 := sql.Open("sqlite", "file:"+(&url.URL{Path: path}).EscapedPath()+"?"+q.Encode())
+		d, err2 := openDriver((&url.URL{Path: path}).EscapedPath(), q)
 		if err2 != nil {
 			err = err2
 			return nil
@@ -409,14 +385,6 @@ const (
 	liteConstraintTrigger    = 1811 // also ON DELETE RESTRICT
 	liteConstraintUnique     = 2067
 )
-
-func liteCode(err error) int {
-	var e *sqlite.Error
-	if errors.As(err, &e) {
-		return e.Code()
-	}
-	return 0
-}
 
 func sqliteUnique(err error) bool {
 	c := liteCode(err)

@@ -1,0 +1,11 @@
+{
+  // The public demo on Cloudflare. Use it through scripts/demo.sh, which builds what worker.js imports.
+  "name": "moneyrill-demo",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "DEMO", "class_name": "Demo" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Demo"] }],
+  "rules": [{ "type": "Data", "globs": ["**/*.db"], "fallthrough": true }],
+}

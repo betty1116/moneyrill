@@ -10,3 +10,7 @@ src/app/MoneyrillKit/Tests
 .claude
 src/app/macOS/build
 src/app/macOS/Moneyrill.xcodeproj
+
+# The demo on Cloudflare: generated files
+src/demo/build
+.wrangler

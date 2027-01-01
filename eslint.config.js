@@ -14,6 +14,8 @@ export default tseslint.config(
       '.releases',
       '.claude',
       'src/app',
+      'src/demo/build',
+      '**/.wrangler',
       'ios',
       'macos',
     ],
@@ -25,6 +27,10 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser },
     plugins: { 'react-hooks': reactHooks },
     rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'warn' },
+  },
+  {
+    files: ['src/demo/*.js'],
+    languageOptions: { globals: { ...globals.worker, Go: 'readonly' } },
   },
   {
     files: ['tests/**/*.ts', '*.ts', '*.js'],

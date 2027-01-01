@@ -32,6 +32,7 @@ Docker (`Dockerfile`, 45 MB) and inside the Mac app. The web, Mac and iPhone app
 | Schedule: `moneyrill-server worker`, or `RUN_WORKER=true` inside the server                           | `internal/syncer/worker.go`                            |
 | `GET /api/health` and the request guards                                                              | `internal/httpapi`                                     |
 | Demo data (staging only; `SEED_DEMO=false` turns it off)                                              | `internal/seed`                                        |
+| The public demo on Cloudflare (`src/demo`): what it turns off, and its entry point                    | `internal/demo`, `cmd/demo-worker`                     |
 | Encrypted backups, moving another installation in                                                     | `internal/backup`                                      |
 | The release rehearsal (`moneyrill-server rehearsal-check`)                                            | `internal/rehearsal`                                   |
 | Net worth from balances                                                                               | `internal/ledger`                                      |
@@ -47,7 +48,7 @@ The server runs on SQLite. It still runs on PostgreSQL until no installation nee
 SQL is written once for both where possible (`db.Pick` where not). `dbtest.Each` runs a test on both engines,
 and `enginetest.Same` compares their answers on the same data.
 
-Only `internal/db` imports a driver: `Open`, `Exec`/`Query`/`QueryRow`, `Tx` and `Savepoint` (a function that returns an
+Only `internal/db` imports a driver (`sqlite_native.go`; `sqlite_js.go` is the one of the demo): `Open`, `Exec`/`Query`/`QueryRow`, `Tx` and `Savepoint` (a function that returns an
 error is rolled back), named `Lock`s, `QueryJSON` for API rows, `IsUnique`/`IsForeignKey`. Inside a `Tx` use only the `tx` you
 are given. A test fails when another package imports the driver or uses its locks directly.
 

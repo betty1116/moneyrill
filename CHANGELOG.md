@@ -4,6 +4,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+
+- **For development:** a public demo server for App Review, with made-up data, on Cloudflare (`scripts/demo.sh`, `src/demo/README.md`).
+
 ## [0.1.1] - 2026-12-28
 
 ### Added
