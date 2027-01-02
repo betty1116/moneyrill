@@ -171,3 +171,5 @@ Keep a Changelog ([`CHANGELOG.md`](../../CHANGELOG.md)).
   an interruption each end with the old version running and unchanged answers; a stale SQLite file is not used.
 - Production smoke (`tests/smoke.ts URL production`) reports mode `production` and the deployed commit, blocks data without a session and
   refuses foreign Host and Origin.
+
+Mac Settings → Backups supports a per-environment second folder. Selecting it copies the latest verified encrypted backup into Moneyrill Backups. An unavailable destination must leave local backups running and be retried while Settings is closed. Stopping copies preserves existing files. Check recovery by importing the second copy into an empty installation with only the recovery key.

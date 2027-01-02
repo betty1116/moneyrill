@@ -95,3 +95,5 @@ The Mac app holds the real data; Docker becomes only a test server with made-up 
 - [ ] Show a clearer message when a sync worker run happens in the background (the page needs a reload today).
 - [ ] Replace the README's design mockups with real screenshots of the Zen app (`node scripts/screenshots.mjs` against staging; needs Docker): optional, the mockups illustrate the app until then.
 - [ ] Decide whether Reports should leave out transactions of accounts switched off "Include in net worth" (today they count; the investment cash flows and the Transactions page sentence leave them out). Found while writing `docs/specs/07-reports.md`.
+
+- [ ] Check a second backup copy retrieved through iCloud Drive on another Mac using Move in and the separately saved recovery key.

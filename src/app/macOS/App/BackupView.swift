@@ -30,10 +30,29 @@ struct BackupView: View {
             .font(.caption).foregroundStyle(.warningText).fixedSize(horizontal: false, vertical: true)
             .padding(.bottom, 12)
         }
-        ThisMacRow(title: last.title, note: last.note) {
+        ThisMacRow(title: "This Mac", note: last.title + " · " + last.note) {
           Button(model.running ? "Backing up…" : "Back up now") { model.backUpNow() }
             .buttonStyle(.settingsPrimary)
             .disabled(model.running)
+        }
+        ThisMacRow(
+          title: "Second copy",
+          note: model.copyFolder.map { folder in
+            folder.path + "\n" + (model.copiedAt.map { "Last copied " + Self.when.string(from: $0) } ?? "Waiting for a verified backup")
+          } ?? "Keep an encrypted copy in iCloud Drive or on an external drive."
+        ) {
+          if let folder = model.copyFolder {
+            Menu("Options") {
+              Button("Show in Finder") { NSWorkspace.shared.open(folder) }
+              Button("Change Folder…") { model.chooseFolder() }
+              Button("Stop copying") { model.stopCopying() }
+            }.fixedSize().disabled(model.copying)
+          } else {
+            Button("Choose Folder…") { model.chooseFolder() }.disabled(model.copying)
+          }
+        }
+        if !model.copyError.isEmpty {
+          Label(model.copyError, systemImage: "exclamationmark.triangle").foregroundStyle(.warningText)
         }
         ThisMacRow(
           title: "Recovery key",

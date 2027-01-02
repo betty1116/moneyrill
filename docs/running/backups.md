@@ -6,6 +6,12 @@ Every backup is one encrypted file (`.db.enc`) of the whole database. It opens o
 
 The app makes a backup each day while it runs, and one before an update changes the database. It keeps 14 and checks each one. They are encrypted with the **recovery key**, the only key to save yourself: Settings → Backups → Copy key. To restore, open an empty Moneyrill and use [Move in](mac-app.md#moving-an-installation-in). Details: [`src/app/macOS/README.md`](../../src/app/macOS/README.md).
 
+In Mac Settings → Backups, choose **Second copy → Choose Folder…** and select a folder in iCloud Drive or on an external drive. Moneyrill immediately looks for the newest verified local backup and checks again every minute while running, including in the menu bar. It copies the encrypted file into **Moneyrill Backups** and checks the copy before publishing it. The date shown is when the file was copied to the folder. For iCloud Drive, upload depends on iCloud sync. Keep the recovery key in your password manager.
+
+Local backups continue if the selected folder is unavailable. Reconnect the drive to retry the latest backup. **Stop copying** leaves existing copies in place. The local 14-file limit applies only on this Mac. Manage older second copies in Finder.
+
+**Restore drill:** On a spare Mac or an isolated test installation, retrieve a copied file and use **Move in** with the recovery key. For iCloud, retrieve it from the other Mac after sync completes. Verify a known account and an edited transaction. Use demo data for a drill and leave its original installation untouched.
+
 ## A Docker installation from a source checkout
 
 ```sh
