@@ -103,7 +103,7 @@ final class BackupModel: ObservableObject {
                                   relativeTo: nil, bookmarkDataIsStale: &stale)
                 let target = url.appendingPathComponent("Moneyrill Backups").appendingPathComponent(item.name)
                 let size = try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize
-                let needsCopy = previous.copied != item || size != item.size
+                let needsCopy = previous.copied != item || size.map(Int64.init) != item.size
                 if needsCopy { _ = try BackupCopy.put(source, in: url) }
                 return (url.path, stale ? try url.bookmarkData() : previous.bookmark, needsCopy)
             }.value
